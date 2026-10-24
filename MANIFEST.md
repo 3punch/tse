@@ -1,6 +1,6 @@
 # Manifest — boors research
 
-Generated 2026-10-24 · 79 files · 599,637 bytes
+Generated 2026-10-24 · 81 files · 618,103 bytes
 
 Every file with its line count and content hash. Verify a clone by hashing
 any file and comparing it with the table below, for example:
@@ -28,8 +28,9 @@ was produced with.
 | `docs/AFML_TSE_PLAYBOOK.md` | 646 | 29,688 | `7dea163c8ceb933c` |
 | `docs/allocator_design.md` | 217 | 8,914 | `00f354dfb25608c8` |
 | `docs/CLIENT_REPORT.md` | 219 | 12,820 | `c91f60c97fc61b1b` |
-| `docs/dashboard.html` | 225 | 12,155 | `e555be1161f7334e` |
+| `docs/dashboard.html` | 310 | 17,542 | `6e5bd887f803803a` |
 | `docs/data_audit.md` | 87 | 6,820 | `8a418f11b08ee2d3` |
+| `docs/demo_run.txt` | 80 | 3,516 | `31dda71b855be00f` |
 | `docs/english_news.md` | 141 | 6,412 | `5dc0b1099837f0a9` |
 | `docs/FINAL_NUMBER.md` | 86 | 5,381 | `c15489902c780039` |
 | `docs/gold_overlay_report.md` | 93 | 4,286 | `f1c3d5d1d9197b4d` |
@@ -89,5 +90,6 @@ was produced with.
 | `scripts/phase3_labels.py` | 88 | 3,358 | `aa769b71138ed9ac` |
 | `scripts/phase4_train.py` | 221 | 10,017 | `4c76b61b7657a4f8` |
 | `scripts/phase5_backtest.py` | 163 | 6,882 | `57ff662268eaf511` |
+| `scripts/run_demo.py` | 214 | 9,563 | `9632c572896d6f12` |
 | `scripts/wrapper_model.py` | 126 | 4,824 | `82d8d9093fc09d67` |
 | `scripts/wrapper_spread.py` | 149 | 6,016 | `13376925d0946953` |

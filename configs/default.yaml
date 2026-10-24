@@ -1,0 +1,198 @@
+project:
+  seed: 42
+  tz_local: "Asia/Tehran"
+
+paths:
+  raw: "data/raw"
+  interim: "data/interim"
+  processed: "data/processed"
+  models: "models"
+  runs: "runs"
+  reports: "reports"
+
+inputs:
+  bars_5m: "merged_stock_news_5m.parquet"
+  indices_5m: null
+  bars_ts_tz: "Asia/Tehran"    # owner decision 2026-10 (G13 Q1): raw ts is Tehran wall time
+  telegram: "telegram-history.tar.zst"
+  # Owner real series (provenance: .cache/phase12/{gold_real,usd_real}.csv,
+  # copied verbatim; see docs/DATA_NOTES.md Q-macro).  Ratios are unit-safe,
+  # absolute units are NOT confirmed — do not quote levels in rial.
+  gold_series: "data/raw/gold_daily.csv"
+  usd_series: "data/raw/usd_daily.csv"
+  price_unit: "rial"
+  universe: "configs/universe.yaml"
+  lexicon: "configs/lexicon.yaml"
+  band_overrides: "configs/band_overrides.csv"
+  outside_session_traded_policy: quarantine
+  outside_session_traded_policy: quarantine
+  # G13 decision 2026-10 (this file): quarantine the 41 post-TAL
+  # volume>0 bars instead of stopping the pipeline (default stop is for
+  # all future files)
+
+calendar:
+  trading_weekdays: [Sat, Sun, Mon, Tue, Wed]     # fallback only; real sessions come from the data
+  fallback_session: {preopen: "08:45", open: "09:00", close: "12:30", tal_start: "12:45", tal_end: "13:00"}   # TAL window VERIFY per section 6
+  min_symbols_for_trading_day: 0.5                # share of the universe that must have bars
+
+universe:
+  min_listing_age_days: 90
+
+decision:
+  decision_time_local: "08:30"
+  exec_window_minutes: 75
+  mark_price: "tp"
+  telegram_latency_minutes: 15
+  macro_available: "next_decision"
+
+tse:
+  # VERIFY.  Evidence in reports/data_audit.md section 4: with a 3% band and
+  # a last-print reference, 931 of 4,270 symbol-days moved more than 3% and
+  # 8.9% of bars fell outside [lo, hi]; with a 5% band and a VWAP reference
+  # only 7 symbol-days exceed 5% (the corporate-action tail).  Confirm with
+  # the regulator's band for 1404 before trusting any backtest.
+  band_pct_default: 0.05
+  ref_price_source: "vwap"
+  lock_tolerance_ticks: 1
+  fees:                              # fractions of traded value
+    stock:
+      buy: 0.003712
+      sell: 0.0088
+    fund:
+      buy: 0.00116
+      sell: 0.0011875
+    gold_coin_or_gram:
+      buy: 0.0
+      sell: 0.0
+      half_spread: 0.0025
+    usd:
+      buy: 0.0
+      sell: 0.0
+      half_spread: 0.0025
+  participation_cap: 0.05            # max share of a bar's traded value per order slice
+  adv_cap: 0.02                      # max position value as a share of 20-day average traded value
+  slippage: {base_bps: 5.0, range_coef: 0.25}     # CALIBRATE on your own fills
+  # VERIFY with the broker (§6).  Set to true because TSE buying power is
+  # refreshed on the sale, while settlement (T+2) only governs withdrawal:
+  # with false, no rotation can ever execute and every baseline collapses to
+  # "sell, then sit in cash" — see docs/GATES.md M0.  Flip to false and
+  # re-run if the broker confirms otherwise.
+  proceeds_reusable_same_day: true
+  cash_lag_days: 2                   # used only when proceeds are not reusable (VERIFY)
+  unfilled_buy_policy: cancel        # cancel | carry_next_day
+  unfilled_sell_policy: carry_next_day
+  gold_exec_mode: pessimistic        # pessimistic | mid | prev_close
+
+assets:
+  gold_drift_halflife_days: 250
+  gold_vehicle: "fund"
+  gold_fee_class: "fund"
+  usd_tradable: true
+  cash_deposit_rate_annual: 0.18
+
+features:
+  return_windows_days: [1, 3, 5, 10, 20]
+  har_windows_days: [1, 5, 20]
+  news_half_lives_hours: [6, 24, 72]
+  min_history_days: 60
+  max_features: 120
+  news_shock_baseline_days: 60
+
+labels:
+  horizons_days: [1, 5, 10, 20]
+  main_horizon: 5
+  vol_halflife_days: 20
+  clip_sigma: 5.0
+  ref_order_frac_adv: 0.05
+  lock_horizon_days: 3
+  lock_session_threshold: 0.99
+
+cv:
+  min_train_days: 120          # was 250: sample is 2025-only (~241 sessions), see docs/GATES.md
+  test_len_days: 20
+  step_days: 20
+  exec_lag_days: 1
+  embargo_days: 2
+  lockbox_days: 20
+  cpcv: true
+
+models:
+  ridge:
+    alphas: [0.1, 1.0, 10.0, 100.0]
+  lgbm:
+    objective: "huber"
+    n_estimators: 1000
+    learning_rate: 0.05
+    num_leaves: 31
+    min_child_samples: 20
+    subsample: 0.8
+    colsample_bytree: 0.8
+  seqnet:
+    window_days: 20
+    hidden: 64
+    heads: 4
+    layers: 2
+    dropout: 0.1
+    seeds: 5
+  stack:
+    method: "nnls"
+  shrink:
+    lw_target: "single_factor"
+    eigen_clip: 1e-06
+  tuning:
+    optuna_trials_max: 50
+
+risk:
+  har_fit_window_days: 250
+  cov_halflife_days: 60
+  shrinkage: 0.5
+  stress:
+    news_shock_z_threshold: 3.0
+    lock_breadth_threshold: 0.5
+
+allocator:
+  kelly_fraction: 0.25
+  base_single_name_cap: 0.10
+  max_one_way_turnover: 0.20
+  lambda_turnover: 0.5
+  min_trade_frac: 0.01
+  conviction:
+    p_beat_gold_min: 0.55
+    hurdle_bps: 5.0
+  governor:
+    news_shock_z_max: 3.0
+    lock_breadth_max: 0.5
+    p_lock_dn_max: 0.3
+
+backtest:
+  initial_wealth_rial: 1000000000
+  warmup_days: 20
+  pessimism:
+    cost_mult: 1.0
+    fill_mult: 1.0
+    latency_bars: 0
+    band_shift: 0.0
+  baselines:
+    - gold
+    - equal_weight
+    - monthly_rebalance
+    - momentum
+    - mean_reversion
+
+metrics:
+  trading_days_per_year: 252
+  rolling_windows_days: [60, 120, 252]
+  bootstrap:
+    n_bootstrap: 2000
+    block_length: null
+  dsr_trials_log: "runs/trials.parquet"
+
+acceptance:
+  bootstrap_ci_level: 0.90
+  min_rolling_hit_rate_120d: 0.55
+  max_rel_drawdown: 0.20
+  stress_cost_mult: 2.0
+  stress_fill_mult: 0.5
+  min_dsr: 0.0
+  max_pbo: 0.5
+

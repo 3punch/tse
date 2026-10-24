@@ -1,0 +1,53 @@
+# ---- data (never commit: licensed, large, and regenerable) ----
+data/
+final_5min/
+.cache/
+fund_premium/*.csv
+fund_premium/**/*.csv
+!fund_premium/*_results.csv
+
+# ---- model artifacts ----
+models/
+*.cbm
+*.pkl
+*.joblib
+runs/
+
+# ---- environments ----
+.venvs/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# ---- secrets ----
+.env
+.env.*
+*.key
+*.pem
+api_keys.*
+
+# ---- OS / editor ----
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+
+# ---- logs and scratch ----
+*.log
+reports/*.log
+tmp/
+scratch/
+
+# ---- large outputs ----
+*.parquet
+*.zip
+
+# ---- local meta-files: not part of the research record ----
+UPLOAD_INSTRUCTIONS.md
+_gen_manifest.py

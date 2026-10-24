@@ -1,0 +1,11 @@
+tickers: []
+company_names: []
+sectors: []
+macro_topics:
+  - gold
+  - usd
+  - rates
+  - inflation
+geopolitical_topics: []
+queue_halt_band_chatter: []
+hashtags: []

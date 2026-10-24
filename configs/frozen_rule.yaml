@@ -1,0 +1,46 @@
+frozen_at: '2026-10-21T19:40:00+03:30'
+purpose: paper trading on data after 2026-09-23; NOT funded capital
+model:
+  persisted_artifact: none — the h3 model was never saved as .cbm
+  reproduce_with: python scripts/m3_train.py --tag h3 --h 3 --up 0.03 --dn -0.015
+  params_file: reports/phase4_params.json
+  seed: 42
+  features: 22
+  label: triple barrier +3%/-1.5% over 3 sessions vs gold
+  training: purged walk-forward, purge=5, 16 folds
+  predictions_sha256_16: 0d5b6bfec30b19ff
+  note: paper trading must retrain deterministically from the recipe; do not reuse
+    a stale .cbm
+calibration:
+  method: isotonic
+  fit: prior years only
+selection:
+  quantile: 0.9
+  n_names: 1
+  rebalance_sessions: 10
+gate:
+  type: none
+  note: cost gates at k>=1.5 traded <5 times in 4.7y
+sizing:
+  sleeve: 0.3
+  rest: gold
+execution:
+  entry: next session open
+  limit_up_open: no fill
+  slippage: 5bp + 0.25*range*participation
+  participation: 0.2
+costs:
+  round_trip_main: 0.0125
+  round_trip_stress: 0.026
+verdict_rule:
+  min_trades: 100
+  observed_rate_per_year: 5.3
+  years_to_100_trades: 19.0
+  note: unreachable at this trade frequency — state it, do not relax it
+kill_criteria:
+  a: net excess vs gold < 0 after 30 trades
+  b: realised IC < 0.05 for two consecutive years
+expected_value_check:
+  required_gross_per_trade: 0.015
+  measured_top1_3d: 0.0012
+  ratio: 12.5x short — paper trade to falsify, not to profit

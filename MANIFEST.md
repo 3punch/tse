@@ -1,6 +1,6 @@
 # Manifest — boors research
 
-Generated 2026-10-24 · 79 files · 599,112 bytes
+Generated 2026-10-24 · 79 files · 599,637 bytes
 
 Every file with its line count and content hash. Verify a clone by hashing
 any file and comparing it with the table below, for example:
@@ -55,7 +55,7 @@ was produced with.
 | `docs/tgju_model.md` | 126 | 5,759 | `5178f22e6e6e7642` |
 | `docs/wrapper_spread.md` | 161 | 8,254 | `acdcd1066d79b2ab` |
 | `docs/wrapper_walkforward.md` | 76 | 3,235 | `b1527051fa036f8a` |
-| `README.md` | 202 | 12,626 | `2372010afbe9ae05` |
+| `README.md` | 212 | 13,151 | `e42988a647941943` |
 | `requirements.txt` | 37 | 1,164 | `4b478e569956e69a` |
 | `scripts/ablation_train.py` | 150 | 6,787 | `29d1c06abf6e98c3` |
 | `scripts/allocator.py` | 181 | 7,225 | `7c13f4066d197ef0` |

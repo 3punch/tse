@@ -160,6 +160,22 @@ def main() -> None:
     pd.DataFrame(rows).to_csv(f"reports/m3_folds_{a.tag}.csv", index=False)
     print(f"[{a.tag}] wrote oos_proba_{a.tag}.parquet")
 
+    # Deployable model. The walk-forward folds above are for EVALUATION — each
+    # one is trained on a prefix and scored on data it never saw. The model that
+    # ships must instead be fitted on every resolved row, otherwise it throws
+    # away the most recent sessions. This was the missing step: the research
+    # produced oos_proba_*.parquet for every tag but never a .cbm, which is why
+    # live/scorer.py had nothing to load.
+    Path("models").mkdir(exist_ok=True)
+    m_full = CatBoostClassifier(loss_function="Logloss", iterations=800,
+                                task_type="GPU", random_seed=p4.SEED,
+                                verbose=0, **params)
+    m_full.fit(X[ok], y[ok])
+    model_path = Path(f"models/{a.tag}.cbm")
+    m_full.save_model(str(model_path))
+    Path(f"models/{a.tag}_features.json").write_text(json.dumps(feats, indent=2))
+    print(f"[{a.tag}] saved {model_path} ({model_path.stat().st_size/1e6:.2f} MB, "
+          f"{len(feats)} features, trained on {int(ok.sum()):,} resolved rows)")
 
 if __name__ == "__main__":
     main()

@@ -47,6 +47,20 @@ scratch/
 # ---- large outputs ----
 *.parquet
 *.zip
+*.tar.zst
+*.db
+*.db-shm
+*.db-wal
+
+# ---- embedded repos / clones / backups ----
+gitlab_upload/
+kickthebuddy/
+ktb_clone/
+tse_gold/
+tse-research-git-backup/
+
+# ---- large binary firmware ----
+*.bin
 
 # ---- local meta-files: not part of the research record ----
 UPLOAD_INSTRUCTIONS.md

@@ -1,0 +1,38 @@
+[project]
+name = "tsegold"
+version = "0.1.0"
+description = "Gold-numeraire portfolio system for the Tehran Stock Exchange"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0",
+    "pyyaml>=6.0",
+    "pydantic>=2.0",
+    "typer>=0.9",
+    "pytest>=8.0",
+    "tzdata>=2024.1",
+    "jdatetime>=3.8",
+]
+
+[project.scripts]
+tsegold = "tsegold.cli:app"
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "slow: slow tests that run before every milestone gate",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint.per-file-ignores]
+# typer's documented pattern is to call Option() in the signature
+"src/tsegold/cli.py" = ["B008"]

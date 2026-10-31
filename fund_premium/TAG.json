@@ -1,0 +1,21 @@
+{
+  "tag": "m7-goldfund-2026-10-21",
+  "created": "2026-10-21T20:05:00+03:30",
+  "stage_reached": 0,
+  "stage0_gate": "FAILED",
+  "reason": "no real fund price+NAV pair",
+  "funds_with_2y_real_prices": 0,
+  "nav_series_found": 0,
+  "rejected": [
+    {
+      "file": ".cache/phase12/Ayar_etf.csv",
+      "reason": "synthetic: std 0.104, range 99.80-100.23, corr(ret,gold)=0.006, 2y total +0.02% vs gold +121.76%"
+    }
+  ],
+  "real_gold_data_available": [
+    "data/raw/gold_daily.csv (gold ayyar, 1954d)",
+    "data/raw/iran_market_daily.parquet (18k/24k/coin/ounce, 1417d)",
+    "data/raw/gold_dollar_5m.parquet (5m gold USD + USD/toman, 525600 bars)"
+  ],
+  "next": "obtain fund price + NAV history; nothing else in M7 can run"
+}

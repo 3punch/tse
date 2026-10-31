@@ -1,0 +1,33 @@
+{
+  "tag": "A1",
+  "n_features": 28,
+  "dropped": [
+    "j_month",
+    "j_day",
+    "days_to_j_month_end",
+    "is_nowruz_window",
+    "news_count",
+    "news_views",
+    "news_count_mkt",
+    "news_views_mkt"
+  ],
+  "pooled_f1": 0.26941266209000764,
+  "pooled_precision": 0.4384309831181728,
+  "pooled_auc": 0.580713583976042,
+  "ic": 0.1283652088694778,
+  "ic_by_year": {
+    "2022": 0.09072314061760144,
+    "2023": 0.1175537477194638,
+    "2024": 0.24421094772265425,
+    "2025": 0.0950829380243427,
+    "2026": 0.18243395551179226
+  },
+  "best_params": {
+    "learning_rate": 0.047276564979571806,
+    "depth": 7,
+    "l2_leaf_reg": 28.749348547715215,
+    "random_strength": 3.6253217209724853,
+    "bagging_temperature": 0.043443391920911525
+  },
+  "n_folds": 16
+}

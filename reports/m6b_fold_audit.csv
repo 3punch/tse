@@ -1,0 +1,8 @@
+model,label_horizon,purge_basis_h,gap_sessions,compliant,overlap_sessions,note
+A2 / h3 (M3),3,3,5,True,0,purge = h+2 = 5
+news (M3),5,5,7,True,0,purge = 7
+h10 (M3),10,10,12,True,0,purge = 12
+L2a (M5),3,3,5,True,0,purge = 5
+L2b (M5),5,5,7,True,0,purge = 7
+L3 fixed (M6),3,5,7,True,0,purge = 7 (conservative)
+L3 buggy (M5),5,3,5,False,0,purge = 5 -> OVERLAP 2 sessions

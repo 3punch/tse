@@ -1,0 +1,2 @@
+n_sessions,terminal_gold_wealth,annualised_excess,information_ratio,mean_daily_rel,ci_low,ci_high,max_rel_drawdown,time_under_water,rolling_hit_rate_120d,cost_drag,mean_turnover,fill_ratio,stuck_days,sharpe_per_session,skew,kurtosis
+231,0.9988400000000001,3.5123419324504937e-15,0.0,1.3937864811311482e-17,8.651088503572645e-18,1.9224641119050323e-17,2.220446049250313e-16,0.0,1.0,0.00043164111142579337,0.004305344827586207,,0,0.14137740692281928,0.0,3.0

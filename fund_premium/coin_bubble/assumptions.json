@@ -1,0 +1,8 @@
+{
+  "gross_g": 8.133,
+  "purity": 0.9,
+  "fine_g": 7.319699999999999,
+  "oz_g": 31.1035,
+  "fine_g_source": "standard CBI coin spec (8.133 g x 0.900); NOT verified against an official document in this environment",
+  "dev_end": "2024-12-31"
+}

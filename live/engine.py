@@ -1,0 +1,266 @@
+"""Decision engine: score → decide → paper order → fill.
+
+Runs as a thread inside the web app, so one command starts the whole system.
+
+Each cycle:
+  1. refresh quotes for the 20 names
+  2. score the universe (see live/scorer.py — currently the momentum baseline)
+  3. exit positions held for HOLD_SESSIONS or more
+  4. enter the single best name if it clears the quantile threshold
+  5. write a `decisions` row for EVERY evaluation, including rejections
+
+Rejections are the point. A log that only records trades cannot show whether the
+gate works — you need to see what was turned down and why.
+
+Deliberately absent: any path that could place a real order. There is no broker
+credential in this project and none should be added.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from datetime import datetime
+
+from live import broker, db, events, scorer
+from live.config import (HORIZON, POLL_SECONDS, QUANTILE, SLEEVE,
+                         TRADING_ENABLED, UNIVERSE)
+from live.sources import tsetmc
+
+_lock = threading.Lock()
+_state = {"last_cycle": None, "cycle_n": 0, "last_error": None, "running": False,
+          "last_news": None, "news_fetched": 0, "events_added": 0}
+
+NEWS_EVERY = 600          # seconds between news refreshes (10 min)
+EVENTS_PER_CYCLE = 80     # bound the LLM work inside one cycle
+NEWS_BUDGET_S = 150       # hard wall-clock ceiling for the whole news tick
+
+
+def state() -> dict:
+    return dict(_state)
+
+
+def news_tick(force: bool = False) -> dict:
+    """Pull fresh headlines and label the unprocessed ones.
+
+    Kept out of the price path on a longer cadence: the LLM costs ~0.6 s per
+    headline, so labelling is bounded per cycle rather than unbounded. Without
+    this the dashboard would show a news feed that silently stops updating —
+    which is exactly what happened before it was added (227 unlabelled rows).
+    """
+    from live.sources import rss, telegram_web
+
+    now = time.time()
+    if not force and _state["last_news"] and now - _state["last_news"] < NEWS_EVERY:
+        return {"fetched": 0, "events": 0, "skipped": True}
+
+    # The news tick has a hard wall-clock ceiling. Without one, a slow feed or a
+    # hung model stalls the whole cycle: the first run after a restart sat in here
+    # for nine minutes because each headline was paying a 120 s model timeout, and
+    # the dashboard looked alive while the engine had not finished a single cycle.
+    t_news = time.time()
+    fetched = 0
+
+    def remaining() -> float:
+        return NEWS_BUDGET_S - (time.time() - t_news)
+
+    if remaining() > 20:
+        try:
+            fetched += telegram_web.fetch(telegram_web.CHANNELS["market"], verbose=False)
+        except Exception as e:                                    # noqa: BLE001
+            _state["last_error"] = f"telegram: {type(e).__name__}: {e}"
+    if remaining() > 20:
+        try:
+            fetched += rss.fetch(verbose=False)
+        except Exception as e:                                    # noqa: BLE001
+            _state["last_error"] = f"rss: {type(e).__name__}: {e}"
+
+    added = 0
+    budget_left = remaining()
+    limit = min(EVENTS_PER_CYCLE, max(0, int(budget_left / 1.5)))
+    if limit > 0:
+        try:
+            added = events.run("auto", limit=limit)
+        except Exception as e:                                    # noqa: BLE001
+            _state["last_error"] = f"events: {type(e).__name__}: {e}"
+
+    _state["last_news"] = time.time()
+    _state["news_fetched"] = fetched
+    _state["events_added"] = added
+    return {"fetched": fetched, "events": added, "skipped": False,
+            "elapsed": round(time.time() - t_news, 1)}
+
+
+def _latest_price(con, symbol: str) -> float | None:
+    row = con.execute(
+        "SELECT q.last FROM quotes q JOIN instruments i USING(ins_code) "
+        "WHERE i.symbol = ? ORDER BY q.d_even DESC, q.h_even DESC LIMIT 1",
+        (symbol,)).fetchone()
+    return float(row["last"]) if row and row["last"] else None
+
+
+def _held_sessions(con, symbol: str) -> int:
+    """Distinct trade dates elapsed since the position opened."""
+    row = con.execute(
+        "SELECT COUNT(DISTINCT d_even) n FROM quotes "
+        "WHERE d_even > (SELECT CAST(strftime('%Y%m%d', opened_at) AS INTEGER) "
+        "                FROM positions WHERE symbol=? AND closed_at IS NULL "
+        "                ORDER BY id DESC LIMIT 1)", (symbol,)).fetchone()
+    return int(row["n"] or 0) if row else 0
+
+
+def _record(con, **kw) -> int:
+    cur = con.execute(
+        # decided_at is passed explicitly. The table was created with
+        # DEFAULT (datetime('now')) which is UTC, so rows landed 3.5 h behind
+        # local time. SQLite cannot alter a column DEFAULT without rebuilding
+        # the table, so override it at the call site instead.
+        "INSERT INTO decisions (decided_at, session_date, symbol, score_raw, score_cal,"
+        " threshold, expected_excess, cost, gate_passed, sleeve, action, reason,"
+        " rule_hash, llm_event, llm_veto) "
+        "VALUES (datetime('now','localtime'),?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (kw.get("session_date"), kw.get("symbol"), kw.get("score_raw"),
+         kw.get("score_cal"), kw.get("threshold"), kw.get("expected_excess"),
+         kw.get("cost"), kw.get("gate_passed"), kw.get("sleeve"),
+         kw.get("action"), kw.get("reason"), kw.get("rule_hash"),
+         kw.get("llm_event"), kw.get("llm_veto", 0)))
+    return cur.lastrowid
+
+
+def cycle(verbose: bool = True) -> dict:
+    """One full evaluation. Safe to call repeatedly."""
+    with _lock:
+        db.init()
+        t0 = time.time()
+        result = {"entered": [], "exited": [], "rejected": 0, "scorer": None}
+
+        # 1. prices
+        with db.connect() as con:
+            cache = {r["symbol"]: r["ins_code"]
+                     for r in con.execute("SELECT symbol, ins_code FROM instruments")}
+        rows = tsetmc.snapshot(UNIVERSE, ins_codes=cache)
+        ok = [r for r in rows if "error" not in r]
+        with db.session() as con:
+            for r in ok:
+                con.execute(
+                    "INSERT INTO instruments (ins_code, symbol, name, last_seen) "
+                    "VALUES (?,?,?,datetime('now','localtime')) "
+                    "ON CONFLICT(ins_code) DO UPDATE SET last_seen=excluded.last_seen",
+                    (r["ins_code"], r["symbol"], r.get("name")))
+                con.execute(
+                    "INSERT OR IGNORE INTO quotes (ins_code,d_even,h_even,open,high,low,"
+                    "close,last,ref,volume,value,trade_count,state) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (r["ins_code"], int(r["d_even"] or 0), int(r["h_even"] or 0),
+                     r["open"], r["high"], r["low"], r["close"], r["last"], r["ref"],
+                     r["volume"], r["value"], r["trade_count"], r["state"]))
+            con.execute("INSERT INTO collect_log (started_at,elapsed_s,n_ok,n_err) "
+                        "VALUES (datetime('now','localtime'),?,?,?)",
+                        (round(time.time() - t0, 2), len(ok), len(rows) - len(ok)))
+
+        # 2. score
+        with db.connect() as con:
+            scores, scorer_name = scorer.score(con)
+        result["scorer"] = scorer_name
+        if scores.empty:
+            _state["last_error"] = "no scores — not enough price history"
+            return result
+        thr = scorer.threshold(scores, QUANTILE)
+        today = datetime.now().strftime("%Y-%m-%d")
+
+        with db.session() as con:
+            # 3. exits
+            open_pos = con.execute(
+                "SELECT symbol FROM positions WHERE closed_at IS NULL").fetchall()
+            for p in open_pos:
+                sym = p["symbol"]
+                held = _held_sessions(con, sym)
+                px = _latest_price(con, sym)
+                if px is None:
+                    continue
+                if held >= HORIZON:
+                    if not TRADING_ENABLED:
+                        _record(con, session_date=today, symbol=sym,
+                                action="OBSERVE",
+                                reason=f"would SELL: held {held} sessions >= {HORIZON}",
+                                rule_hash=scorer.rule_hash(), sleeve=SLEEVE,
+                                gate_passed=1)
+                        continue
+                    did = _record(con, session_date=today, symbol=sym,
+                                  action="SELL", reason=f"held {held} sessions >= {HORIZON}",
+                                  rule_hash=scorer.rule_hash(), sleeve=SLEEVE,
+                                  gate_passed=1)
+                    o = broker.sell(con, sym, px, did, f"horizon {HORIZON}")
+                    result["exited"].append({"symbol": sym, "order": o})
+
+            # 4. entry — only if flat
+            still_open = con.execute(
+                "SELECT COUNT(*) n FROM positions WHERE closed_at IS NULL").fetchone()["n"]
+            best = scores.iloc[0]
+            if still_open:
+                _record(con, session_date=today, symbol=best["symbol"],
+                        score_raw=float(best["score"]), threshold=thr,
+                        action="REJECT", gate_passed=0, sleeve=SLEEVE,
+                        reason=f"already holding a position; {best['symbol']} "
+                               f"score={best['score']:.2f}",
+                        rule_hash=scorer.rule_hash())
+                result["rejected"] += 1
+            elif float(best["score"]) < thr:
+                _record(con, session_date=today, symbol=best["symbol"],
+                        score_raw=float(best["score"]), threshold=thr,
+                        action="REJECT", gate_passed=0, sleeve=SLEEVE,
+                        reason=f"score {best['score']:.2f} below threshold {thr:.2f}",
+                        rule_hash=scorer.rule_hash())
+                result["rejected"] += 1
+            elif not TRADING_ENABLED:
+                _record(con, session_date=today, symbol=best["symbol"],
+                        score_raw=float(best["score"]), threshold=thr,
+                        expected_excess=float(best["score"]) - 0.5, cost=0.0125,
+                        gate_passed=1, sleeve=SLEEVE, action="OBSERVE",
+                        reason=f"would BUY: {best['detail']} (trading disabled)",
+                        rule_hash=scorer.rule_hash())
+                result["observed"] = best["symbol"]
+            else:
+                px = _latest_price(con, best["symbol"])
+                if px:
+                    did = _record(con, session_date=today, symbol=best["symbol"],
+                                  score_raw=float(best["score"]), threshold=thr,
+                                  expected_excess=float(best["score"]) - 0.5,
+                                  cost=0.0125, gate_passed=1, sleeve=SLEEVE,
+                                  action="BUY", reason=best["detail"],
+                                  rule_hash=scorer.rule_hash())
+                    o = broker.buy(con, best["symbol"], px, SLEEVE, did, best["detail"])
+                    result["entered"].append({"symbol": best["symbol"], "order": o})
+
+        news = news_tick()
+        result["news"] = news
+
+        _state["last_cycle"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        _state["cycle_n"] += 1
+        if verbose:
+            print(f"[{_state['last_cycle']}] cycle {_state['cycle_n']} "
+                  f"scorer={scorer_name} ok={len(ok)}/{len(rows)} "
+                  f"entered={len(result['entered'])} exited={len(result['exited'])} "
+                  f"rejected={result['rejected']} news={news.get('fetched')}"
+                  f"/{news.get('events')} ({time.time() - t0:.1f}s)")
+        return result
+
+
+def loop(stop: threading.Event | None = None, seconds: int = POLL_SECONDS) -> None:
+    """Background loop. Wrapped in try/except so one bad cycle cannot kill it."""
+    _state["running"] = True
+    while not (stop and stop.is_set()):
+        try:
+            cycle()
+        except Exception as e:                                    # noqa: BLE001
+            _state["last_error"] = f"{type(e).__name__}: {e}"
+            print(f"  cycle failed: {_state['last_error']}")
+        for _ in range(seconds):
+            if stop and stop.is_set():
+                break
+            time.sleep(1)
+    _state["running"] = False
+
+
+if __name__ == "__main__":
+    print(cycle())

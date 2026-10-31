@@ -1,0 +1,75 @@
+"""Live platform configuration.
+
+Reads the research configs where they exist, and hard-codes only what has no
+config file yet. The universe is taken from the panel rather than
+configs/universe.yaml, because that file holds anonymised placeholders
+(SYM01..SYM20) and the real symbols live in the data.
+"""
+
+from __future__ import annotations
+
+import pathlib
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+# --------------------------------------------------------------------------
+# Universe
+# --------------------------------------------------------------------------
+# 20 names, sorted, exactly the panel_v2 universe. Kept explicit rather than
+# read from the parquet so the platform can start before any data exists.
+UNIVERSE = [
+    "بپاس", "تاپیکو", "خودرو", "شبندر", "شتران",
+    "شستا", "شپنا", "فارس", "فملی", "فولاد",
+    "مارون", "میدکو", "وامید", "وبملت", "وغدیر",
+    "پارس", "پارسان", "کچاد", "کگل", "کگهر",
+]
+
+# Gold and USD are not exchange-traded instruments; they enter as benchmarks.
+BENCHMARKS = ["GOLD", "USD"]
+
+# --------------------------------------------------------------------------
+# Cost model — must match the research, or live numbers are not comparable
+# --------------------------------------------------------------------------
+COST_RT_MAIN = 0.0125        # 1.25% round trip, docs/KEY_NUMBERS.md
+COST_RT_STRESS = 0.026
+PARTICIPATION = 0.20         # slippage participation, m5_engine.PARTICIPATION
+SLIP_BASE = 5e-4
+SLIP_RANGE = 0.25
+
+# --------------------------------------------------------------------------
+# Strategy — the pre-registered rule, not a new one
+# --------------------------------------------------------------------------
+QUANTILE = 0.90              # Top-1 when score > 90th pct of all prior scores
+HORIZON = 3                  # sessions
+SLEEVE = 0.30                # 30% of the book, rest in gold
+DECISION_EVERY = 10          # bi-weekly, as in M5
+
+# --------------------------------------------------------------------------
+# Runtime
+# --------------------------------------------------------------------------
+POLL_SECONDS = 300           # 5-minute cadence
+MARKET_OPEN = (9, 0)         # Tehran, approximate
+MARKET_CLOSE = (12, 30)
+DB_PATH = ROOT / "live" / "paper.db"
+
+# Paper trading is the only mode. There is deliberately no live-order path:
+# no broker credentials exist in this project, and none should be added here.
+MODE = "PAPER"
+
+# --------------------------------------------------------------------------
+# Trading switch
+# --------------------------------------------------------------------------
+# OFF by default, and the reason is measured, not cautious:
+#   scripts/backtest_momentum.py, 2021-04 .. 2026-09, 294 trades, costs charged
+#     momentum Top-1   -5.4% total   -1.0% CAGR   Sharpe 0.16   maxDD -75.2%
+#     gold (mesghal) +2136.9% total  +76.6% CAGR  Sharpe 2.09   maxDD -28.1%
+# The baseline loses money and loses catastrophically to gold. Letting the
+# engine open positions on it would fill `positions`/`fills` with a history that
+# looks like a result but is really a known-bad rule.
+#
+# With False the engine still scores every cycle and still writes `decisions`
+# with action="OBSERVE". So we keep the forward record of what it *would* have
+# done — which is the useful part — without booking a fake P&L.
+#
+# Flip to True only when a scorer with a demonstrated edge replaces the baseline.
+TRADING_ENABLED = False

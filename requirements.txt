@@ -1,37 +1,8 @@
-# Tested on Python 3.11.5 (Windows 11) and 3.13 (Linux).
-# Every version below is the one the numbers in docs/ were produced with.
-# Install:  pip install -r requirements.txt
-
-# ---- core: the daily pipeline will not run without these ----
-numpy==2.2.3
-pandas==2.3.3
-scipy==1.17.1
-pyarrow==25.0.1
-
-catboost==1.2.10
-scikit-learn==1.6.1
-
+numpy>=2.0
 pyyaml>=6.0
-jdatetime>=3.8
-tzdata>=2024.1
-
-# ---- analysis: m7c_bubble_predictability.py (ADF/KPSS), plus the plots in
-#      m3_eval.py, gold_overlay.py, phase5_backtest.py, cost_backtests.py ----
-statsmodels==0.15.0
-matplotlib==3.10.9
-
-# ---- hyper-parameter search: phase4_train.py, ablation_train.py ----
-optuna==5.0.0
-
-# ---- optional: the news pipeline only (m3_news.py, phase2_news.py).
-#      Heavy (CUDA wheels). The stock/gold pipeline does not need it.
-#      WARNING: transformers 5.x + tokenizers 0.23 reject EVERY HF tokenizer with
-#      "Couldn't instantiate the backend tokenizer". Pin 4.46 if you revive the
-#      news line. The research here fell back to Loughran-McDonald word lists.
-# transformers==4.46.3
-# torch>=2.4
-# sentencepiece
-
-# ---- dev tooling (imported by no script) ----
+pydantic>=2.0
+typer>=0.9
 pytest>=8.0
+tzdata>=2024.1
+jdatetime>=3.8
 ruff>=0.8

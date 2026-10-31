@@ -1,0 +1,117 @@
+{
+  "audit_title": "Phase 17 Independent Audit - Evidence Collection",
+  "audit_date": "2026-10-13",
+  "audit_status": "completed_read_only",
+  "overall_verdict": "PHASE17_PROMISING_BUT_UNVERIFIED",
+  "verdict_rationale": "All headline metrics reproduce exactly from existing code+data and modeled frictions are conservative on average; however the 2022-2025 window was used for parameter and strategy selection (sweep.py), the 'pure OOS 2024-25' proof is circular, the rotation-over-momentum edge is not statistically significant (t=1.01), and execution is close-to-close with a flat gap penalty rather than true open-T+1 fills.",
+  "pre_audit_disclosure": "audit.py and multi_asset_summary.py were executed once (2026-10-13, before this audit task) with existing configuration, regenerating AUDIT_REPORT.json and MULTI_ASSET_SUMMARY.json with numerically identical content (timestamps only). All other inspection was read-only; independent recomputations ran from a temp-directory scratch script.",
+  "verified_claims": [
+    {"claim": "Rotation +438.6% cum, Sharpe 1.903, MaxDD 22.64%", "status": "verified_exact", "evidence": "equity_rotation.csv recomputed: 945 pts, 2022-01-01..2025-12-31, 0 dup; matches report_rotation.json, MULTI_ASSET_SUMMARY.json, EXTREME_STRESS.json; fresh multi_asset_summary.py identical"},
+    {"claim": "Momentum +407.6%", "status": "verified_exact_with_artifact_caveat", "evidence": "live audit.py delay1_open=407.57; stale equity_momentum.csv/report_momentum.json show 416.74 from an earlier engine version"},
+    {"claim": "Gold buy-and-hold +1067%", "status": "verified_exact", "evidence": "same-index recomputation: 1067.18%"},
+    {"claim": "TSE benchmark -70.8%", "status": "verified_exact", "evidence": "same-index recomputation: -70.85%"},
+    {"claim": "USD buy-and-hold +353.77%", "status": "verified_exact", "evidence": "same-index recomputation: 353.77%; already present in MULTI_ASSET_SUMMARY.json.buy_hold.usd"},
+    {"claim": "Rotation under 2x costs + 20% freeze: +399.8%", "status": "verified_exact_and_robust", "evidence": "EXTREME_STRESS.json 399.78; 20 alternative freeze seeds: 395.5-418.3, median 403.3 (published seed-42 not a favorable draw)"},
+    {"claim": "Out-of-sample 2024-2025: +229%, Sharpe 2.58", "status": "number_verified_but_oos_status_refuted", "evidence": "run_momentum_only([2024,2025],rebalance=40,delay=1) reproduces cum 229.03, sharpe 2.577 exactly; but parameters/strategy were selected on 2022-2025 (sweep.py:72)"},
+    {"claim": "test_trading.py 14/14 passed", "status": "verified", "evidence": "pytest re-run 2026-10-13: 14 passed, exit 0"},
+    {"claim": "audit.py PASS", "status": "verified_but_insufficient", "evidence": "re-run exit 0 PASS; PASS does not check parameter provenance and is achievable despite HIGH findings L1/L2"},
+    {"claim": "678 of 906 days Risk-Off (README)", "status": "verified", "evidence": "678 test-window days below MA200; 906 = 945 - 39 warmup NaN days"}
+  ],
+  "unverified_claims": [
+    {"claim": "2024-25 is 'pure out-of-sample'", "status": "refuted", "reason": "sweep.py used years=[2022,2023,2024,2025]; strategy identity also chosen on 2022-2025"},
+    {"claim": "Execution at open T+1", "status": "mischaracterized", "reason": "engine applies exec-day close-to-close returns with flat gap penalty; no Open price used in execution (main.py:155, rotation_backtest.py:136)"},
+    {"claim": "Prices free of corporate-action distortion", "status": "unverified", "reason": "fetch_real_legs.py:40-42 prefers unadjusted 'close' over 'adj_close'; stock parquet adjustment status not auditable locally"},
+    {"claim": "No survivorship bias in TSE universe", "status": "unverified_documented_assumption", "reason": "20 currently-listed symbols; DESIGN.md:68 admits survivorship; no delisted list available locally"},
+    {"claim": "Dividends/reinvestment handled", "status": "not_modeled", "reason": "TSE benchmark is a price-only equal-weight index (data_engine.py:33-39)"},
+    {"claim": "Gold/USD positions investable at backtest scale", "status": "unverified", "reason": "price references only; no liquidity/queue evidence in repo"}
+  ],
+  "findings": [
+    {"id": "L1", "severity": "high", "title": "Test-period parameter selection", "file": "src/trading/sweep.py:70-79; src/trading/config.py:108-110", "detail": "MOM_LOOKBACK/REBALANCE_DAYS/MOM_TOP_BIAS grid-searched (48 combos, selected by Sharpe) on 2022-2025; winners written to config; strategy identity also chosen on same window", "verified": true},
+    {"id": "L2", "severity": "high", "title": "Circular pure-OOS proof", "file": "src/trading/audit.py:110-132 vs src/trading/sweep.py:72", "detail": "step3b claims 2024-25 had no role in optimization; refuted by sweep scope; AUDIT_REPORT overall_pass achievable despite this", "verified": true},
+    {"id": "L3", "severity": "medium", "title": "Close-to-close execution with flat gap penalty, not open-T+1 fills", "file": "src/trading/main.py:155-158; src/trading/rotation_backtest.py:136-139; src/trading/config.py:65-70", "detail": "Measured EW overnight gap 2022-25 = -0.0018%/day vs 0.4%/trade penalty => average bias conservative for stocks; conditional-on-signal-day gaps and gold/USD gaps unmeasurable locally", "verified": true},
+    {"id": "L9", "severity": "medium", "title": "No price-limit/queue/halt modeling", "file": "src/trading/config.py:84-86", "detail": "PRICE_LIMIT and TSE_ROUND_TRIP defined but never referenced (grep-verified); freeze scenario is the only illiquidity proxy", "verified": true},
+    {"id": "L10", "severity": "medium", "title": "Benchmark construction gaps", "file": "src/trading/data_engine.py:29-41; src/models/fetch_real_legs.py:40-42", "detail": "TSE benchmark: survivorship + no dividends (biases comparisons in favor of strategy); gold series: unadjusted close preferred over adj_close (corporate actions unverified)", "verified": true},
+    {"id": "L6", "severity": "medium", "title": "RL preprocessing full-sample normalization leak", "file": "src/trading/rl_agent.py:81-89", "detail": "mu/sd over all rows including test years before train mask; absent from headline (use_rl=False; rotation never uses RL)", "verified": true},
+    {"id": "ROT_EDGE_NS", "severity": "medium", "title": "Rotation-over-momentum edge not statistically significant", "file": "computed from .cache/trading/equity_rotation.csv vs equity_momentum.csv", "detail": "paired daily spread mean +0.49bp, t=1.01, p~0.31; rotation better on 46.7% of days; +31pp over 4y within noise", "verified": true},
+    {"id": "ALLOC", "severity": "medium", "title": "Portfolio effectively gold+USD (~1% avg TSE)", "file": ".cache/trading/weights_rotation.csv", "detail": "mean weights TSE 1.0%, GOLD 45.3%, USD 35.3%, CASH 18.4%; headline is a gold-trend return with crash avoidance", "verified": true},
+    {"id": "CAP", "severity": "low", "title": "70% per-asset cap breached in Risk-Off path", "file": "src/trading/rotator.py:86-91", "detail": "risk_off_weights adds switched TSE weight to gold after normalize_weights capped at 0.70; observed max weight 0.712", "verified": true},
+    {"id": "STALE", "severity": "low", "title": "Stale momentum artifacts vs current-code headline", "file": ".cache/trading/equity_momentum.csv; .cache/trading/report_momentum.json", "detail": "416.74% over 946 pts (older engine version) vs current-code 407.57% over 945 pts; rotation artifacts match current code", "verified": true},
+    {"id": "ANN", "severity": "low", "title": "252-vs-230 annualization convention", "file": "src/trading/backtester.py:33,37", "detail": "TSE has ~230 sessions/yr; rotation ann 56.68% under 252 vs 50.65% under 230; Sharpe sqrt(252) ~4.5% optimistic", "verified": true},
+    {"id": "L4", "severity": "low", "title": "First-day signal hist includes day-0 return", "file": "src/trading/main.py:97; src/trading/rotation_backtest.py:77", "detail": "i=0 uses rets.loc[:dt]; executed next day so no same-day leak; negligible", "verified": true},
+    {"id": "L5", "severity": "low", "title": "bfill(limit=2) theoretical look-ahead", "file": "src/trading/data_engine.py:69-70", "detail": "measured 0 bfill rows inside the test window for gold and USD", "verified": true},
+    {"id": "L8", "severity": "low", "title": "DD-guard peak computed on undelayed equity", "file": "src/trading/rotation_backtest.py:76-90 vs 114-142", "detail": "phase-1 running_eq/peak uses immediate execution, inconsistent with phase-2 delayed equity; small non-systematic effect", "verified": true}
+  ],
+  "evidence_paths": {
+    "strategy_implementation": {
+      "rotation": "src/trading/rotation_backtest.py (run_rotation_only:28-164) + src/trading/rotator.py (rotation_weights:94-137, tse_ma200_signal:34-44, risk_off_weights:74-91)",
+      "momentum": "src/trading/main.py (run_momentum_only:60-181)",
+      "allocator": "src/trading/allocator.py (momentum_scores:51-67, momentum_weights:70-85, normalize_weights:88-134)",
+      "risk": "src/trading/risk.py (RiskOverlay.apply:34-68)",
+      "blend_backtester": "src/trading/backtester.py (run_backtest:71-162)"
+    },
+    "entry_points": "src/trading/main.py (main:243-325, CLI modes momentum/rotation/regime/ml/blend/blend_norl)",
+    "config": "src/trading/config.py (fees:42-53, delay/gap:62-70, freeze:78-79, limits:84-86, split:91-94, params:99-120)",
+    "data_loaders": "src/trading/data_engine.py (load_tse_index:29-41, load_gold:44-49, load_usd:52-57, build_price_matrix:60-91, build_feature_matrix:117-151)",
+    "execution_simulator": "src/trading/main.py:103-158 and src/trading/rotation_backtest.py:92-144 (exec_map delay mechanics, cost and gap charging)",
+    "cost_model": "src/trading/config.py:42-70; charged in main.py:143-153 / rotation_backtest.py:124-135",
+    "benchmarks": "buy-hold in src/trading/main.py:175-179 and rotation_backtest.py:158-162; gold fallback logic src/trading/final_stress.py:40-64",
+    "headline_generators": ["src/trading/audit.py (AUDIT_REPORT.json)", "src/trading/multi_asset_summary.py (MULTI_ASSET_SUMMARY.json)", "src/trading/final_stress.py (EXTREME_STRESS.json, BENCHMARK_COMPARISON.*)", "src/trading/main.py (report_*.json, equity_*.csv, weights_*.csv)"],
+    "artifact_chain": "main.py --mode rotation -> equity_rotation.csv/report_rotation.json (matches MULTI_ASSET_SUMMARY rotation block); main.py --mode momentum -> equity_momentum.csv (STALE 416.74) while headline 407.57 comes from audit.py/multi_asset_summary.py re-runs; audit.py -> AUDIT_REPORT.json incl. embedded pytest log; multi_asset_summary.py imports run_momentum_only (main.py), run_rotation_only (rotation_backtest.py), perf_stats (backtester.py)",
+    "metric_functions": {
+      "returns_sharpe_drawdown": "src/trading/backtester.py:29-45 (perf_stats)",
+      "weights": "src/trading/allocator.py:88-134 (normalize_weights)",
+      "order_execution": "src/trading/main.py:131-158 / src/trading/rotation_backtest.py:114-139",
+      "costs": "src/trading/config.py:42-70 + main.py:143-153",
+      "data_provenance_scripts": "src/models/fetch_real_legs.py; src/data_processing/phase8_dataset.py"
+    },
+    "data_files": {
+      "stocks": ".cache/phase8/dataset_1d.parquet (20 symbols, 2021-05-02..2026-09-22, 21072 rows, OHLCV+features, no dup)",
+      "gold": ".cache/phase12/gold_real.csv (2018-06-09..2026-10-04, 1954 rows, TSE gold ETF close via pytse_client)",
+      "usd": ".cache/phase12/usd_real.csv (2021-01-01..2026-10-04, 2103 rows, bonbast archive sell rate x10)",
+      "ayar_fallback": ".cache/phase12/Ayar_etf.csv (2022-01-03..2023-12-29 only; rejected by coverage check)"
+    },
+    "artifacts_inspected": [".cache/trading/AUDIT_REPORT.json", ".cache/trading/MULTI_ASSET_SUMMARY.json", ".cache/trading/EXTREME_STRESS.json", ".cache/trading/BENCHMARK_COMPARISON.{csv,md}", ".cache/trading/equity_{rotation,momentum}.csv", ".cache/trading/weights_{rotation,momentum}.csv", ".cache/trading/report_{rotation,momentum}.json"],
+    "audit_outputs": ["docs/phase17_independent_audit.md", "docs/phase17_independent_audit.json"]
+  },
+  "benchmark_comparison": {
+    "basis": "identical index 2022-01-01..2025-12-31, 945 points / 944 daily returns, initial capital 1e9 IRR, compounded; computed by audit from the data_engine px matrix and equity CSVs",
+    "rows": [
+      {"series": "Rotation (baseline)", "cum_pct": 438.60, "cagr_pct_252": 56.68, "cagr_pct_230": 50.65, "maxdd_pct": 22.64, "sharpe_sqrt252": 1.903, "vol_ann_pct": 25.31, "final_value_per_1e9": 5386000000, "costs_included": true, "dividends": "n/a"},
+      {"series": "Momentum (current code, rebalance 40)", "cum_pct": 407.57, "cagr_pct_252": 54.22, "cagr_pct_230": 48.32, "maxdd_pct": 22.64, "sharpe_sqrt252": 1.870, "vol_ann_pct": 24.80, "final_value_per_1e9": 5076000000, "costs_included": true, "dividends": "n/a"},
+      {"series": "Gold buy-and-hold", "cum_pct": 1067.18, "cagr_pct_252": 92.56, "cagr_pct_230": 81.86, "maxdd_pct": 33.16, "sharpe_sqrt252": 1.907, "vol_ann_pct": 38.26, "final_value_per_1e9": 11672000000, "costs_included": false, "dividends": "embedded in ETF price if adjusted"},
+      {"series": "USD buy-and-hold", "cum_pct": 353.77, "cagr_pct_252": 49.68, "cagr_pct_230": 44.50, "maxdd_pct": 25.00, "sharpe_sqrt252": 1.656, "vol_ann_pct": 26.53, "final_value_per_1e9": 4538000000, "costs_included": false, "dividends": "n/a"},
+      {"series": "TSE equal-weight 20 stocks", "cum_pct": -70.85, "cagr_pct_252": -28.01, "cagr_pct_230": -25.92, "maxdd_pct": 74.94, "sharpe_sqrt252": -0.013, "vol_ann_pct": 82.22, "final_value_per_1e9": 292000000, "costs_included": false, "dividends": "excluded (price-only index)"}
+    ],
+    "caveats": ["strategy net of modeled costs vs gross benchmarks (favors benchmarks)", "TSE benchmark survivorship + no dividends (favors strategy)", "gold possibly unadjusted for corporate actions", "Sharpe has no risk-free rate; sqrt(252) on a ~230-session market"]
+  },
+  "data_gaps": [
+    "No data hashes/versioning for parquet and CSVs (cannot prove which snapshot produced the artifacts)",
+    "Corporate-action adjustment status of gold_real.csv (adj_close ignored) and of the stock parquet unknown",
+    "No delisted-symbol list -> survivorship bias magnitude unknowable locally",
+    "No dividend series for the 20 TSE stocks -> benchmark understatement unquantifiable",
+    "Gold/USD series are close-only -> open-execution gap effects unmeasurable for those legs",
+    "No order-book/queue/limit-lock data -> execution realism beyond the freeze proxy untestable",
+    "No complete experiment ledger -> multiple-testing/selection-bias magnitude unquantifiable"
+  ],
+  "recommended_next_action": {
+    "decision": "A+D",
+    "decision_label": "Validate the existing strategy and investigate execution, data quality, and benchmark construction before any new model experiments",
+    "rejected_now": {
+      "B": "pretrained Kronos challenger (mbabayi574/tsetmcPredictor, fork of shiyu-coder/Kronos) - deferred until a frozen-parameter OOS harness exists; ML layer added nothing and prior 16 phases found signal-to-noise ~0 on daily TSE data",
+      "C": "macro features (Mohammad-G4D/TSETMC) - deferred; would compound selection bias before validation; that repo's core feature-engineering and price-adjustment modules are private/absent",
+      "E": "stop - unsupported: all numbers reproduce exactly, frictions conservative on average, robust across 20 freeze seeds, bootstrap P(cum<0)=0"
+    },
+    "ordered_steps": [
+      {"step": 1, "action": "Re-run sweep on <=2023 only, freeze parameters, evaluate 2024-2025 exactly once (resolves L1/L2)", "cost": "hours", "info_value": "highest"},
+      {"step": 2, "action": "Regenerate or archive stale equity_momentum.csv/report_momentum.json (resolves 416.74-vs-407.57 discrepancy)", "cost": "minutes", "info_value": "low effort, high clarity"},
+      {"step": 3, "action": "True open-price execution audit using the parquet Open column + limit-day sensitivity (resolves L3/L9)", "cost": "1-2 days", "info_value": "high"},
+      {"step": 4, "action": "Benchmark hygiene: dividend distortion band for TSE; adj_close/NAV audit for gold (resolves L10)", "cost": "1-2 days + external data", "info_value": "high"},
+      {"step": 5, "action": "Fix Risk-Off 70% cap breach and add the missing regression tests listed in report section 11", "cost": "hours", "info_value": "medium"},
+      {"step": 6, "action": "Pre-registration experiment ledger for all future runs", "cost": "ongoing/cheap", "info_value": "medium-high"},
+      {"step": 7, "action": "Only after steps 1-3: Kronos fine-tune challenger (stock leg only) and TSETMC-repo macro ideas against the clean harness", "cost": "days", "info_value": "conditional"}
+    ]
+  }
+}
+
+
+

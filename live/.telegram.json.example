@@ -1,0 +1,5 @@
+{
+  "_comment": "Copy this file to live/.telegram.json and fill in your own values. Get them from https://my.telegram.org -> API development tools -> create an app. Do not commit the real file.",
+  "api_id": 0,
+  "api_hash": "paste_your_32_character_api_hash_here"
+}

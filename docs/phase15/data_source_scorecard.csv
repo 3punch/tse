@@ -1,0 +1,18 @@
+# All candidate sources (scores 1-10; verified = live-tested 2026-10-07)
+
+source,info,history,timestamps,cost_access,access,research,status
+TSETMC-BestLimits-hist,9,9,6,10,9,10,VERIFIED-FREE
+TSETMC-TradeHistory-tape,8,9,6,10,9,9,VERIFIED-FREE
+CODAL-search-public,9,8,8,9,8,9,VERIFIED-FREE
+pytse-client-wrapper,7,8,6,10,9,8,VERIFIED-FREE
+CODAL-HTML-XBRL-per-letter,7,8,8,8,6,7,VERIFIED-FREE-labor
+codal724-paid-API,8,8,8,5,6,7,DOCUMENTED-paid
+RayanBourse-SEDRA,8,8,8,4,5,7,DOCUMENTED-paid-commercial
+BrsApi-mixed,6,6,5,5,4,4,DEMO-KEY-REVOKED-401
+TGJU-history,1,1,1,10,1,1,NO-ENDPOINT
+Bonbast-docs,3,3,3,5,2,3,BLOCKED-403-from-here
+Nobitex-API,3,3,3,8,2,3,TIMEOUT-from-here
+Telegram-119k-sector-only,6,3,5,10,7,6,HAVE-weak-needs-text
+USD-gold-daily-owned,6,8,5,10,10,5,HAVE-daily-only
+intraday-FX-ideal,5,2,2,3,3,4,NOT-OBTAINABLE
+order-IDs-queue-pos,10,1,1,1,1,10,DOES-NOT-EXIST-publicly

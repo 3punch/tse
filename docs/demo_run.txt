@@ -1,0 +1,80 @@
+
+==========================================================================
+1  ENVIRONMENT AND DATA
+==========================================================================
+  python      3.11.5
+  pandas      2.3.3   numpy 2.2.3
+  panel       23,255 symbol-days · 20 symbols
+  sessions    1,256  (2021-03-27 → 2026-09-23)
+  dev         1,135 sessions (pre-2026)
+  holdout     121 sessions (2026, spent — reported, never used)
+  features    22 (engineered, features_stage1.parquet)
+
+==========================================================================
+2  THE BENCHMARK — what any strategy had to beat
+==========================================================================
+  gold 18k          23.91x    +83.5%/yr
+  EW 20 stocks       0.88x     -2.4%/yr
+  over 5.2 years, the universe turned 1 rial into 0.88 while gold turned it into 23.91
+
+  year by year (stocks minus gold):
+    2021   stocks   -8.4%   gold  +17.7%   diff  -26.1%
+    2022   stocks  -18.2%   gold  +47.3%   diff  -65.5%
+    2023   stocks   +3.1%   gold  +52.1%   diff  -49.0%
+    2024   stocks   -8.0%   gold  +95.4%   diff -103.4%
+    2025   stocks   -3.1%   gold +169.1%   diff -172.2%
+    2026   stocks  +28.2%   gold  +72.5%   diff  -44.3%
+
+==========================================================================
+3  THE DECOMPOSITION — is there skill, and does it survive?
+==========================================================================
+  sample: 843 decision sessions, 3-session forward, dev only
+  estimator: session-block bootstrap, block = 5, 2000 draws
+
+  component                              mean      t                90% CI
+  Top-1 vs equal-weight universe      0.575%   4.51      [+0.35%, +0.77%]
+  universe vs gold                   -0.438%  -1.64      [-0.87%, +0.01%]
+  = Top-1 vs gold                     0.138%   0.45      [-0.38%, +0.63%]
+
+  identity check: 0.5753% + (-0.4377%) = 0.1376%
+
+  the toll:
+    commission only, round trip   1.25%
+    with slippage (break-even)    1.496%
+    selection edge                0.575%  -> covers 38% of the toll, 2.6x short
+
+==========================================================================
+4  THE BASELINE STRATEGY, net of real execution costs
+==========================================================================
+  rule: Top-1 when score > the 90th percentile of all prior scores,
+        decided every 10th session, entry at the NEXT open,
+        30% sleeve, the rest in gold, limit-up open = no fill
+  decisions 86  of which 25 produced a position
+
+  measured on 1,135 dev sessions
+
+                               strategy      gold    excess
+  CAGR                           71.0%     74.4%     -3.4%
+  terminal multiple             12.634x    13.86x
+  max drawdown (relative)        -20.5%
+  positions filled                   21
+  blocked by limit-up open            0
+  annualised excess (CI)    [-9.2%, +6.6%]
+
+  1 billion rial over 4.7 years:
+    strategy      12,634,020,932 rial
+    gold          13,860,310,100 rial
+    gap           -1,226,289,168 rial
+
+==========================================================================
+5  VERDICT
+==========================================================================
+  annualised excess vs gold   -1.9%
+  CI lower bound              -9.2%   <= 0
+
+  -->  NOT PROVEN
+
+  the protocol that produced this verdict was pre-registered
+  before any run: docs/M5_preregistration.md
+
+  reproduction took 2.8s

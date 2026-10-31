@@ -1,0 +1,15 @@
+# Normalise line endings so the repo is identical on Windows and Linux.
+* text=auto eol=lf
+
+*.py   text eol=lf
+*.md   text eol=lf
+*.yaml text eol=lf
+*.yml  text eol=lf
+*.csv  text eol=lf
+*.txt  text eol=lf
+
+# Binary — never touch
+*.parquet binary
+*.cbm     binary
+*.png     binary
+*.zip     binary

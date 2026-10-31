@@ -1,0 +1,26 @@
+universe:
+  symbols:
+    - SYM01
+    - SYM02
+    - SYM03
+    - SYM04
+    - SYM05
+    - SYM06
+    - SYM07
+    - SYM08
+    - SYM09
+    - SYM10
+    - SYM11
+    - SYM12
+    - SYM13
+    - SYM14
+    - SYM15
+    - SYM16
+    - SYM17
+    - SYM18
+    - SYM19
+    - SYM20
+  assets:
+    - GOLD_FUND
+    - USD
+    - CASH

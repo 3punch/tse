@@ -1,0 +1,10 @@
+universe,funds,rows,window,cells,clean,share,share_pct
+29 funds (lotus out),28,207,d..d+5,5796,2045,0.3528295376121463,35.28
+29 funds (lotus out),28,207,d+1..d+5,5796,2454,0.42339544513457555,42.34
+29 funds (lotus out),28,207,d..d+5 (changed cells only),4560,0,,
+30 funds (all but ayar),29,1592,d..d+5,46168,42318,0.9166089066019754,91.66
+30 funds (all but ayar),29,1592,d+1..d+5,46168,42742,0.9257927568878878,92.58
+30 funds (all but ayar),29,1592,d..d+5 (changed cells only),44913,0,,
+28 funds (lotus + rosegold out),28,150,d..d+5,4200,449,0.1069047619047619,10.69
+28 funds (lotus + rosegold out),28,150,d+1..d+5,4200,858,0.2042857142857143,20.43
+28 funds (lotus + rosegold out),28,150,d..d+5 (changed cells only),2964,0,,

@@ -1,0 +1,14 @@
+phase,name,market,purpose,source_file,input_dataset,executed,run_artifact,validated,reproducible,severity_note
+4,feature_benchmark,TSE_Tehran,GPU ablation benchmark,src/models/phase4_benchmark.py,phase8/final_5min 5m bars,YES,phase4_run.err,partial,YES,ran; DA 60.21%
+5,benchmark_1h,TSE_Tehran,1h GBDT/TabPFN,src/models/phase5_benchmark_1h.py,final_5min,YES,phase5_gbdt.err,partial,YES,TabPFN ablation skipped by flag
+6,daily_strategy,TSE_Tehran,daily+1h strategy,src/models/phase6_daily_strategy.py,merged_stock_news_1d.parquet (2025 only),YES,phase6_run.err,partial,YES,only 3237 bars / 10 months
+8,dataset_builder,TSE_Tehran,daily dataset+micro features,src/data_processing/phase8_dataset.py,final_5min 5m,YES,.cache/phase8/dataset_1d.parquet,YES,YES,feeds phase14; 20 sym 2021-2026
+9,risk,TSE_Tehran,risk metrics,src/models/phase9_risk.py,n/a,library,n/a,n/a,n/a,utility module
+10,walkforward,TSE_Tehran,walk-forward 2022-2025,src/models/phase10_walkforward.py,phase8 dataset,NO,none found,no,NO,implemented but no artifact
+11,swing_audit,TSE_Tehran,swing labels+audit,src/models/phase11_audit.py;phase11_swing.py,phase8 dataset,NO,none found,no,NO,implemented but no artifact
+12,multiasset,TSE_Tehran,multi-asset fusion,src/models/phase12_data.py;phase12_multiasset.py,gold_real/usd_real,partial,.cache/phase12/*.csv,partial,PARTIAL,gold/usd are price proxies not NAV
+13,rl_ppo,TSE_Tehran,RL+tabular,src/models/phase13_*.py (7),phase8 dataset,NO,none found,no,NO,audit doc only; no run artifact
+14,alpha_battery,TSE_Tehran,9-track alpha + integrity gate,src/models/phase14_*.py (13),.cache/phase8/dataset_1d.parquet,YES,.cache/phase14/track*/;docs/phase14/,YES,YES,verdict=NO DEPLOYABLE ALPHA; Class E best
+15,data_survey,TSE_Tehran,data-source catalogue,docs/phase15/*,n/a,N/A,docs/phase15/,N/A,N/A,recommendation only
+16,l2_tape_pilot,TSE_Tehran,L2+tape crawl+validate,src/models/phase16_*.py (14),TSETMC BestLimits/TradeHistory,crawl YES validate NO,.cache/phase16/*,VALIDATOR BROKEN,NO,validator SyntaxError L830 (CRITICAL)
+news,sentiment,TSE_Tehran,Persian news sentiment,src/data_processing/news_integration.py,telegram-history/*.parquet,YES,.cache/news_*,partial,YES,733k rows; category match 14.6%

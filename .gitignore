@@ -1,0 +1,62 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.cache/
+.venvs/
+*.egg-info/
+dist/
+build/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Data & models (large binaries)
+*.parquet
+*.cbm
+*.db
+*.db-shm
+*.db-wal
+*.tar.zst
+data/
+models/
+
+# Logs
+*.log
+*.err
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project-specific temp files
+catboost_info/
+runs/
+debug*.txt
+check_output.txt
+show.txt
+tmp_out.txt
+clone_out.txt
+news_run4.*
+phase*_run.*
+phase5_*.err
+phase5_*.log
+phase6_run.*
+trades.csv
+0
+
+# Embedded repos / clones / backups
+final_5min/
+gitlab_upload/
+kickthebuddy/
+ktb_clone/
+tse_gold/
+tse-research-git-backup/
+
+# Large binary firmware
+*.bin

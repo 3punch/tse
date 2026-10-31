@@ -1,0 +1,12 @@
+{
+  "verdict": "NOT CONFIRMED",
+  "reason": "failed: mean>0, CI lo>0, p<0.05, both halves>0",
+  "n": 195,
+  "mean_net": -0.011419103725189811,
+  "lo": -0.03849765541515876,
+  "hi": 0.01565944796477914,
+  "p_random": 0.9995002498750625,
+  "t_clustered": -0.8265376803613567,
+  "t_naive": -1.9356285768413795,
+  "clusters": 95
+}

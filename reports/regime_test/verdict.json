@@ -1,0 +1,43 @@
+{
+  "confirmed": false,
+  "criteria": {
+    "1_cagr_gt_3pct": false,
+    "2_beats_control_gt_2pct": true,
+    "3_positive_years_ge_4": false,
+    "4_maxdd_lt_35": false,
+    "5_switches_lt_25": true
+  },
+  "r0": {
+    "arm": "R0 control",
+    "sessions": 959,
+    "terminal_gold_wealth": 0.12751835720170032,
+    "cagr_vs_gold": -0.40274470234683046,
+    "max_drawdown": -0.9075259687358392,
+    "hit_rate": 0.21480709071949947,
+    "mean_daily_excess": -0.0018597388118264523,
+    "switches_per_year": 40.792492179353495
+  },
+  "r1": {
+    "arm": "R1 regime",
+    "sessions": 959,
+    "terminal_gold_wealth": 0.4969679344396198,
+    "cagr_vs_gold": -0.1605343531460931,
+    "max_drawdown": -0.5251563248746615,
+    "hit_rate": 0.03441084462982273,
+    "mean_daily_excess": -0.0006921016528495173,
+    "ci90_low": -0.29069172081280387,
+    "ci90_high": -0.0636828475830694,
+    "switches_per_year": 6.757038581856101
+  },
+  "delta_cagr_r1_minus_r0": 0.24221034920073736,
+  "positive_years_r1": 0,
+  "regime_counts": {
+    "gold_led": 528,
+    "flat": 296,
+    "stock_led": 135
+  },
+  "eval_sessions": 959,
+  "eval_start": "2022-04-18",
+  "eval_end": "2026-07-25",
+  "cost_rt": 0.0125
+}

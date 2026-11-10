@@ -40,9 +40,22 @@ desktop.ini
 
 # ---- logs and scratch ----
 *.log
+*.err
 reports/*.log
 tmp/
 scratch/
+catboost_info/
+debug*.txt
+check_output.txt
+show.txt
+tmp_out.txt
+clone_out.txt
+news_run4.*
+phase*_run.*
+phase5_*.log
+phase6_run.*
+trades.csv
+0
 
 # ---- large outputs ----
 *.parquet

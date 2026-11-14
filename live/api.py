@@ -9,6 +9,10 @@ Two interfaces, kept deliberately separate:
     /api/symbols    one row per name, with its live score
     /api/symbols/{s}  everything about one name: candles, news, exchange
                        notices, decisions, score arithmetic
+    /api/benchmark   fixed-window strategy league, measured in gold units
+    /api/sensitivity what happens to the league when ONE knob is moved
+    /api/explain     plain-language glossary + per-parameter explanations
+    /api/advisor     evidence-based plain-language answer for a beginner
 
 The old dashboard sent ~100 KB of JSON every 5 seconds regardless of what the
 user was looking at. Here the shell asks for a small overview and the symbol tab
@@ -26,11 +30,12 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from live import broker, db, engine, history, runtime, scorer, strategies, symbols
+from live import (benchmark, broker, db, engine, explain, history, runtime,
+                  scorer, strategies, symbols)
 from live.config import HORIZON, POLL_SECONDS, UNIVERSE
 
 STATIC = Path(__file__).parent / "static"
@@ -359,14 +364,20 @@ def api_overview():
 
 @app.get("/api/strategies")
 def api_strategies():
-    return JSONResponse(strategies.catalogue())
+    c = strategies.catalogue()
+    c["strategies"] = explain.enriched_strategies()
+    return JSONResponse(c)
 
 
 @app.get("/api/config")
 def api_config_get():
     c = strategies.catalogue()
-    return JSONResponse({k: c[k] for k in
-                         ("settings", "tunables", "frozen", "context")})
+    return JSONResponse({
+        "settings": c["settings"],
+        "tunables": explain.enriched_tunables(),
+        "frozen": c["frozen"],
+        "context": c["context"],
+    })
 
 
 @app.put("/api/config")
@@ -375,7 +386,48 @@ async def api_config_put(payload: dict):
     if errors:
         return JSONResponse({"ok": False, "errors": errors,
                              "settings": settings}, status_code=422)
+    # The league is cached on the resolved params; a settings change must
+    # invalidate it or the UI would keep showing the old result.
+    benchmark.invalidate()
     return {"ok": True, "settings": settings}
+
+
+# ---------------------------------------------------------------------------
+# Research league + beginner-facing explanation layer
+# ---------------------------------------------------------------------------
+@app.get("/api/benchmark")
+def api_benchmark(window: str = "all", preset: str = "settings"):
+    try:
+        return JSONResponse(benchmark.run(window, preset))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except Exception as e:                                        # noqa: BLE001
+        return JSONResponse({"ok": False,
+                             "error": f"{type(e).__name__}: {e}"},
+                            status_code=500)
+
+
+@app.get("/api/sensitivity")
+def api_sensitivity(param: str = "sleeve", window: str = "all",
+                    preset: str = "settings"):
+    try:
+        return JSONResponse(benchmark.sensitivity(param, window, preset))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except Exception as e:                                        # noqa: BLE001
+        return JSONResponse({"ok": False,
+                             "error": f"{type(e).__name__}: {e}"},
+                            status_code=500)
+
+
+@app.get("/api/explain")
+def api_explain():
+    return JSONResponse(explain.catalogue())
+
+
+@app.get("/api/advisor")
+def api_advisor():
+    return JSONResponse(explain.advisor())
 
 
 @app.get("/api/symbols")

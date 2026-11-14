@@ -17,6 +17,8 @@ const S = {
   overview: null, symbols: [], strategies: null, config: null,
   selected: null, detail: null, range: 120, theme: 'light',
   panel: 'assistant', state: null,
+  explain: null, advisor: null, league: null, sens: null,
+  leagueLog: false, glossGroup: 'همه',
 };
 
 async function get(path, opts) {
@@ -37,6 +39,8 @@ $('theme-btn').onclick = () => {
   document.documentElement.setAttribute('data-theme', S.theme);
   localStorage.setItem('tse-theme', S.theme);
   if (S.detail) drawChart();
+  if (S.league) renderLeague(S.league);
+  if (S.sens) renderSensitivity(S.sens);
 };
 
 /* ---------------- tabs ---------------- */
@@ -49,6 +53,11 @@ function showPanel(name) {
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + name));
   if (name === 'portfolio' || name === 'news') loadLegacy();
   if (name === 'symbol' && S.selected && !S.detail) loadSymbol(S.selected);
+  if (name === 'league' && !S.league) loadLeague();
+  if (name === 'advisor') {
+    if (!S.advisor) loadAdvisor();
+    if (!S.sens) loadSensitivity();
+  }
 }
 
 /* ---------------- overview ---------------- */
@@ -128,10 +137,12 @@ function evidencePairs(ev) {
 function renderStrategies() {
   const c = S.strategies;
   const ctx = c.context;
-  $('research-text').textContent =
-    `${fa(ctx.strategies_tested_total)} استراتژی تا امروز تست شده. با ${fa(ctx.sample_years)} سال داده، ` +
-    `بیشترین شارپی که از شانس محض میگیری ${fa(ctx.expected_max_sharpe_by_chance)} است، ` +
-    `در حالی که شارپ طلا ${fa(ctx.gold_sharpe)} بوده. ${ctx.warning}`;
+  $('research-text').innerHTML =
+    `<b>به زبان ساده:</b> تا امروز ${fa(ctx.strategies_tested_total)} استراتژی تست کردهایم. ` +
+    `وقتی اینهمه روش را امتحان کنی، یکیشان حتی از روی شانس هم خوب به نظر میرسد — ` +
+    `حدود شارپ ${fa(ctx.expected_max_sharpe_by_chance)} — در حالی که شارپ طلا ${fa(ctx.gold_sharpe)} بوده. ` +
+    `پس «بالاترین سطر جدول» مدرک خوب بودن نیست. ` +
+    `برای توضیح کامل هر اصطلاح و هر پارامتر به تب «مشاور من» برو.`;
   $('strategy-count').textContent =
     `${fa(c.counts.total)} استراتژی · ${fa(c.counts.live)} قابل اجرا · ${fa(c.counts.research)} فقط پژوهش`;
 
@@ -144,6 +155,7 @@ function renderStrategies() {
         <span class="verdict ${verdictClass(s.evidence.verdict)}">${esc(s.evidence.verdict)}</span>
       </div>
       <p>${esc(s.description)}</p>
+      ${s.plain ? `<div class="plain-line"><b>به زبان ساده:</b> ${esc(s.plain)}</div>` : ''}
       <div class="evidence">${evidencePairs(s.evidence)}</div>
       <div class="strategy-foot">
         <span class="tag">${live ? 'قابل اجرا' : 'فقط پژوهش'}</span>
@@ -193,7 +205,21 @@ function renderConfig() {
           step="${t.type === 'int' ? 1 : 0.01}" value="${v}">
         <span class="range-val" id="val-${k}">${fa(v)}</span></div>`;
     }
-    return `<div class="field"><label>${esc(t.label)}<span class="hint">${esc(t.hint)}</span></label>${ctl}</div>`;
+    const ex = t.explain || {};
+    const rows = [
+      ['یعنی چی؟', ex.plain], ['کمتر بگذارم', ex.low], ['بیشتر بگذارم', ex.high],
+      ['اندازهگیری ما', ex.measured], ['مراقب باش', ex.risk], ['مثال', ex.example],
+    ].filter(([, v]) => v);
+    const range = t.options
+      ? 'گزینهها: ' + t.options.map(esc).join('، ')
+      : t.min !== undefined ? `بازهٔ مجاز: ${fa(t.min)} تا ${fa(t.max)}` : 'روشن / خاموش';
+    const help = rows.length ? `<details class="help">
+      <summary>این پارامتر یعنی چی؟ کم و زیادش چه نتایجی دارد؟</summary>
+      <div class="help-body">
+        ${rows.map(([k, v]) => `<div class="row"><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('')}
+        <div class="src-line">${range} · ${esc(ex.title || '')}</div>
+      </div></details>` : '';
+    return `<div class="field"><label>${esc(t.label)}<span class="hint">${esc(t.hint)}</span></label>${ctl}${help}</div>`;
   }).join('');
 
   Object.entries(c.tunables).forEach(([k, t]) => {
@@ -226,6 +252,10 @@ async function saveConfig(patch) {
       body: JSON.stringify(patch),
     });
     S.config.settings = r.settings;
+    // Server-side league cache was invalidated by PUT /api/config; refresh any
+    // open comparison so the numbers match the settings just saved.
+    if (S.league) loadLeague();
+    if (S.sens) loadSensitivity();
     return true;
   } catch (e) { console.warn(e); return false; }
 }
@@ -239,9 +269,10 @@ $('save-config').onclick = async () => {
 
 async function loadAssistant() {
   try {
-    S.strategies = await get('/api/strategies');
-    S.config = await get('/api/config');
-    renderStrategies(); renderConfig();
+    const [st, cf, ex] = await Promise.all([
+      get('/api/strategies'), get('/api/config'), get('/api/explain')]);
+    S.strategies = st; S.config = cf; S.explain = ex;
+    renderStrategies(); renderConfig(); renderGlossaryChips(); renderGlossary();
   } catch (e) {
     $('strategy-grid').innerHTML = `<div class="err">${esc(e.message)}</div>`;
   }
@@ -503,7 +534,280 @@ function renderGlobalNews(s) {
     : '<div class="empty">رویدادی استخراج نشده</div>';
 }
 
+/* ---------------- shared SVG line chart (dependency-free) ---------------- */
+const LEAGUE_COLORS = {
+  gold: '#e0a91b', equal_weight: '#8895a7',
+  momentum_top1: '#5b8def', h3_top1: '#a78bfa',
+};
+const SHORT = {
+  gold: 'طلا', equal_weight: 'سبد مساوی',
+  momentum_top1: 'مومنتوم', h3_top1: 'h3',
+};
+
+function multiLineChart(host, series, xLabels, opts = {}) {
+  if (!host || !series.length || !xLabels.length) return;
+  const W = 980, H = opts.height || 310, L = 12, R = 68, T = 14, B = 30;
+  const PW = W - R - L, PH = H - T - B;
+  const cs = getComputedStyle(document.documentElement);
+  const GRID = cs.getPropertyValue('--line').trim() || '#e4e7ec';
+  const INK3 = cs.getPropertyValue('--ink-3').trim() || '#8a93a1';
+  const ACC = cs.getPropertyValue('--accent').trim() || '#2f5fd0';
+  const tf = opts.log ? v => Math.log10(Math.max(v, 1e-4)) : v => v;
+  const zero = opts.zero === undefined ? 1 : opts.zero;
+  const vals = series.flatMap(s => s.values.filter(Number.isFinite));
+  vals.push(zero);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (opts.log) lo = Math.max(lo, 1e-4);
+  else lo = lo - (hi - lo) * 0.06;
+  hi = hi + (hi - lo) * 0.06 + 1e-9;
+  const y0 = tf(lo), y1 = tf(hi), span = (y1 - y0) || 1;
+  const y = v => T + PH - (tf(v) - y0) / span * PH;
+  const n = xLabels.length;
+  const x = i => L + (n === 1 ? PW / 2 : i * PW / (n - 1));
+
+  let grid = '';
+  for (let k = 0; k <= 4; k++) {
+    const raw = y0 + (y1 - y0) * k / 4, yy = T + PH - k * PH / 4;
+    const disp = opts.log ? Math.pow(10, raw) : raw;
+    const txt = opts.yLabel ? opts.yLabel(disp) : fmt2(disp);
+    grid += `<line x1="${L}" y1="${yy}" x2="${W - R}" y2="${yy}" stroke="${GRID}" stroke-width="1"/>
+      <text x="${W - R + 6}" y="${yy + 4}" fill="${INK3}" font-size="10" direction="ltr" text-anchor="start">${esc(txt)}</text>`;
+  }
+  const zy = Math.max(T, Math.min(T + PH, y(zero)));
+  const zeroLine = `<line x1="${L}" y1="${zy}" x2="${W - R}" y2="${zy}"
+    stroke="${ACC}" stroke-width="1.3" stroke-dasharray="5 4" opacity=".8"/>`;
+
+  let paths = '';
+  series.forEach(s => {
+    const pts = s.values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+    paths += `<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="2"
+      stroke-linejoin="round" stroke-linecap="round"/>`;
+    s.values.forEach((v, i) => {
+      const txt = opts.yLabel ? opts.yLabel(v) : fmt2(v);
+      paths += `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.3" fill="${s.color}">
+        <title>${esc(s.name)} · ${esc(String(xLabels[i]))} · ${esc(txt)}</title></circle>`;
+    });
+  });
+  const labels = [0, Math.floor(n / 3), Math.floor(2 * n / 3), n - 1]
+    .filter((v, i, a) => a.indexOf(v) === i);
+  const xl = labels.map(i => `<text x="${x(i).toFixed(1)}" y="${H - 8}" fill="${INK3}"
+    font-size="9.5" text-anchor="middle" direction="ltr">${esc(String(xLabels[i]))}</text>`).join('');
+
+  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}"
+      role="img" style="direction:ltr">${grid}${zeroLine}${paths}${xl}</svg>
+    <div class="legend">${series.map(s =>
+      `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}
+      <span class="mut">خطچین = ${esc(opts.zeroLabel || 'خط مبنا')}</span></div>`;
+}
+
+/* ---------------- strategy league ---------------- */
+async function loadLeague() {
+  const w = $('league-window').value, p = $('league-preset').value;
+  $('league-msg').textContent = 'در حال محاسبه…';
+  try {
+    S.league = await get(`/api/benchmark?window=${encodeURIComponent(w)}&preset=${encodeURIComponent(p)}`);
+    renderLeague(S.league);
+    $('league-msg').textContent = '';
+  } catch (e) { $('league-msg').textContent = 'خطا: ' + e.message; }
+}
+
+function renderLeague(d) {
+  S.league = d;
+  const w = d.window, g = d.gold, p = d.params;
+  $('league-notice').innerHTML =
+    `<b>چرا «بیشترین سود» معیار این جدول نیست.</b> در این دوره طلا ${fa(g.nominal_multiple.toFixed(2))} برابر شد؛ ` +
+    `سود ریالی بدون مقایسه با طلا گمراهکننده است. همهٔ اعداد زیر «چند گرم طلا شدهای» هستند: ` +
+    `۱٫۰۰ یعنی هماندازهٔ طلا، کمتر یعنی عقب ماندن. ` +
+    `<b>${esc(d.verdict.message)}</b> ولی برندهٔ یک پنجره مدرک نیست — ` +
+    `با ${fa(d.context.strategies_tested_total)} استراتژی، شانس محض هم شارپ ${fa(d.context.expected_max_sharpe_by_chance)} میسازد ` +
+    `در حالی که شارپ طلا ${fa(d.context.gold_sharpe)} بوده است.`;
+  $('league-meta').textContent =
+    `${w.label} · ${fa(w.sessions)} جلسه · ${fa(w.start)} تا ${fa(w.end)} · محدود به ${esc(w.limited_by)}`;
+
+  $('league-kpis').innerHTML = [
+    ['ضریب رشد اسمی طلا', fa(g.nominal_multiple.toFixed(2)) + '×',
+      `در همین ${fa(w.sessions)} جلسه`, ''],
+    ['رشد سالانهٔ اسمی طلا', pct(g.nominal_cagr), 'به ریال؛ مبنای ما نیست', ''],
+    ['هزینهٔ رفتوبرگشت', fa((p.cost_rt * 100).toFixed(2)) + '٪',
+      `سهم سهام ${fa((p.sleeve * 100).toFixed(0))}٪ · بازنگری هر ${fa(p.rebalance_sessions)} جلسه`, ''],
+    ['جلو زدن از طلا', fa(d.verdict.beating_count) + ' / ' + fa(d.verdict.total_count),
+      p.preset === 'frozen' ? 'قاعدهٔ قفلشدهٔ پژوهش' : 'تنظیمات شما',
+      d.verdict.beating_count ? '' : 'mut'],
+  ].map(([l, v, sub, c]) =>
+    `<div class="kpi"><div class="l">${esc(l)}</div><div class="v ${c}">${v}</div><div class="s">${esc(sub)}</div></div>`).join('');
+
+  const v = d.validation || {};
+  $('league-validation').innerHTML = v.available ?
+    `<div class="validation ${v.comparable && v.matches ? '' : 'warn'}">
+      <b>راستیآزمایی شبیهساز:</b> ${esc(v.note)}<br>
+      عدد مرجع (کنترل R0، آزمایش ازپیشثبتشده): ${pct(v.reference_cagr_vs_gold)} ·
+      بازپخش ما: ${pct(v.replay_cagr_vs_gold)} ·
+      اختلاف ${fa((v.abs_diff * 100).toFixed(2))} واحد درصد.
+      ${v.comparable && v.matches ? '✔ شبیهساز با آزمایش اصلی همخوان است.' : '⚠ با تنظیمات فعلی، مقایسه با R0 معنا ندارد.'}
+    </div>` : '';
+
+  const ordered = [d.arms.find(a => a.id === 'gold')]
+    .concat(d.arms.filter(a => a.id !== 'gold').sort((a, b) => b.cagr_vs_gold - a.cagr_vs_gold));
+  $('league-table').innerHTML = `<table><thead><tr>
+      <th>رتبه</th><th>استراتژی</th><th>وضعیت</th>
+      <th>سرمایهٔ نهایی<br>(بر حسب طلا)</th><th>نسبت به طلا</th>
+      <th>بازده سالانه<br>نسبت به طلا</th><th>بدترین افت</th>
+      <th>معاملات</th><th>هزینهٔ پرداختی</th>
+    </tr></thead><tbody>${ordered.map((a, i) => {
+      const isBase = a.id === 'gold';
+      const bar = Math.max(2, Math.min(100, a.terminal_gold_wealth * 100));
+      return `<tr>
+        <td class="num mut">${isBase ? 'پایه' : fa(i)}</td>
+        <td><b>${esc(a.name)}</b><div class="sym-sub">${esc(a.plain)}</div></td>
+        <td><span class="tag">${a.status === 'baseline' ? 'خط مبنا' : a.status === 'live' ? 'قابل اجرا' : 'فقط پژوهش'}</span></td>
+        <td class="num"><b>${fa(a.terminal_gold_wealth.toFixed(3))}</b></td>
+        <td><div class="rank-bar ${a.cagr_vs_gold > 0 ? 'beat' : 'lose'}"><i style="width:${bar.toFixed(1)}%"></i></div></td>
+        <td class="num ${cls(a.cagr_vs_gold)}"><b>${pct(a.cagr_vs_gold)}</b></td>
+        <td class="num ${cls(a.max_drawdown)}">${pct(a.max_drawdown)}</td>
+        <td class="num">${fa(a.trades)}</td>
+        <td class="num mut">${fa((a.cost_paid * 100).toFixed(2))}٪</td></tr>`;
+    }).join('')}</tbody></table>
+    <div class="src-line">منبع: ${esc(d.sources.map(s => s.path).join(' · '))} · ${esc(g.note)}</div>`;
+
+  drawLeagueChart(d);
+
+  const years = d.arms[0].per_year.map(y => y.year);
+  $('league-years').innerHTML = `<table><thead><tr><th>سال</th>${d.arms.map(a =>
+    `<th>${esc(SHORT[a.id] || a.id)}</th>`).join('')}</tr></thead><tbody>${years.map((y, i) =>
+    `<tr><td class="num">${fa(y)}</td>${d.arms.map(a => {
+      const val = a.per_year[i] ? a.per_year[i].excess : null;
+      return `<td class="num ${cls(val)}">${pct(val)}</td>`;
+    }).join('')}</tr>`).join('')}</tbody></table>
+    <div class="src-line">هر سلول: اضافه بازده همان سال نسبت به طلا. سالهای ناقص با همان تعداد جلسه محاسبه شدهاند.</div>`;
+
+  $('league-disclosure').innerHTML =
+    `<ul>${d.disclosure.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+     <div class="src-line">پارامترها: ${esc(JSON.stringify(d.params))}</div>`;
+}
+
+function drawLeagueChart(d) {
+  const labels = d.arms[0].curve.map(p2 => String(p2.date).slice(2));
+  const series = d.arms.map(a => ({
+    name: SHORT[a.id] || a.id,
+    color: LEAGUE_COLORS[a.id] || '#8895a7',
+    values: a.curve.map(p2 => p2.w),
+  }));
+  multiLineChart($('league-chart'), series, labels,
+    { log: S.leagueLog, zero: 1, zeroLabel: 'طلا = ۱٫۰۰', yLabel: fmt2, height: 330 });
+  $('league-chart-note').innerHTML =
+    `<button class="btn btn-sm" id="scale-btn">${S.leagueLog ? 'نمایش خطی' : 'نمایش لگاریتمی'}</button>`;
+  $('scale-btn').onclick = () => { S.leagueLog = !S.leagueLog; renderLeague(d); };
+}
+
+/* ---------------- advisor + sensitivity + glossary ---------------- */
+async function loadAdvisor() {
+  try {
+    S.advisor = await get('/api/advisor');
+    renderAdvisor(S.advisor);
+  } catch (e) { $('advisor-head').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+
+function renderAdvisor(d) {
+  $('advisor-head').innerHTML =
+    `<div class="big">${esc(d.headline)}</div>
+     <div class="small">میزان اطمینان: ${esc(d.confidence)} · ` +
+    `همهٔ عددها از گزارشها و دادهٔ همین پروژه خوانده شدهاند، نه از حافظهٔ مدل.</div>`;
+
+  $('advisor-numbers').innerHTML = d.numbers.map(n =>
+    `<div class="kpi"><div class="l">${esc(n.label)}</div>
+      <div class="v">${n.value === null || n.value === undefined ? '—' : fa(n.value)}${esc(n.unit)}</div>
+      <div class="s">${esc(n.source)}</div></div>`).join('');
+
+  $('advisor-sections').innerHTML = d.sections.map(s => `<div class="card adv-section">
+    <div class="card-head"><h2>${esc(s.title)}</h2></div>
+    <div class="card-body">
+      ${s.body ? `<p>${esc(s.body)}</p>` : ''}
+      ${s.bullets ? `<ul>${s.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}
+      ${s.source ? `<div class="src-line">منبع: ${esc(s.source)}</div>` : ''}
+    </div></div>`).join('');
+
+  $('advisor-checklist').innerHTML = d.checklist.map((q, i) =>
+    `<div class="check-item"><span class="n">${fa(i + 1)}.</span><span>${esc(q)}</span></div>`).join('');
+
+  $('advisor-disclaimer').innerHTML =
+    `<b>هشدارها:</b> ${d.warnings.map(esc).join(' · ')}<br>${esc(d.disclaimer)}`;
+  renderGlossaryChips(); renderGlossary();
+}
+
+async function loadSensitivity() {
+  const p = $('sens-param').value, w = $('sens-window').value;
+  $('sens-msg').textContent = 'در حال محاسبه…';
+  try {
+    S.sens = await get(`/api/sensitivity?param=${encodeURIComponent(p)}&window=${encodeURIComponent(w)}`);
+    renderSensitivity(S.sens);
+    $('sens-msg').textContent = '';
+  } catch (e) { $('sens-msg').textContent = 'خطا: ' + e.message; }
+}
+
+function renderSensitivity(d) {
+  const labels = d.points.map(p =>
+    d.param === 'cost_rt' || d.param === 'sleeve'
+      ? fa((p.value * 100).toFixed(1)) + '٪' : fa(p.value));
+  $('sens-explain').innerHTML =
+    `<div class="row"><b>یعنی چی؟</b><span>${esc(d.plain)}</span></div>
+     <div class="row"><b>کم بگذاری</b><span>${esc(d.low)}</span></div>
+     <div class="row"><b>زیاد بگذاری</b><span>${esc(d.high)}</span></div>
+     <div class="row"><b>نتیجهٔ واقعی</b><span>${d.deltas.map(x =>
+       `${esc(SHORT[x.id] || x.id)}: ${pct(x.from)} ←→ ${pct(x.to)} (تغییر ${pct(x.delta)})`).join(' · ')}</span></div>
+     <div class="src-line">${esc(d.disclosure[0])} · ${esc(d.disclosure[2])}</div>`;
+
+  const arms = d.points[0].arms.filter(a => a.id !== 'gold');
+  const series = arms.map(a => ({
+    name: SHORT[a.id] || a.id, color: LEAGUE_COLORS[a.id] || '#8895a7',
+    values: d.points.map(p => (p.arms.find(x => x.id === a.id) || {}).cagr_vs_gold ?? 0),
+  }));
+  multiLineChart($('sens-chart'), series, labels,
+    { zero: 0, zeroLabel: 'طلا = بدون اضافه بازده', yLabel: pct, height: 300 });
+
+  $('sens-table').innerHTML = `<table><thead><tr><th>${esc(d.label)} (${esc(d.unit)})</th>${arms.map(a =>
+    `<th>${esc(SHORT[a.id] || a.id)}</th>`).join('')}</tr></thead><tbody>${d.points.map((p, i) =>
+    `<tr><td class="num"><b>${labels[i]}</b></td>${arms.map(a => {
+      const v = (p.arms.find(x => x.id === a.id) || {}).cagr_vs_gold;
+      return `<td class="num ${cls(v)}">${pct(v)}</td>`;
+    }).join('')}</tr>`).join('')}</tbody></table>
+    <div class="src-line">منبع: ${esc(d.sources.map(s => s.path).join(' · '))}</div>`;
+}
+
+function renderGlossaryChips() {
+  if (!S.explain) return;
+  const groups = ['همه'].concat(S.explain.groups);
+  $('gloss-groups').innerHTML = groups.map(g =>
+    `<button class="chip ${S.glossGroup === g ? 'active' : ''}" data-g="${esc(g)}">${esc(g)}</button>`).join('');
+  document.querySelectorAll('[data-g]').forEach(b => {
+    b.onclick = () => { S.glossGroup = b.dataset.g; renderGlossaryChips(); renderGlossary(); };
+  });
+}
+
+function renderGlossary() {
+  if (!S.explain) return;
+  const q = $('gloss-search').value.trim().toLowerCase();
+  const items = S.explain.glossary.filter(x =>
+    (S.glossGroup === 'همه' || x.group === S.glossGroup) &&
+    (!q || (x.term + ' ' + x.plain + ' ' + x.example + ' ' + x.why).toLowerCase().includes(q)));
+  $('gloss-count').textContent = fa(items.length) + ' اصطلاح · ' + fa(S.explain.term_count) + ' کل';
+  $('glossary').innerHTML = items.length ? items.map(x =>
+    `<div class="gloss-item">
+      <div class="gloss-term">${esc(x.term)}<span class="tag">${esc(x.group)}</span></div>
+      <div class="gloss-plain">${esc(x.plain)}</div>
+      <div class="gloss-ex"><b>مثال:</b> ${esc(x.example)}</div>
+      <div class="gloss-why"><b>چرا مهم است:</b> ${esc(x.why)}</div>
+    </div>`).join('') : '<div class="empty">نتیجهای نیست</div>';
+}
+
 /* ---------------- boot ---------------- */
+$('league-run').onclick = () => loadLeague();
+$('league-window').onchange = () => loadLeague();
+$('league-preset').onchange = () => loadLeague();
+$('sens-run').onclick = () => loadSensitivity();
+$('sens-param').onchange = () => loadSensitivity();
+$('sens-window').onchange = () => loadSensitivity();
+$('gloss-search').oninput = renderGlossary;
+
 (async function boot() {
   await Promise.all([loadOverview(), loadSymbols(), loadAssistant()]);
   if (S.symbols.length) { S.selected = S.symbols[0].symbol; renderSidebar(); }

@@ -37,6 +37,8 @@
   <main class="content">
     <nav class="tabs">
       <button class="tab active" data-panel="assistant">دستیار و استراتژی</button>
+      <button class="tab" data-panel="advisor">مشاور من</button>
+      <button class="tab" data-panel="league">محک استراتژیها</button>
       <button class="tab" data-panel="symbol">نماد</button>
       <button class="tab" data-panel="portfolio">پرتفو و تصمیمها</button>
       <button class="tab" data-panel="news">جریان اخبار</button>
@@ -71,6 +73,113 @@
           <div class="card-head"><h2>پارامترهای قفلشده</h2>
             <span class="note">تغییر آنها حکم بکتست را باطل میکند</span></div>
           <div class="card-body frozen" id="frozen-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ advisor (plain language) ============ -->
+    <section class="panel" id="panel-advisor">
+      <div class="advisor-head" id="advisor-head">
+        <div class="loading">در حال بارگذاری مشاور…</div>
+      </div>
+      <div class="grid-3" id="advisor-numbers"></div>
+      <div id="advisor-sections"></div>
+
+      <div class="card">
+        <div class="card-head"><h2>اگر یک پارامتر را عوض کنم چه میشود؟</h2>
+          <span class="note">همهٔ نقاط با همان داده و فقط با تغییر یک پارامتر محاسبه میشوند</span></div>
+        <div class="card-body">
+          <div class="controls">
+            <label>پارامتر
+              <select id="sens-param">
+                <option value="sleeve">سهم سهام از پول</option>
+                <option value="rebalance_sessions">دورهٔ بازنگری</option>
+                <option value="cost_rt">هزینهٔ معامله</option>
+              </select></label>
+            <label>پنجره
+              <select id="sens-window">
+                <option value="all">کل دوره</option>
+                <option value="1y">یک سال</option>
+                <option value="3y">سه سال</option>
+                <option value="5y">پنج سال</option>
+              </select></label>
+            <button class="btn primary" id="sens-run">محاسبه کن</button>
+            <span class="note" id="sens-msg"></span>
+          </div>
+          <div class="explain-box" id="sens-explain"></div>
+          <div class="chart-wrap" id="sens-chart"></div>
+          <div class="scroll" id="sens-table"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>چکلیست پیش از هر تصمیم</h2>
+          <span class="note">این سؤالها را خودت جواب بده، ابزار جای تو تصمیم نمیگیرد</span></div>
+        <div class="card-body" id="advisor-checklist"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>واژهنامه به زبان ساده</h2>
+          <span class="note" id="gloss-count"></span></div>
+        <div class="card-body">
+          <input class="search" id="gloss-search" placeholder="جستجوی اصطلاح…" autocomplete="off">
+          <div class="chips" id="gloss-groups"></div>
+          <div id="glossary"></div>
+        </div>
+      </div>
+      <div class="notice" id="advisor-disclaimer"></div>
+    </section>
+
+    <!-- ============ strategy league ============ -->
+    <section class="panel" id="panel-league">
+      <div class="notice" id="league-notice"></div>
+
+      <div class="card">
+        <div class="card-head"><h2>تنظیمات محک</h2>
+          <span class="note" id="league-meta"></span></div>
+        <div class="card-body">
+          <div class="controls">
+            <label>پنجرهٔ ارزیابی
+              <select id="league-window">
+                <option value="all">کل دورهٔ قابل ارزیابی</option>
+                <option value="1y">یک سال اخیر</option>
+                <option value="3y">سه سال اخیر</option>
+                <option value="5y">پنج سال اخیر</option>
+              </select></label>
+            <label>مبنای پارامترها
+              <select id="league-preset">
+                <option value="settings">تنظیمات من</option>
+                <option value="frozen">قاعدهٔ قفلشدهٔ پژوهش</option>
+              </select></label>
+            <button class="btn primary" id="league-run">اجرای دوباره</button>
+            <span class="note" id="league-msg"></span>
+          </div>
+          <div class="grid-3" id="league-kpis"></div>
+          <div id="league-validation"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>جدول ردهبندی — بر حسب طلا</h2>
+          <span class="note">۱٫۰۰ یعنی هماندازهٔ طلا ماندهاید</span></div>
+        <div class="scroll" id="league-table"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>مسیر سرمایه بر حسب طلا</h2>
+          <span class="note" id="league-chart-note"></span></div>
+        <div class="chart-wrap" id="league-chart"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h2>نتیجهٔ سالبهسال</h2>
+            <span class="note">اضافه بازده نسبت به طلا</span></div>
+          <div class="scroll" id="league-years"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>آنچه باید بدانید پیش از برداشت نتیجه</h2></div>
+          <div class="card-body disclosure" id="league-disclosure"></div>
         </div>
       </div>
     </section>

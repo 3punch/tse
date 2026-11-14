@@ -143,7 +143,7 @@ SYMBOL_ALIASES = {
     "فارس": ["فارس", "پتروشیمی فارس"],
     "فملی": ["فملی", "ملی صنایع مس"],
     "مارون": ["مارون", "پتروشیمی مارون"],
-    "میدکو": ["میدکو", "معدنی و صنعتی چادرملو"],
+    "میدکو": ["میدکو", "توسعه معادن", "خاورمیانه معدنی"],
     "وامید": ["وامید"],
     "وبملت": ["وبملت", "بانک ملت"],
     "وغدیر": ["وغدیر", "غدیر"],
@@ -473,20 +473,24 @@ def extract_llm(text: str, llm=None) -> list[dict]:
 
 
 def extract(text: str, backend: str = "auto") -> list[dict]:
-    """auto: Ollama, then a local GGUF, then the lexicon. Never raises on auto."""
-    if backend in ("auto", "ollama"):
-        if backend == "ollama" or ollama_available():
-            try:
-                return extract_ollama(text)
-            except Exception:
-                if backend == "ollama":
-                    raise
+    """Ollama, then a local GGUF, then the lexicon. Never raises.
+
+    A forced backend is a *preference*, not a hard requirement. Previously
+    selecting "ollama" while Ollama was down re-raised out of `events.run()` and
+    silently stopped all event extraction for the whole cycle. Degrading to the
+    lexicon keeps the news feed alive; every row records which backend produced
+    it, so the fallback stays visible.
+    """
+    if backend in ("auto", "ollama") and ollama_available():
+        try:
+            return extract_ollama(text)
+        except Exception:                                        # noqa: BLE001
+            pass
     if backend in ("auto", "llm"):
         try:
             return extract_llm(text)
-        except Exception:
-            if backend == "llm":
-                raise
+        except Exception:                                        # noqa: BLE001
+            pass
     return extract_lexicon(text)
 
 
@@ -507,6 +511,8 @@ def run(backend: str = "auto", limit: int = 500) -> int:
 
     stored = 0
     with db.session() as con:
+        from live.symbols import link as link_symbols
+
         for r in rows:
             evs = extract(r["text"], backend)
             # Record the verdict even when empty. A rejected headline is a
@@ -515,15 +521,32 @@ def run(backend: str = "auto", limit: int = 500) -> int:
                 "INSERT OR REPLACE INTO news_seen (channel,message_id,relevant,n_events) "
                 "VALUES (?,?,?,?)",
                 (r["channel"], r["message_id"], 1 if evs else 0, len(evs)))
+
+            # Display-only links, built for every headline even when no event
+            # was extracted. This is what makes a per-symbol news tab possible
+            # without loosening the strict trading-path symbol gate.
+            for h in link_symbols(r["text"]):
+                con.execute(
+                    "INSERT OR REPLACE INTO news_symbols "
+                    "(channel,message_id,symbol,source,confidence,phrase) "
+                    "VALUES (?,?,?,?,?,?)",
+                    (r["channel"], r["message_id"], h["symbol"],
+                     h["source"], h["confidence"], h["phrase"]))
+
             for ev in evs:
+                # Backends are ollama / llm / lexicon. Both model-backed paths
+                # are "model"; a keyword-matched symbol comes from the lexicon.
+                src = {"ollama": "model", "llm": "model",
+                       "lexicon": "lexicon"}.get(ev["backend"], ev["backend"])
                 con.execute(
                     "INSERT INTO events (source,channel,message_id,posted_at,text,"
-                    "event_type,symbol,direction,magnitude,confidence,model,raw_json) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "event_type,symbol,direction,magnitude,confidence,model,"
+                    "raw_json,symbol_source) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     ("telegram", r["channel"], r["message_id"], r["posted_at"],
                      r["text"][:500], ev["event_type"], ev["symbol"],
                      ev["direction"], ev["magnitude"], ev["confidence"],
-                     ev["backend"], json.dumps(ev, ensure_ascii=False)),
+                     ev["backend"], json.dumps(ev, ensure_ascii=False), src),
                 )
                 stored += 1
     return stored

@@ -3,307 +3,120 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>پلتفرم معاملات کاغذی — بورس تهران</title>
-<style>
-  :root{
-    --bg:#f6f7f9; --panel:#ffffff; --line:#e3e6ea; --ink:#1a1d21; --muted:#6b7280;
-    --up:#0f7b3f; --down:#c02a2a; --accent:#1f5fbf; --warn:#b45309;
-    --chip:#eef1f5;
-  }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);
-       font:14px/1.6 "Segoe UI",Tahoma,system-ui,sans-serif}
-  .wrap{max-width:1280px;margin:0 auto;padding:18px}
-
-  header{background:var(--panel);border:1px solid var(--line);border-radius:12px;
-         padding:14px 18px;margin-bottom:14px}
-  .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-  h1{font-size:17px;margin:0;font-weight:650}
-  .badge{font-size:11px;padding:3px 9px;border-radius:999px;font-weight:700;
-         letter-spacing:.3px}
-  .paper{background:#fff3d6;color:#8a5a00;border:1px solid #f0d9a0}
-  .open{background:#e5f5ea;color:var(--up);border:1px solid #bfe3cb}
-  .closed{background:#f0f1f3;color:var(--muted);border:1px solid var(--line)}
-  .scorer{background:#e8eefb;color:var(--accent);border:1px solid #c9d8f5}
-  .meta{margin-inline-start:auto;color:var(--muted);font-size:12px;
-        display:flex;gap:14px;flex-wrap:wrap}
-
-  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
-        gap:10px;margin-top:14px}
-  .kpi{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:10px 12px}
-  .kpi .l{font-size:11px;color:var(--muted);margin-bottom:3px}
-  .kpi .v{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
-  .kpi .s{font-size:11px;color:var(--muted)}
-
-  section{background:var(--panel);border:1px solid var(--line);border-radius:12px;
-          margin-bottom:14px;overflow:hidden}
-  .head{display:flex;align-items:center;gap:10px;padding:12px 16px;
-        border-bottom:1px solid var(--line)}
-  .head h2{font-size:14px;margin:0;font-weight:650}
-  .head .note{font-size:11px;color:var(--muted);margin-inline-start:auto}
-
-  table{width:100%;border-collapse:collapse;font-size:13px}
-  th{text-align:right;font-size:11px;color:var(--muted);font-weight:600;
-     padding:8px 12px;background:var(--bg);border-bottom:1px solid var(--line);
-     white-space:nowrap}
-  td{padding:8px 12px;border-bottom:1px solid #f0f2f4;
-     font-variant-numeric:tabular-nums;vertical-align:middle}
-  tr:last-child td{border-bottom:none}
-  tbody tr:hover{background:#fafbfc}
-  .sym{font-weight:650}
-  .num{text-align:left;direction:ltr;unicode-bidi:embed}
-  .up{color:var(--up)} .down{color:var(--down)} .mut{color:var(--muted)}
-  .tag{font-size:10.5px;padding:2px 7px;border-radius:5px;background:var(--chip);
-       color:var(--muted);white-space:nowrap}
-  .tag.buy{background:#e5f5ea;color:var(--up)}
-  .tag.sell{background:#fdeaea;color:var(--down)}
-  .tag.reject{background:#f0f1f3;color:var(--muted)}
-  .tag.halt{background:#fdeaea;color:var(--down)}
-  .tag.pos{background:#e5f5ea;color:var(--up)}
-  .tag.neg{background:#fdeaea;color:var(--down)}
-  .tag.neu{background:var(--chip);color:var(--muted)}
-  .scroll{max-height:420px;overflow:auto}
-  .empty{padding:26px;text-align:center;color:var(--muted);font-size:13px}
-  .reason{color:var(--muted);font-size:12px;max-width:420px}
-  .news{padding:10px 16px;border-bottom:1px solid #f0f2f4}
-  .news:last-child{border-bottom:none}
-  .news .r1{display:flex;gap:8px;align-items:center;margin-bottom:3px;flex-wrap:wrap}
-  .news .txt{font-size:12.5px;color:#33383e}
-  .news .ch{font-size:11px;color:var(--muted)}
-  .dot{width:7px;height:7px;border-radius:50%;display:inline-block}
-  .observe{background:#fff8e6;border:1px solid #f0d9a0;border-left:4px solid var(--warn);
-           border-radius:10px;padding:11px 15px;margin-bottom:14px;font-size:12.5px;
-           color:#6b4a00;line-height:1.75}
-  footer{text-align:center;color:var(--muted);font-size:11.5px;padding:6px 0 22px}
-</style>
+<title>دستیار پژوهش بورس تهران</title>
+<link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<div class="wrap">
+<div class="shell">
 
-  <div id="observe" class="observe" style="display:none">
-    <b>حالت رصد</b> — معامله انجام نمی‌شود. بیس‌لاین مومنتوم روی ۵.۵ سال
-    (۲۹۴ معامله) بازده ۱.۰٪− سالانه و حداکثر افت ۷۵.۲٪ داشته، در برابر طلا با
-    +۷۶.۶٪. هر چرخه فقط ثبت می‌شود که <i>چه کاری انجام می‌شد</i>.
-  </div>
-
-  <header>
-    <div class="top">
-      <h1>پلتفرم معاملات کاغذی</h1>
-      <span class="badge paper">PAPER — پول واقعی نیست</span>
-      <span class="badge closed" id="mode">—</span>
-      <span class="badge" id="mkt">…</span>
-      <span class="badge scorer" id="scorer">…</span>
-      <div class="meta">
-        <span id="clock">—</span>
-        <span id="cycle">—</span>
-        <span id="conn" class="mut">در حال اتصال…</span>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">ب</div>
+      <div>دستیار پژوهش بورس تهران
+        <small>TSE research workbench · paper only</small>
       </div>
     </div>
-    <div class="kpis">
-      <div class="kpi"><div class="l">ارزش پرتفوی</div>
-        <div class="v" id="k-equity">—</div><div class="s" id="k-equity-s">—</div></div>
-      <div class="kpi"><div class="l">بازده کل</div>
-        <div class="v" id="k-ret">—</div><div class="s">از ابتدا</div></div>
-      <div class="kpi"><div class="l">نقد</div>
-        <div class="v" id="k-cash">—</div><div class="s">ریال</div></div>
-      <div class="kpi"><div class="l">ارزش سهام</div>
-        <div class="v" id="k-mkt">—</div><div class="s">به قیمت آخرین معامله</div></div>
-      <div class="kpi"><div class="l">پوزیشن باز</div>
-        <div class="v" id="k-pos">—</div><div class="s" id="k-pos-s">—</div></div>
-    </div>
+    <span class="badge observe" id="mode-badge">فقط رصد</span>
+    <span class="badge closed" id="market-badge">بازار بسته</span>
+    <span class="badge live" id="scorer-badge">—</span>
+    <div class="topbar-spacer"></div>
+    <span class="clock" id="clock">—</span>
+    <span class="badge neu" id="conn">اتصال…</span>
+    <button class="icon-btn" id="theme-btn" title="تغییر پوسته">◐</button>
   </header>
 
-  <section>
-    <div class="head">
-      <h2>پوزیشن‌های باز</h2>
-      <span class="note">هزینهٔ رفت‌وبرگشت ۱.۲۵٪ در محاسبه اعمال شده</span>
+  <aside class="sidebar">
+    <div class="side-head">
+      <div class="side-title"><span>نمادها</span><span id="sym-count">—</span></div>
+      <input class="search" id="search" placeholder="جستجوی نماد یا شرکت…" autocomplete="off">
     </div>
-    <div id="positions"></div>
-  </section>
+    <div class="sym-list" id="sym-list"><div class="loading">در حال بارگذاری…</div></div>
+    <div class="side-foot" id="side-foot">همهٔ اعداد از دیتابیس خوانده میشوند</div>
+  </aside>
 
-  <section>
-    <div class="head">
-      <h2>تصمیم‌ها</h2>
-      <span class="note">هر ارزیابی ثبت می‌شود — رد‌شده‌ها هم</span>
-    </div>
-    <div class="scroll"><table>
-      <thead><tr>
-        <th>زمان</th><th>نماد</th><th>امتیاز</th><th>آستانه</th>
-        <th>اقدام</th><th>دلیل</th><th>قاعده</th>
-      </tr></thead>
-      <tbody id="decisions"></tbody>
-    </table></div>
-  </section>
+  <main class="content">
+    <nav class="tabs">
+      <button class="tab active" data-panel="assistant">دستیار و استراتژی</button>
+      <button class="tab" data-panel="symbol">نماد</button>
+      <button class="tab" data-panel="portfolio">پرتفو و تصمیمها</button>
+      <button class="tab" data-panel="news">جریان اخبار</button>
+    </nav>
 
-  <section>
-    <div class="head">
-      <h2>نمادها و قیمت‌ها</h2>
-      <span class="note" id="price-note">—</span>
-    </div>
-    <div class="scroll"><table>
-      <thead><tr>
-        <th>نماد</th><th>آخرین</th><th>تغییر</th><th>بسته</th>
-        <th>حجم</th><th>معاملات</th><th>وضعیت</th>
-      </tr></thead>
-      <tbody id="prices"></tbody>
-    </table></div>
-  </section>
+    <!-- ============ assistant ============ -->
+    <section class="panel active" id="panel-assistant">
+      <div class="notice" id="research-notice">
+        <b>پیش از انتخاب استراتژی.</b> <span id="research-text">—</span>
+      </div>
 
-  <section>
-    <div class="head">
-      <h2>سفارش‌ها</h2>
-      <span class="note">شامل سفارش‌هایی که پر نشدند</span>
-    </div>
-    <div class="scroll"><table>
-      <thead><tr>
-        <th>زمان</th><th>نماد</th><th>سمت</th><th>تعداد</th>
-        <th>قیمت</th><th>وضعیت</th><th>یادداشت</th>
-      </tr></thead>
-      <tbody id="orders"></tbody>
-    </table></div>
-  </section>
-
-  <section>
-    <div class="head">
-      <h2>اخبار و سنتیمنت</h2>
-      <span class="note" id="news-note">—</span>
-    </div>
-    <div class="scroll" id="news"></div>
-  </section>
-
-  <footer>
-    همهٔ اعداد از دیتابیس خوانده می‌شوند. معاملهٔ واقعی وجود ندارد.
-  </footer>
-</div>
-
-<script>
-const fmt = n => (n === null || n === undefined || isNaN(n))
-  ? '—' : Number(n).toLocaleString('fa-IR', {maximumFractionDigits: 0});
-const pct = n => (n === null || n === undefined || isNaN(n))
-  ? '—' : (n >= 0 ? '+' : '') + (n * 100).toFixed(2) + '٪';
-const cls = n => (n === null || n === undefined) ? 'mut' : (n > 0 ? 'up' : n < 0 ? 'down' : 'mut');
-const esc = s => (s || '').replace(/[<>&]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
-const fa = s => String(s || '').replace(/[0-9]/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
-
-function render(s) {
-  const m = s.meta, p = s.portfolio;
-
-  document.getElementById('observe').style.display = m.trading_enabled ? 'none' : 'block';
-  document.getElementById('mkt').textContent = m.market === 'open' ? 'بازار باز' : 'بازار بسته';
-  document.getElementById('mkt').className = 'badge ' + (m.market === 'open' ? 'open' : 'closed');
-  document.getElementById('mode').textContent = m.trading_enabled ? 'معامله فعال' : 'فقط رصد';
-  document.getElementById('scorer').textContent = 'امتیازدهنده: ' + m.scorer;
-  document.getElementById('clock').textContent = 'تهران ' + fa(m.server_time.slice(11));
-  document.getElementById('cycle').textContent =
-    m.engine.last_cycle ? ('چرخهٔ ' + fa(m.engine.cycle_n) + ' — ' + fa(m.engine.last_cycle.slice(11)))
-                        : 'در انتظار اولین چرخه';
-
-  document.getElementById('k-equity').textContent = fmt(p.equity);
-  document.getElementById('k-equity-s').textContent = 'شروع ' + fmt(p.start_cash);
-  const r = document.getElementById('k-ret');
-  r.textContent = pct(p.total_return); r.className = 'v ' + cls(p.total_return);
-  document.getElementById('k-cash').textContent = fmt(p.cash);
-  document.getElementById('k-mkt').textContent = fmt(p.market_value);
-  document.getElementById('k-pos').textContent = fa(p.positions.length);
-  document.getElementById('k-pos-s').textContent =
-    p.positions.length ? p.positions.map(x => x.symbol).join('، ') : 'بدون پوزیشن';
-
-  // positions
-  const pos = document.getElementById('positions');
-  pos.innerHTML = p.positions.length ? `<table><thead><tr>
-      <th>نماد</th><th>تعداد</th><th>ورود</th><th>آخرین</th>
-      <th>ارزش</th><th>سود/زیان</th><th>بازده</th></tr></thead><tbody>` +
-    p.positions.map(x => `<tr>
-      <td class="sym">${esc(x.symbol)}</td>
-      <td class="num">${fmt(x.qty)}</td>
-      <td class="num">${fmt(x.entry)}</td>
-      <td class="num">${fmt(x.last)}</td>
-      <td class="num">${fmt(x.value)}</td>
-      <td class="num ${cls(x.pnl)}">${fmt(x.pnl)}</td>
-      <td class="num ${cls(x.pnl_pct)}">${pct(x.pnl_pct)}</td></tr>`).join('') +
-    '</tbody></table>'
-    : '<div class="empty">پوزیشن بازی نیست — موتور در حال ارزیابی است</div>';
-
-  // decisions
-  document.getElementById('decisions').innerHTML = s.decisions.length
-    ? s.decisions.map(d => `<tr>
-        <td class="num mut">${fa((d.decided_at || '').slice(11, 19))}</td>
-        <td class="sym">${esc(d.symbol) || '—'}</td>
-        <td class="num">${d.score_raw == null ? '—' : d.score_raw.toFixed(3)}</td>
-        <td class="num mut">${d.threshold == null ? '—' : d.threshold.toFixed(3)}</td>
-        <td><span class="tag ${(d.action || '').toLowerCase()}">${esc(d.action)}</span></td>
-        <td class="reason">${esc(d.reason)}</td>
-        <td class="mut" style="font-size:11px">${esc(d.rule_hash)}</td></tr>`).join('')
-    : '<tr><td colspan="7" class="empty">هنوز تصمیمی ثبت نشده</td></tr>';
-
-  // prices
-  document.getElementById('price-note').textContent =
-    fa(m.counts.quotes) + ' قیمت ذخیره‌شده · ' + fa(m.universe_size) + ' نماد';
-  document.getElementById('prices').innerHTML = s.prices.map(x => {
-    const c = x.change_pct;
-    return `<tr>
-      <td class="sym">${esc(x.symbol)}</td>
-      <td class="num">${fmt(x.last)}</td>
-      <td class="num ${cls(c)}">${pct(c)}</td>
-      <td class="num mut">${fmt(x.close)}</td>
-      <td class="num mut">${fmt(x.volume)}</td>
-      <td class="num mut">${fmt(x.trades)}</td>
-      <td>${x.halted ? '<span class="tag halt">متوقف</span>'
-                     : '<span class="tag">' + esc(x.state || '—') + '</span>'}</td>
-    </tr>`;
-  }).join('');
-
-  // orders
-  document.getElementById('orders').innerHTML = s.orders.length
-    ? s.orders.map(o => `<tr>
-        <td class="num mut">${fa((o.created_at || '').slice(11, 19))}</td>
-        <td class="sym">${esc(o.symbol)}</td>
-        <td><span class="tag ${(o.side || '').toLowerCase()}">${esc(o.side)}</span></td>
-        <td class="num">${fmt(o.qty)}</td>
-        <td class="num">${fmt(o.ref_price)}</td>
-        <td><span class="tag">${esc(o.status)}</span></td>
-        <td class="reason">${esc(o.note)}</td></tr>`).join('')
-    : '<tr><td colspan="7" class="empty">سفارشی ثبت نشده</td></tr>';
-
-  // news
-  document.getElementById('news-note').textContent =
-    fa(m.counts.news_raw) + ' خبر · ' + fa(m.counts.events) + ' رویداد';
-  const dirClass = d => d === 'positive' ? 'pos' : d === 'negative' ? 'neg' : 'neu';
-  const dirFa = d => d === 'positive' ? 'مثبت' : d === 'negative' ? 'منفی' : 'خنثی';
-  document.getElementById('news').innerHTML = s.events.length
-    ? s.events.map(e => `<div class="news">
-        <div class="r1">
-          <span class="tag ${dirClass(e.direction)}">${dirFa(e.direction)}</span>
-          <span class="tag">${esc(e.event_type)}</span>
-          ${e.symbol ? `<span class="tag pos">${esc(e.symbol)}</span>` : ''}
-          <span class="ch">${esc(e.channel)} · اطمینان ${(e.confidence * 100).toFixed(0)}٪</span>
+      <div class="card">
+        <div class="card-head"><h2>کاتالوگ استراتژیها</h2>
+          <span class="note" id="strategy-count">—</span></div>
+        <div class="card-body">
+          <div class="grid-2" id="strategy-grid"></div>
         </div>
-        <div class="txt">${esc(e.text)}</div>
-      </div>`).join('')
-    : '<div class="empty">رویدادی استخراج نشده</div>';
-}
+      </div>
 
-let ws, poll;
-function connect() {
-  try { ws = new WebSocket('ws://' + location.host + '/ws'); }
-  catch (e) { return startPoll(); }
-  ws.onopen = () => { document.getElementById('conn').textContent = 'زنده'; };
-  ws.onmessage = ev => { try { render(JSON.parse(ev.data)); } catch (e) {} };
-  ws.onclose = () => { document.getElementById('conn').textContent = 'polling'; startPoll(); };
-  ws.onerror = () => { startPoll(); };
-}
-function startPoll() {
-  if (poll) return;
-  const tick = async () => {
-    try {
-      const r = await fetch('/api/state');
-      render(await r.json());
-      document.getElementById('conn').textContent = 'polling';
-    } catch (e) { document.getElementById('conn').textContent = 'قطع'; }
-  };
-  tick(); poll = setInterval(tick, 5000);
-}
-connect();
-</script>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h2>پارامترهای قابل تنظیم</h2>
+            <span class="note">فقط اجرای کاغذی را تغییر میدهد</span></div>
+          <div class="card-body" id="config-form"></div>
+          <div class="card-body" style="border-top:1px solid var(--line);display:flex;gap:8px;align-items:center">
+            <button class="btn primary" id="save-config">ذخیره تنظیمات</button>
+            <span id="config-msg" style="font-size:11px;color:var(--ink-3)"></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>پارامترهای قفلشده</h2>
+            <span class="note">تغییر آنها حکم بکتست را باطل میکند</span></div>
+          <div class="card-body frozen" id="frozen-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ symbol ============ -->
+    <section class="panel" id="panel-symbol">
+      <div id="symbol-body"><div class="loading">نمادی انتخاب کنید</div></div>
+    </section>
+
+    <!-- ============ portfolio ============ -->
+    <section class="panel" id="panel-portfolio">
+      <div class="grid-3" id="kpis" style="margin-bottom:16px"></div>
+      <div class="card">
+        <div class="card-head"><h2>پوزیشنهای باز</h2>
+          <span class="note">هزینهٔ رفتوبرگشت ۱٫۲۵٪ اعمال شده</span></div>
+        <div id="positions"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>تصمیمها</h2>
+          <span class="note">ردشدهها هم ثبت میشوند</span></div>
+        <div class="scroll"><table><thead><tr>
+          <th>زمان</th><th>نماد</th><th>امتیاز</th><th>آستانه</th>
+          <th>اقدام</th><th>دلیل</th><th>قاعده</th>
+        </tr></thead><tbody id="decisions"></tbody></table></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>سفارشها</h2><span class="note">شامل پرنشدهها</span></div>
+        <div class="scroll"><table><thead><tr>
+          <th>زمان</th><th>نماد</th><th>سمت</th><th>تعداد</th>
+          <th>قیمت</th><th>وضعیت</th><th>یادداشت</th>
+        </tr></thead><tbody id="orders"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- ============ news ============ -->
+    <section class="panel" id="panel-news">
+      <div class="notice info" id="news-notice">—</div>
+      <div class="card">
+        <div class="card-head"><h2>رویدادهای استخراجشده</h2>
+          <span class="note" id="news-count">—</span></div>
+        <div id="global-news"></div>
+      </div>
+    </section>
+
+  </main>
+</div>
+<script src="/static/app.js"></script>
 </body>
 </html>

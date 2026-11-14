@@ -75,6 +75,9 @@ tse-research-git-backup/
 # ---- large binary firmware ----
 *.bin
 
+# ---- runtime user settings (use user_settings.json.example as template) ----
+configs/user_settings.json
+
 # ---- local meta-files: not part of the research record ----
 UPLOAD_INSTRUCTIONS.md
 _gen_manifest.py

@@ -38,13 +38,33 @@ MODEL_PATH = ROOT / "models" / "h3.cbm"
 _HASHES = {"h3": "h3_triple_barrier_v1", "momentum": "baseline_momentum_v1"}
 
 
-def rule_hash() -> str:
-    return _HASHES.get(available(), "unknown")
+def rule_hash(name: str | None = None) -> str:
+    """Hash of the rule that ACTUALLY produced a decision.
+
+    `name` must be the scorer returned by `score()`, not `available()`.
+    `available()` only reports intent (the .cbm file exists); `score()` can
+    silently fall back to momentum when catboost is missing or the feature build
+    fails. Writing the intent into `decisions.rule_hash` labels a momentum
+    decision as research output — the exact drift this column exists to catch.
+    """
+    return _HASHES.get(name or available(), "unknown")
 
 
 def available() -> str:
-    """Which scorer will actually run."""
+    """Declared/intended scorer, from the presence of the model artifact."""
     return "h3" if MODEL_PATH.exists() else "momentum"
+
+
+def usable() -> str:
+    """Which scorer can actually execute right now (catboost import included)."""
+    if not MODEL_PATH.exists():
+        return "momentum"
+    try:
+        import catboost  # noqa: F401
+        from live import features  # noqa: F401
+    except Exception:                                            # noqa: BLE001
+        return "momentum"
+    return "h3"
 
 
 def _price_history(con: sqlite3.Connection, lookback: int = LOOKBACK) -> pd.DataFrame:
@@ -127,9 +147,17 @@ def score_h3(con: sqlite3.Connection) -> pd.DataFrame:
         "score", ascending=False).reset_index(drop=True)
 
 
-def score(con: sqlite3.Connection) -> tuple[pd.DataFrame, str]:
-    """Returns (scores, scorer_name). Never raises on the baseline path."""
-    if available() == "h3":
+def score(con: sqlite3.Connection, prefer: str | None = None
+          ) -> tuple[pd.DataFrame, str]:
+    """Returns (scores, scorer_name). Never raises on the baseline path.
+
+    `prefer` comes from the user's saved settings. A preference for h3 is not a
+    guarantee: if catboost or the feature build is unavailable, the baseline
+    runs and is reported as such. `rule_hash(name)` must then use the returned
+    name, not the preference.
+    """
+    target = prefer or usable()
+    if target == "h3" and usable() == "h3":
         try:
             return score_h3(con), "h3"
         except Exception:                                    # noqa: BLE001

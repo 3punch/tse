@@ -1,0 +1,389 @@
+"""Tests for the research-workbench layer (live/).
+
+The live package had no tests at all before this. These cover the parts where a
+silent mistake is expensive: the audit-trail label, the settings bridge, the
+symbol-link confidence tiers, and the HTTP surface.
+
+Run: pytest tests/test_live_workbench.py -q
+"""
+
+from __future__ import annotations
+
+import sqlite3
+
+import pandas as pd
+import pytest
+
+from live import (db, events, history, runtime, scorer, strategies,
+                  symbols)
+
+
+# ---------------------------------------------------------------------------
+# 1. Audit trail — a decision must be labelled with the rule that RAN
+# ---------------------------------------------------------------------------
+def test_rule_hash_follows_actual_scorer():
+    assert scorer.rule_hash("h3") == "h3_triple_barrier_v1"
+    assert scorer.rule_hash("momentum") == "baseline_momentum_v1"
+    assert scorer.rule_hash("unknown-name") == "unknown"
+
+
+def test_score_reports_the_scorer_that_actually_ran(tmp_path, monkeypatch):
+    """A preference for h3 must not be reported as h3 when h3 is unusable."""
+    from live import db
+
+    dbfile = tmp_path / "paper.db"
+    monkeypatch.setattr(db, "DB_PATH", dbfile)
+    monkeypatch.setattr(scorer, "usable", lambda: "momentum")
+    db.init(dbfile)
+    with db.connect(dbfile) as con:
+        scores, name = scorer.score(con, prefer="h3")
+    assert name == "momentum"
+    assert scorer.rule_hash(name) == "baseline_momentum_v1"
+
+
+# ---------------------------------------------------------------------------
+# 2. Settings bridge — the UI must actually reach the engine
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def settings_file(tmp_path, monkeypatch):
+    p = tmp_path / "user_settings.json"
+    monkeypatch.setattr(strategies, "SETTINGS_PATH", p)
+    return p
+
+
+def test_config_roundtrip_and_validation(settings_file):
+    saved, errs = strategies.save_settings({"quantile": 0.95, "sleeve": 0.55})
+    assert errs == []
+    assert saved["quantile"] == 0.95
+    assert saved["sleeve"] == 0.55
+    assert strategies.load_settings()["quantile"] == 0.95
+
+
+def test_config_rejects_out_of_range_and_unknown(settings_file):
+    _, errs = strategies.save_settings({"quantile": 9, "nope": 1})
+    assert any("quantile" in e for e in errs)
+    assert any("nope" in e for e in errs)
+    assert strategies.load_settings()["quantile"] == 0.90
+
+
+def test_config_rejects_wrong_types(settings_file):
+    _, errs = strategies.save_settings({"trading_enabled": "yes",
+                                        "rebalance_sessions": 2.5})
+    assert len(errs) == 2
+
+
+def test_resolve_reflects_saved_settings(settings_file):
+    strategies.save_settings({"scorer": "momentum", "quantile": 0.75,
+                              "sleeve": 0.5, "cost_scenario": "stress",
+                              "rebalance_sessions": 3,
+                              "news_backend": "lexicon"})
+    c = runtime.resolve()
+    assert c["quantile"] == 0.75
+    assert c["sleeve"] == 0.5
+    assert c["cost_rt"] == 0.026
+    assert c["news_backend"] == "lexicon"
+    assert c["rebalance_sessions"] == 3
+    assert "news_min_confidence" in c["settings"]
+    assert c["news_min_confidence"] == c["settings"]["news_min_confidence"]
+
+
+def test_resolve_defaults_are_safe(settings_file):
+    c = runtime.resolve()
+    assert c["trading_enabled"] is False       # never default to trading
+    assert c["cost_rt"] == 0.0125
+
+
+def test_should_decide_gates_by_session_count(tmp_path, monkeypatch):
+    from live import db
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "paper.db")
+    db.init(tmp_path / "paper.db")
+    with db.connect(tmp_path / "paper.db") as con:
+        assert runtime.should_decide(con, "2026-01-01", 10)[0] is True
+        for d in ("2026-01-01", "2026-01-02"):
+            con.execute(
+                "INSERT INTO decisions (decided_at,session_date,action,rule_hash) "
+                "VALUES (datetime('now','localtime'),?,?,?)",
+                (d, "OBSERVE", "baseline_momentum_v1"))
+        ok, why = runtime.should_decide(con, "2026-01-03", 10)
+        assert ok is False
+        assert "rebalance gate" in why
+        ok2, _ = runtime.should_decide(con, "2026-01-03", 1)
+        assert ok2 is True
+
+
+# ---------------------------------------------------------------------------
+# 3. Symbol linking — display links must not be passed off as strict
+# ---------------------------------------------------------------------------
+def test_company_name_is_high_confidence():
+    hits = symbols.link("فولاد مبارکه اصفهان افزایش سرمایه داد")
+    assert hits[0]["symbol"] == "فولاد"
+    assert hits[0]["source"] == "company"
+    assert hits[0]["confidence"] >= 0.9
+
+
+def test_ambiguous_ticker_without_market_context_is_weak():
+    hits = symbols.link("فارس امروز بارانی بود")
+    f = [h for h in hits if h["symbol"] == "فارس"]
+    assert f and f[0]["source"] == "ticker_weak"
+    assert f[0]["confidence"] < 0.55
+
+
+def test_ticker_inside_a_longer_word_does_not_match():
+    # "خودروهای" must not become the ticker خودرو: this is the boundary rule
+    # that stopped 12 false شتران dateline events in the original extractor.
+    assert all(h["symbol"] != "خودرو"
+               for h in symbols.link("خودروهای برقی در تهران عرضه شد"))
+
+
+def test_ambiguous_ticker_with_market_context_is_strict():
+    hits = symbols.link("نماد خودرو در بورس تهران متوقف شد")
+    f = [h for h in hits if h["symbol"] == "خودرو"]
+    assert f and f[0]["confidence"] >= 0.55
+
+
+def test_macro_headline_has_no_symbol():
+    assert symbols.link("دلار در بازار آزاد بالا رفت") == []
+
+
+def test_best_confidence_wins_per_symbol():
+    hits = symbols.link("نماد فولاد مبارکه اصفهان در بورس بسته شد")
+    f = [h for h in hits if h["symbol"] == "فولاد"]
+    assert len(f) == 1
+    assert f[0]["source"] == "company"
+
+
+# ---------------------------------------------------------------------------
+# 4. Strategy registry — every entry carries a verdict, no fake "live" entries
+# ---------------------------------------------------------------------------
+def test_catalogue_is_complete_and_honest():
+    c = strategies.catalogue()
+    assert c["counts"]["total"] == len(c["strategies"])
+    for s in c["strategies"]:
+        assert s["evidence"]["verdict"], s["id"]
+        assert s["evidence"]["source"], s["id"]
+        assert s["rule_hash"], s["id"]
+    assert c["counts"]["profitable"] == 1
+    assert c["counts"]["research"] > 0
+
+
+def test_research_strategies_are_not_selectable():
+    for s in strategies.catalogue()["strategies"]:
+        if s["status"] == "research":
+            assert s["params"] == [] or all(
+                p in strategies.TUNABLES for p in s["params"])
+
+
+def test_multiple_testing_context_is_surfaced():
+    ctx = strategies.RESEARCH_CONTEXT
+    assert ctx["expected_max_sharpe_by_chance"] < ctx["gold_sharpe"]
+    assert ctx["strategies_tested_total"] >= 20
+
+
+# ---------------------------------------------------------------------------
+# 5. Post-audit fixes — every test here is hermetic (temp DB / temp parquet).
+#    db.connect() binds its DB_PATH default at import time, so monkeypatching
+#    the module constant does NOT redirect it; pass explicit paths instead.
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def mini_panel(tmp_path):
+    """A tiny panel with 2 symbols and 3 sessions, shaped like panel_v2."""
+    p = tmp_path / "mini.parquet"
+    rows = []
+    for sym in ("فولاد", "کگل"):
+        for i, d in enumerate(("2024-01-01", "2024-01-02", "2024-01-03")):
+            rows.append({"session_date": d, "symbol": sym,
+                         "open": 100.0 + i, "high": 102.0 + i,
+                         "low": 99.0 + i, "close": 101.0 + i,
+                         "ref": 100.0 + i, "volume": 1000.0,
+                         "value": 101000.0, "trade_count": 10.0})
+    pd.DataFrame(rows).to_parquet(p, index=False)
+    return p
+
+
+def _temp_db(tmp_path):
+    p = tmp_path / "paper.db"
+    db.init(p)
+    return p
+
+
+def test_gate_opens_after_n_sessions(tmp_path):
+    """The original bug: the gate never opened. HOLDs must not move the anchor."""
+    p = _temp_db(tmp_path)
+    with db.connect(p) as con:
+        con.execute(
+            "INSERT INTO decisions (decided_at,session_date,action,rule_hash) "
+            "VALUES (datetime('now','localtime'),'2026-01-01','OBSERVE','x')")
+        for i in range(2, 6):                       # 4 distinct HOLD sessions
+            con.execute(
+                "INSERT INTO decisions (decided_at,session_date,action,rule_hash) "
+                "VALUES (datetime('now','localtime'),?,'HOLD','x')",
+                (f"2026-01-0{i}",))
+        # 4 HOLD sessions after the anchor + today = 5 elapsed sessions.
+        ok, why = runtime.should_decide(con, "2026-01-06", 6)
+        assert ok is False and "rebalance gate" in why       # 5/6 blocked
+        ok2, why2 = runtime.should_decide(con, "2026-01-06", 5)
+        assert ok2 is True and why2 == "cadence reached"      # 5/5 opens
+        # A new HOLD must NOT become the anchor. If it did, the count would
+        # reset to ~1 and every=6 would be blocked again.
+        con.execute(
+            "INSERT INTO decisions (decided_at,session_date,action,rule_hash) "
+            "VALUES (datetime('now','localtime'),'2026-01-08','HOLD','x')")
+        assert runtime.should_decide(con, "2026-01-09", 6)[0] is True
+
+
+def test_backfill_fresh_db_and_idempotent(tmp_path, mini_panel):
+    """Fresh DB has no instruments rows; backfill must seed them, then skip."""
+    p = _temp_db(tmp_path)
+    first = history.backfill(verbose=False, db_path=p, panel_path=mini_panel)
+    assert first["ok"] is True
+    assert first["inserted"] == 6                 # 2 symbols x 3 sessions
+    assert first["missing_after"] == 0
+    assert first["instruments"] >= 2             # static INS_CODES seeded
+    with db.connect(p) as con:
+        names = {r[0] for r in con.execute("SELECT symbol FROM instruments")}
+        assert {"فولاد", "کگل"} <= names
+        assert con.execute("SELECT COUNT(*) FROM bars_daily").fetchone()[0] == 6
+
+    second = history.backfill(verbose=False, db_path=p, panel_path=mini_panel)
+    assert second["ok"] is True and second["skipped"] is True
+    assert second["rows_after"] == first["rows_after"]
+
+    # A partial backfill must resume, not stick on a row-count threshold.
+    with db.connect(p) as con:
+        con.execute("DELETE FROM bars_daily WHERE d_even = 20240103")
+    third = history.backfill(verbose=False, db_path=p, panel_path=mini_panel)
+    assert third["ok"] is True and third["inserted"] == 2
+    with db.connect(p) as con:
+        assert con.execute("SELECT COUNT(*) FROM bars_daily").fetchone()[0] == 6
+
+
+def test_news_symbols_rebuild(tmp_path):
+    p = _temp_db(tmp_path)
+    with db.connect(p) as con:
+        con.execute(
+            "INSERT INTO news_raw (channel,message_id,posted_at,text) VALUES "
+            "('c','m1','2026-01-01','فولاد مبارکه اصفهان افزایش سرمایه داد'),"
+            "('c','m2','2026-01-02','فارس امروز بارانی بود'),"
+            "('c','m3','2026-01-03','دلار بالا رفت')")
+    import sqlite3 as _sqlite
+    # symbols.rebuild() uses db.connect() with its bound default; point the
+    # schema-level state at our temp file by patching the connect wrapper.
+    orig = symbols.db.connect
+    symbols.db.connect = lambda *a, **k: orig(p)
+    try:
+        out = symbols.rebuild(verbose=False)
+    finally:
+        symbols.db.connect = orig
+    assert out["headlines"] == 3
+    assert out["headlines_linked"] == 2
+    assert out["strict_links"] >= 1
+    with db.connect(p) as con:
+        rows = con.execute(
+            "SELECT symbol, source, confidence FROM news_symbols ORDER BY confidence DESC"
+        ).fetchall()
+        assert any(r["symbol"] == "فولاد" and r["source"] == "company" for r in rows)
+        assert any(r["symbol"] == "فارس" and r["source"] == "ticker_weak" for r in rows)
+
+
+def test_events_run_symbol_source_and_safe_ollama(tmp_path, monkeypatch):
+    p = _temp_db(tmp_path)
+    with db.connect(p) as con:
+        con.execute(
+            "INSERT INTO news_raw (channel,message_id,posted_at,text) VALUES "
+            "('c','m1','2026-01-01','نماد فولاد مبارکه در بورس متوقف شد')")
+    orig = events.db.connect
+    orig_sess = events.db.session
+    events.db.connect = lambda *a, **k: orig(p)
+    events.db.session = lambda *a, **k: orig_sess(p)
+    try:
+        events.run("lexicon", limit=10)
+        with db.connect(p) as con:
+            rows = con.execute(
+                "SELECT model, symbol_source FROM events").fetchall()
+            assert rows and all(r["model"] == "lexicon" for r in rows)
+            assert all(r["symbol_source"] == "lexicon" for r in rows)
+    finally:
+        events.db.connect = orig
+        events.db.session = orig_sess
+
+    # Forcing ollama while it is down must degrade, not raise.
+    monkeypatch.setattr(events, "ollama_available", lambda *a, **k: False)
+    out = events.extract("نماد فولاد مبارکه در بورس متوقف شد", "ollama")
+    assert out and all(e["backend"] == "lexicon" for e in out)
+
+
+def test_headlines_for_deduplicates_events(tmp_path):
+    """One headline with 3 event rows must appear once, not three times."""
+    p = _temp_db(tmp_path)
+    with db.connect(p) as con:
+        con.execute(
+            "INSERT INTO news_raw (channel,message_id,posted_at,text) VALUES "
+            "('c','m1','2026-01-01','فولاد مبارکه افزایش سرمایه و مجمع داد')")
+        con.execute(
+            "INSERT INTO news_symbols (channel,message_id,symbol,source,confidence,phrase) "
+            "VALUES ('c','m1','فولاد','company',0.9,'فولاد مبارکه')")
+        for typ in ("halt", "dividend", "capital_increase"):
+            con.execute(
+                "INSERT INTO events (channel,message_id,text,event_type,symbol,"
+                " direction,model,symbol_source) VALUES ('c','m1','x',?,?,"
+                " 'neutral','lexicon','lexicon')",
+                (typ, "فولاد" if typ == "halt" else "کگل"))
+    with db.connect(p) as con:
+        out = symbols.headlines_for(con, "فولاد", limit=40)
+    assert len(out) == 1
+    assert out[0]["event_type"] == "halt"        # same-symbol event preferred
+    assert out[0]["symbol_source"] == "lexicon"
+
+
+# ---------------------------------------------------------------------------
+# 6. HTTP surface
+# ---------------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def client():
+    from fastapi.testclient import TestClient
+    from live.api import app
+    with TestClient(app) as c:
+        yield c
+
+
+def test_endpoints_ok(client):
+    for p in ("/", "/static/app.css", "/static/app.js", "/api/overview",
+              "/api/strategies", "/api/config", "/api/symbols", "/api/state"):
+        assert client.get(p).status_code == 200, p
+
+
+def test_overview_reports_actual_scorer(client):
+    m = client.get("/api/overview").json()["meta"]
+    assert "scorer_actual" in m
+    assert "scorer_declared" in m
+    assert "trading_enabled" in m
+    assert m["rule_hash"] == scorer.rule_hash(m["scorer_actual"])
+
+
+def test_symbols_have_scores_and_history(client):
+    s = client.get("/api/symbols").json()["symbols"]
+    assert len(s) == 20
+    assert all("n_bars" in x for x in s)
+    assert any(x["score"] for x in s)
+
+
+def test_symbol_detail_shape(client):
+    d = client.get("/api/symbols/فولاد?candles=1500").json()
+    assert d["symbol"] == "فولاد"
+    assert len(d["candles"]) > 1000
+    assert d["candles"][0]["date"] < d["candles"][-1]["date"]
+    assert "attribution_note" in d
+    assert "coverage" in d
+    assert "news_strict" in d
+
+
+def test_unknown_symbol_404(client):
+    assert client.get("/api/symbols/ناشناس").status_code == 404
+
+
+def test_config_put_validation(client):
+    r = client.put("/api/config", json={"quantile": 0.88})
+    assert r.status_code == 200 and r.json()["ok"] is True
+    r = client.put("/api/config", json={"quantile": 9})
+    assert r.status_code == 422 and r.json()["ok"] is False
+    client.put("/api/config", json={"quantile": 0.90})   # restore

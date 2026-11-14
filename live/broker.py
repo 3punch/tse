@@ -54,8 +54,19 @@ def _cash(con: sqlite3.Connection) -> float:
     return float(row["cash"])
 
 
-def equity(con: sqlite3.Connection) -> dict:
+def _side(cost_rt: float | None) -> float:
+    """Per-side fee fraction. None keeps the historical 1.25% round trip.
+
+    `cost_rt` is optional everywhere so existing callers (api.py, scripts, old
+    tests) keep the exact old behaviour. Only the decision engine passes the
+    user's saved cost scenario.
+    """
+    return (COST_RT_MAIN if cost_rt is None else cost_rt) / 2
+
+
+def equity(con: sqlite3.Connection, cost_rt: float | None = None) -> dict:
     """Cash plus open positions marked at the latest quote."""
+    side = _side(cost_rt)
     cash = _cash(con)
     pos = con.execute(
         "SELECT p.symbol, p.qty, p.entry_price, p.entry_cost, "
@@ -67,7 +78,12 @@ def equity(con: sqlite3.Connection) -> dict:
         px = r["px"] or r["entry_price"]
         val = px * r["qty"]
         mkt += val
-        cost_basis = r["entry_price"] * r["qty"] * (1 + COST_SIDE)
+        # Prefer the fee actually charged at entry. Older rows may have a NULL
+        # entry_cost, in which case reconstruct it from the current side rate.
+        entry_cost = r["entry_cost"]
+        cost_basis = (r["entry_price"] * r["qty"] +
+                      (entry_cost if entry_cost is not None
+                       else r["entry_price"] * r["qty"] * side))
         holdings.append({
             "symbol": r["symbol"], "qty": r["qty"],
             "entry": r["entry_price"], "last": px,
@@ -86,9 +102,11 @@ def equity(con: sqlite3.Connection) -> dict:
 
 
 def buy(con: sqlite3.Connection, symbol: str, price: float, sleeve: float,
-        decision_id: int | None, note: str = "") -> dict:
+        decision_id: int | None, note: str = "",
+        cost_rt: float | None = None) -> dict:
     """Open a position sized at `sleeve` of equity. Returns the order record."""
-    eq = equity(con)["equity"]
+    side = _side(cost_rt)
+    eq = equity(con, cost_rt=cost_rt)["equity"]
     budget = eq * sleeve
     qty = int(budget // price) if price > 0 else 0
     if qty <= 0:
@@ -101,15 +119,15 @@ def buy(con: sqlite3.Connection, symbol: str, price: float, sleeve: float,
                       "NO_FILL_HALTED", why)
 
     gross = qty * price
-    fee = gross * COST_SIDE
+    fee = gross * side
     cash = _cash(con)
     if gross + fee > cash:
-        qty = int(cash / (price * (1 + COST_SIDE)))
+        qty = int(cash / (price * (1 + side)))
         if qty <= 0:
             return _order(con, decision_id, symbol, "BUY", 0, price,
                           "NO_FILL_CASH", "insufficient cash")
         gross = qty * price
-        fee = gross * COST_SIDE
+        fee = gross * side
 
     con.execute("UPDATE account SET cash = cash - ? WHERE id = 1", (gross + fee,))
     order = _order(con, decision_id, symbol, "BUY", qty, price, "FILLED", note)
@@ -124,8 +142,10 @@ def buy(con: sqlite3.Connection, symbol: str, price: float, sleeve: float,
 
 
 def sell(con: sqlite3.Connection, symbol: str, price: float,
-         decision_id: int | None, reason: str = "exit") -> dict:
+         decision_id: int | None, reason: str = "exit",
+         cost_rt: float | None = None) -> dict:
     """Close the open position in `symbol`."""
+    side = _side(cost_rt)
     pos = con.execute(
         "SELECT id, qty, entry_price, entry_cost FROM positions "
         "WHERE symbol = ? AND closed_at IS NULL", (symbol,)).fetchone()
@@ -139,10 +159,13 @@ def sell(con: sqlite3.Connection, symbol: str, price: float,
                       "NO_FILL_HALTED", why)
 
     gross = pos["qty"] * price
-    fee = gross * COST_SIDE
+    fee = gross * side
     con.execute("UPDATE account SET cash = cash + ? WHERE id = 1", (gross - fee,))
     order = _order(con, decision_id, symbol, "SELL", pos["qty"], price, "FILLED", reason)
-    basis = pos["entry_price"] * pos["qty"] * (1 + COST_SIDE)
+    # Use the fee actually charged at entry. Recomputing it from the exit rate
+    # would silently change historical P&L when the user switches scenarios.
+    entry_cost = pos["entry_cost"]
+    basis = pos["entry_price"] * pos["qty"] + (entry_cost or 0.0)
     pnl = (gross - fee) - basis
     con.execute(
         "UPDATE positions SET exit_price=?, closed_at=datetime('now','localtime'), "

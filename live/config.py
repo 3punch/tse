@@ -27,6 +27,35 @@ UNIVERSE = [
 # Gold and USD are not exchange-traded instruments; they enter as benchmarks.
 BENCHMARKS = ["GOLD", "USD"]
 
+# Real TSETMC insCodes, captured from `paper.db.instruments` on 2026-11-10.
+# Needed because the research panel (panel_v2.parquet) has no ins_code column:
+# on a fresh database `instruments` is empty when the history backfill runs, so
+# there is nothing to join against. Synthetic codes are NOT acceptable — they
+# would collide with ux_instruments_symbol once the live collector inserts the
+# real ones, and tsetmc.quote() needs the genuine insCode.
+INS_CODES = {
+    "بپاس": "51971068201094874",
+    "تاپیکو": "22560050433388046",
+    "خودرو": "65883838195688438",
+    "شبندر": "35366681030756042",
+    "شتران": "51617145873056483",
+    "شستا": "2400322364771558",
+    "شپنا": "7745894403636165",
+    "فارس": "25244329144808274",
+    "فملی": "35425587644337450",
+    "فولاد": "46348559193224090",
+    "مارون": "53449700212786324",
+    "میدکو": "33441514568901717",
+    "وامید": "52232388263291380",
+    "وبملت": "778253364357513",
+    "وغدیر": "26014913469567886",
+    "پارس": "6110133418282108",
+    "پارسان": "23441366113375722",
+    "کچاد": "18027801615184692",
+    "کگل": "35700344742885862",
+    "کگهر": "30703140537034664",
+}
+
 # --------------------------------------------------------------------------
 # Cost model — must match the research, or live numbers are not comparable
 # --------------------------------------------------------------------------

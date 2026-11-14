@@ -196,6 +196,20 @@ CREATE TABLE IF NOT EXISTS news_raw (
     views        INTEGER,
     UNIQUE (channel, message_id)
 );
+
+-- Display-only news -> symbol links. Deliberately separate from events.symbol,
+-- which stays strict because a wrong symbol there could move a position.
+-- Every row records how the link was made so the UI can label weak matches.
+CREATE TABLE IF NOT EXISTS news_symbols (
+    channel     TEXT NOT NULL,
+    message_id  TEXT NOT NULL,
+    symbol      TEXT NOT NULL,
+    source      TEXT NOT NULL,
+    confidence  REAL NOT NULL,
+    phrase      TEXT,
+    PRIMARY KEY (channel, message_id, symbol)
+);
+CREATE INDEX IF NOT EXISTS ix_news_symbols_symbol ON news_symbols(symbol);
 """
 
 
@@ -213,6 +227,9 @@ def init(path: Path | str = DB_PATH) -> None:
         have = {r[1] for r in con.execute("PRAGMA table_info(bars_daily)")}
         if "last_price" not in have:
             con.execute("ALTER TABLE bars_daily ADD COLUMN last_price REAL")
+        ev_cols = {r[1] for r in con.execute("PRAGMA table_info(events)")}
+        if "symbol_source" not in ev_cols:
+            con.execute("ALTER TABLE events ADD COLUMN symbol_source TEXT")
 
 
 @contextmanager

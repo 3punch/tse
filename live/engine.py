@@ -22,9 +22,8 @@ import threading
 import time
 from datetime import datetime
 
-from live import broker, db, events, scorer
-from live.config import (HORIZON, POLL_SECONDS, QUANTILE, SLEEVE,
-                         TRADING_ENABLED, UNIVERSE)
+from live import broker, db, events, runtime, scorer
+from live.config import HORIZON, POLL_SECONDS, UNIVERSE
 from live.sources import tsetmc
 
 _lock = threading.Lock()
@@ -80,7 +79,8 @@ def news_tick(force: bool = False) -> dict:
     limit = min(EVENTS_PER_CYCLE, max(0, int(budget_left / 1.5)))
     if limit > 0:
         try:
-            added = events.run("auto", limit=limit)
+            backend = runtime.resolve()["news_backend"]
+            added = events.run(backend, limit=limit)
         except Exception as e:                                    # noqa: BLE001
             _state["last_error"] = f"events: {type(e).__name__}: {e}"
 
@@ -133,6 +133,16 @@ def cycle(verbose: bool = True) -> dict:
         db.init()
         t0 = time.time()
         result = {"entered": [], "exited": [], "rejected": 0, "scorer": None}
+        cfg = runtime.resolve()
+        result["config"] = {
+            "scorer_requested": cfg["scorer"],
+            "quantile": cfg["quantile"],
+            "sleeve": cfg["sleeve"],
+            "trading_enabled": cfg["trading_enabled"],
+            "cost_scenario": cfg["cost_scenario"],
+            "rebalance_sessions": cfg["rebalance_sessions"],
+            "news_backend": cfg["news_backend"],
+        }
 
         # 1. prices
         with db.connect() as con:
@@ -158,14 +168,22 @@ def cycle(verbose: bool = True) -> dict:
                         "VALUES (datetime('now','localtime'),?,?,?)",
                         (round(time.time() - t0, 2), len(ok), len(rows) - len(ok)))
 
-        # 2. score
+        # 2. score — honour the user's scorer choice, but record what actually ran
         with db.connect() as con:
-            scores, scorer_name = scorer.score(con)
+            scores, scorer_name = scorer.score(con, prefer=cfg["scorer"])
         result["scorer"] = scorer_name
+        # The audit trail must record the rule that RAN, not the one that was
+        # merely available. score() falls back to momentum when the model cannot
+        # load; scorer.rule_hash() with no argument would still say "h3".
+        rule = scorer.rule_hash(scorer_name)
+        result["rule_hash"] = rule
         if scores.empty:
             _state["last_error"] = "no scores — not enough price history"
             return result
-        thr = scorer.threshold(scores, QUANTILE)
+        thr = scorer.threshold(scores, cfg["quantile"])
+        sleeve = cfg["sleeve"]
+        trading = cfg["trading_enabled"]
+        cost_rt = cfg["cost_rt"]
         today = datetime.now().strftime("%Y-%m-%d")
 
         with db.session() as con:
@@ -179,46 +197,66 @@ def cycle(verbose: bool = True) -> dict:
                 if px is None:
                     continue
                 if held >= HORIZON:
-                    if not TRADING_ENABLED:
+                    if not trading:
                         _record(con, session_date=today, symbol=sym,
                                 action="OBSERVE",
                                 reason=f"would SELL: held {held} sessions >= {HORIZON}",
-                                rule_hash=scorer.rule_hash(), sleeve=SLEEVE,
+                                rule_hash=rule, sleeve=sleeve,
                                 gate_passed=1)
                         continue
                     did = _record(con, session_date=today, symbol=sym,
                                   action="SELL", reason=f"held {held} sessions >= {HORIZON}",
-                                  rule_hash=scorer.rule_hash(), sleeve=SLEEVE,
+                                  rule_hash=rule, sleeve=sleeve,
                                   gate_passed=1)
-                    o = broker.sell(con, sym, px, did, f"horizon {HORIZON}")
+                    o = broker.sell(con, sym, px, did, f"horizon {HORIZON}",
+                                    cost_rt=cost_rt)
                     result["exited"].append({"symbol": sym, "order": o})
 
             # 4. entry — only if flat
             still_open = con.execute(
                 "SELECT COUNT(*) n FROM positions WHERE closed_at IS NULL").fetchone()["n"]
             best = scores.iloc[0]
-            if still_open:
+            may_decide, why = runtime.should_decide(
+                con, today, cfg["rebalance_sessions"])
+            result["cadence"] = {"may_decide": may_decide, "reason": why}
+            if not still_open and not may_decide:
+                # One marker per session, not one per 5-minute cycle. A HOLD is
+                # a session marker; writing it repeatedly floods the audit log
+                # and would otherwise keep the cadence anchor permanently fresh.
+                marked = con.execute(
+                    "SELECT 1 FROM decisions WHERE session_date = ? "
+                    "AND action = 'HOLD' LIMIT 1", (today,)).fetchone()
+                if marked is None:
+                    _record(con, session_date=today, symbol=best["symbol"],
+                            score_raw=float(best["score"]), threshold=thr,
+                            action="HOLD", gate_passed=0, sleeve=sleeve,
+                            reason=why, rule_hash=rule)
+                result["held_by_cadence"] = True
+            elif still_open:
                 _record(con, session_date=today, symbol=best["symbol"],
                         score_raw=float(best["score"]), threshold=thr,
-                        action="REJECT", gate_passed=0, sleeve=SLEEVE,
+                        action="REJECT", gate_passed=0, sleeve=sleeve,
                         reason=f"already holding a position; {best['symbol']} "
                                f"score={best['score']:.2f}",
-                        rule_hash=scorer.rule_hash())
+                        rule_hash=rule)
                 result["rejected"] += 1
             elif float(best["score"]) < thr:
                 _record(con, session_date=today, symbol=best["symbol"],
                         score_raw=float(best["score"]), threshold=thr,
-                        action="REJECT", gate_passed=0, sleeve=SLEEVE,
+                        action="REJECT", gate_passed=0, sleeve=sleeve,
                         reason=f"score {best['score']:.2f} below threshold {thr:.2f}",
-                        rule_hash=scorer.rule_hash())
+                        rule_hash=rule)
                 result["rejected"] += 1
-            elif not TRADING_ENABLED:
+            elif not trading:
+                # `score` is a 0..1 cross-sectional percentile rank. Centring it
+                # at 0.5 is a DISPLAY-ONLY heuristic with no P&L meaning; it is
+                # never used by a gate, by sizing, or by the broker.
                 _record(con, session_date=today, symbol=best["symbol"],
                         score_raw=float(best["score"]), threshold=thr,
-                        expected_excess=float(best["score"]) - 0.5, cost=0.0125,
-                        gate_passed=1, sleeve=SLEEVE, action="OBSERVE",
+                        expected_excess=float(best["score"]) - 0.5, cost=cost_rt,
+                        gate_passed=1, sleeve=sleeve, action="OBSERVE",
                         reason=f"would BUY: {best['detail']} (trading disabled)",
-                        rule_hash=scorer.rule_hash())
+                        rule_hash=rule)
                 result["observed"] = best["symbol"]
             else:
                 px = _latest_price(con, best["symbol"])
@@ -226,10 +264,11 @@ def cycle(verbose: bool = True) -> dict:
                     did = _record(con, session_date=today, symbol=best["symbol"],
                                   score_raw=float(best["score"]), threshold=thr,
                                   expected_excess=float(best["score"]) - 0.5,
-                                  cost=0.0125, gate_passed=1, sleeve=SLEEVE,
+                                  cost=cost_rt, gate_passed=1, sleeve=sleeve,
                                   action="BUY", reason=best["detail"],
-                                  rule_hash=scorer.rule_hash())
-                    o = broker.buy(con, best["symbol"], px, SLEEVE, did, best["detail"])
+                                  rule_hash=rule)
+                    o = broker.buy(con, best["symbol"], px, sleeve, did,
+                                   best["detail"], cost_rt=cost_rt)
                     result["entered"].append({"symbol": best["symbol"], "order": o})
 
         news = news_tick()

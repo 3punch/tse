@@ -311,6 +311,35 @@ tbody tr:hover { background: var(--surface-2); }
 .gloss-ex, .gloss-why { font-size: 11px; color: var(--ink-3); margin-top: 5px; line-height: 1.8; }
 .gloss-why { color: var(--accent-ink); }
 
+/* ---------- user rules / scripts lab ---------- */
+.controls input { padding: 7px 10px; border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm); background: var(--surface-2);
+  color: var(--ink); font-size: 12px; min-width: 140px; }
+.lab-editor-wrap { margin-top: 4px; }
+#lab-editor { width: 100%; min-height: 260px; resize: vertical;
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.7;
+  background: var(--surface-2); color: var(--ink);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  padding: 12px 14px; direction: ltr; }
+#lab-editor:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.lab-errors { margin-top: 12px; color: var(--down); font-size: 11.5px;
+  background: var(--down-soft); border: 1px solid var(--down);
+  border-radius: var(--radius-sm); padding: 10px 12px; line-height: 1.9; }
+.lab-errors ul { margin: 0; padding-inline-start: 18px; }
+.lab-ok { color: var(--up); font-size: 11.5px; background: var(--up-soft);
+  border: 1px solid var(--up); border-radius: var(--radius-sm);
+  padding: 9px 12px; margin-top: 12px; }
+.lab-kv { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr));
+  gap: 10px; margin-top: 12px; }
+.lab-kv div { background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: var(--radius-sm); padding: 9px 11px; font-size: 11px;
+  color: var(--ink-3); }
+.lab-kv b { display: block; color: var(--ink); font-size: 13px;
+  font-variant-numeric: tabular-nums; margin-top: 4px; }
+pre.lab-json { background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: var(--radius-sm); padding: 10px 12px; font-size: 11px;
+  overflow-x: auto; direction: ltr; color: var(--ink-2); }
+
 @media (max-width: 900px) {
   :root { --sidebar-w: 0px; }
   .shell { grid-template-columns: minmax(0,1fr); }

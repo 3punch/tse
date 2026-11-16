@@ -1,0 +1,21 @@
+# Minimal runtime for the FastAPI workbench + sandbox service.
+# The research stack in requirements.txt is intentionally NOT installed here:
+# catboost/optuna/torch/transformers are unused by the web app and all heavy
+# imports in live/ are lazy. scorer.usable() therefore reports "momentum",
+# which is the honest state the project already uses.
+
+# Web server
+fastapi==0.162.0
+uvicorn==0.54.0
+requests==2.34.2
+
+# Core data (pinned to the versions the research numbers were produced with)
+numpy==2.2.3
+pandas==2.3.3
+scipy==1.17.1
+pyarrow==25.0.1
+
+# Config / calendar
+pyyaml>=6.0
+jdatetime>=3.8
+tzdata>=2024.1

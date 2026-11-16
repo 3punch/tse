@@ -78,6 +78,19 @@ tse-research-git-backup/
 # ---- runtime user settings (use user_settings.json.example as template) ----
 configs/user_settings.json
 
+# ---- user-authored scripts/rules and their audit log (runtime state) ----
+configs/user_artifacts/*
+!configs/user_artifacts/.gitkeep
+reports/user_scripts/
+
+# ---- Docker runtime state (bind-mounted, never committed) ----
+runtime_db/*
+!runtime_db/.gitkeep
+runtime_config/*
+!runtime_config/.gitkeep
+.env
+!.env.example
+
 # ---- local meta-files: not part of the research record ----
 UPLOAD_INSTRUCTIONS.md
 _gen_manifest.py

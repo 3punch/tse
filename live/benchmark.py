@@ -39,13 +39,12 @@ from __future__ import annotations
 import argparse
 import functools
 import json
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from live import strategies
-from live.config import ROOT
+from live.config import COST_RT_MAIN, ROOT
 
 # Frozen execution assumptions -- identical to scripts/regime_test.py and
 # configs/frozen_rule.yaml. Changing any of these invalidates comparability.
@@ -81,6 +80,15 @@ ARM_META = [
      "plain": "همان کاری که مدل تحقیقاتی میکرد، ولی با احتمالهایی که قبلاً روی دادهٔ بروننمونه ذخیره شدهاند.",
      "rule": "h3_triple_barrier_v1", "status": "research"},
 ]
+
+USER_ARM_META = {
+    "id": "user_rule",
+    "name": "قاعدهٔ کاربر (تأییدنشده)",
+    "plain": "قاعدهای که خودت نوشتهای. آزمایشی است، هیچ حکم پژوهشی پشت آن نیست "
+             "و نباید به عنوان استراتژی سودآور تلقی شود.",
+    "rule": "user-dsl",
+    "status": "research",
+}
 
 
 # ---------------------------------------------------------------------------
@@ -270,7 +278,7 @@ def _arm_metrics(rel: np.ndarray, sessions: pd.DatetimeIndex, meta: dict,
     dd = float((wealth / np.maximum.accumulate(wealth) - 1).min())
 
     years = pd.Series(rel, index=sessions).groupby(sessions.year)
-    per_year = [{"year": int(y), "sessions": int(len(v)),
+    per_year = [{"year": int(y), "sessions": len(v),
                  "excess": float(np.prod(1.0 + v.to_numpy()) - 1)}
                 for y, v in years]
 
@@ -293,12 +301,86 @@ def _arm_metrics(rel: np.ndarray, sessions: pd.DatetimeIndex, meta: dict,
 
 
 # ---------------------------------------------------------------------------
+# User DSL arm
+# ---------------------------------------------------------------------------
+def _custom_decisions(close_wide: pd.DataFrame, r_gold: np.ndarray,
+                      decision_idx: list[int], custom_rule,
+                      cost_rt: float = COST_RT_MAIN) -> dict[int, str | None]:
+    """Drive a compiled DSL rule with a vetted numeric context.
+
+    The rule never sees a path, a DB handle or another symbol's raw file — only
+    the numbers listed here. Held-session counting lets an `exit` rule such as
+    `held_sessions >= 3` actually fire. A decision is recorded only when the
+    target actually changes, so the simulator does not double-charge a cost for
+    simply continuing to hold the same name.
+    """
+    out: dict[int, str | None] = {}
+    current: str | None = None
+    held = 0
+    g_level = np.cumprod(1.0 + r_gold)
+
+    for i in decision_idx:
+        if i < LOOKBACK + 1:
+            continue
+        w = close_wide.iloc[: i + 1]
+        base = w.iloc[-LOOKBACK - 1]
+        last = w.iloc[-1]
+        mom = (last / base - 1).replace([np.inf, -np.inf], np.nan)
+        excess = mom - mom.mean()
+        above = (last > w.iloc[-LOOKBACK:].mean()).astype(float)
+        score = (excess.rank(pct=True) * 0.75
+                 + above.reindex(excess.index).fillna(0).rank(pct=True) * 0.25)
+        vol = w.pct_change().iloc[-20:].std().fillna(0.0)
+        gold5 = float(np.prod(1.0 + r_gold[max(0, i - LOOKBACK): i + 1]) - 1)
+        gold_trend = (float(np.log(g_level[i] / g_level[i - 60]))
+                      if i >= 60 and g_level[i - 60] > 0 else 0.0)
+
+        actions: dict[str, str] = {}
+        best_sym, best_score = None, -np.inf
+        for sym in score.index:
+            m = _finite(mom.get(sym))
+            s = _finite(score.get(sym))
+            ctx = {
+                "symbol": str(sym),
+                "score": s,
+                "rank": s,
+                "excess_5d": _finite(excess.get(sym)),
+                "mom5": m,
+                "above_mean": _finite(above.get(sym)),
+                "gold_trend": gold_trend,
+                "held_sessions": held if str(sym) == current else 0,
+                "cost_rt": cost_rt,
+                "vol": _finite(vol.get(sym)),
+                "excess_vs_gold": m - gold5,
+            }
+            act = str(custom_rule(ctx).get("action", "HOLD"))
+            actions[str(sym)] = act
+            if act == "BUY" and s > best_score:
+                best_sym, best_score = str(sym), s
+
+        # An explicit exit wins over a fresh entry.
+        if current is not None and actions.get(current) == "SELL":
+            out[i] = None
+            current, held = None, 0
+            continue
+        if best_sym is not None and best_sym != current:
+            out[i] = best_sym
+            current, held = best_sym, 0
+        elif current is not None:
+            held += 1
+        # else: no position and no qualifying entry -> remain in gold
+
+    return out
+
+
+# ---------------------------------------------------------------------------
 # Pure compute (testable with a synthetic panel)
 # ---------------------------------------------------------------------------
 def compute(panel: pd.DataFrame, gold: pd.Series, proba: pd.DataFrame, *,
             window: str = "all", cost_rt: float = 0.0125,
             rebalance_sessions: int = 10, sleeve: float = 0.30,
-            gate_min_rows: int = 200, curve_points: int = 180) -> dict:
+            gate_min_rows: int = 200, curve_points: int = 180,
+            custom_rule=None) -> dict:
     """Run the whole league. Pure: all inputs are DataFrames/Series/scalars."""
     if window not in WINDOWS:
         raise ValueError(f"unknown window: {window}")
@@ -361,6 +443,21 @@ def compute(panel: pd.DataFrame, gold: pd.Series, proba: pd.DataFrame, *,
         arms.append(_arm_metrics(rel, sessions, meta, trades, paid,
                                  curve_points))
 
+    # 5. optional user-authored DSL rule -- always research / UNVALIDATED
+    if custom_rule is not None:
+        rh = str(getattr(custom_rule, "rule_hash", "user-dsl-unknown"))
+        spec = getattr(custom_rule, "spec", {}) or {}
+        rule_sleeve = float(spec.get("weights", {}).get("sleeve", sleeve))
+        dec = _custom_decisions(close_wide, r_gold, decision_idx, custom_rule,
+                                cost_rt=cost_rt)
+        rel, trades, paid = _simulate(by_sym, sessions, r_gold, dec,
+                                      sleeve=rule_sleeve, cost_rt=cost_rt)
+        meta = {**USER_ARM_META, "rule": rh}
+        arm = _arm_metrics(rel, sessions, meta, trades, paid, curve_points)
+        arm["verdict"] = "UNVALIDATED"
+        arm["rule_hash"] = rh
+        arms.append(arm)
+
     non_gold = [a for a in arms if a["status"] != "baseline"
                 or a["id"] == "equal_weight"]
     best = max(non_gold, key=lambda a: a["cagr_vs_gold"])
@@ -400,22 +497,25 @@ def compute(panel: pd.DataFrame, gold: pd.Series, proba: pd.DataFrame, *,
         "context": dict(strategies.RESEARCH_CONTEXT),
         "sources": sources(),
         "disclosure": [
-            "همهٔ اعداد «بر حسب طلا» هستند: ۱ یعنی هماندازهٔ طلا ماندهای، "
-            "کمتر از ۱ یعنی از طلا عقب ماندهای. سود ریالی در این دوره گمراهکننده است.",
-            "این یک بازپخش آموزشی روی دادهٔ تاریخی است، نه بکتستِ ازپیشثبتشدهٔ پروژه. "
-            "حکمهای معتبر در reports/FINAL_NUMBER.md و reports/regime_test.md هستند.",
-            "بازوی h3 از احتمالهای بروننمونهای ذخیرهشده استفاده میکند، نه مدل زنده. "
-            "موتور زنده همآکنون momentum اجرا میکند (اعلان h3 / واقعی momentum).",
-            "پیشفرض از تنظیمات ذخیرهشدهٔ شما استفاده میکند (دورهٔ بازنگری، سهم سهام، "
-            "سناریوی هزینه). با preset=frozen مقادیر قفلشدهٔ پژوهش اعمال میشود.",
-            "دروازهٔ quantile در قانون top-1 هیچوقت بسته نمیشود (بالاترین رتبه = ۱٫۰)؛ "
-            "برای همین در این بازپخش اعمال نشده است.",
-            "اجرا در قیمت بازگشایی جلسهٔ بعد، پر نشدن در صف خرید، لغزش ۵bp + ۰٫۲۵×دامنه×۰٫۲۰، "
-            "نیمی از هزینه در ورود و نیمی در خروج.",
-            "برندهٔ یک پنجره مدرک نیست: با ۲۰ استراتژی، شانس محض میتواند شارپ ۱٫۰۷ بسازد، "
-            "در حالی که شارپ طلا ۱٫۷۹ بوده است.",
+            ("همهٔ اعداد «بر حسب طلا» هستند: ۱ یعنی هماندازهٔ طلا ماندهای، "
+            "کمتر از ۱ یعنی از طلا عقب ماندهای. سود ریالی در این دوره گمراهکننده است."),
+            ("این یک بازپخش آموزشی روی دادهٔ تاریخی است، نه بکتستِ ازپیشثبتشدهٔ پروژه. "
+            "حکمهای معتبر در reports/FINAL_NUMBER.md و reports/regime_test.md هستند."),
+            ("بازوی h3 از احتمالهای بروننمونهای ذخیرهشده استفاده میکند، نه مدل زنده. "
+            "موتور زنده همآکنون momentum اجرا میکند (اعلان h3 / واقعی momentum)."),
+            ("پیشفرض از تنظیمات ذخیرهشدهٔ شما استفاده میکند (دورهٔ بازنگری، سهم سهام، "
+            "سناریوی هزینه). با preset=frozen مقادیر قفلشدهٔ پژوهش اعمال میشود."),
+            ("دروازهٔ quantile در قانون top-1 هیچوقت بسته نمیشود (بالاترین رتبه = ۱٫۰)؛ "
+            "برای همین در این بازپخش اعمال نشده است."),
+            ("اجرا در قیمت بازگشایی جلسهٔ بعد، پر نشدن در صف خرید، لغزش ۵bp + ۰٫۲۵×دامنه×۰٫۲۰، "
+            "نیمی از هزینه در ورود و نیمی در خروج."),
+            ("برندهٔ یک پنجره مدرک نیست: با ۲۰ استراتژی، شانس محض میتواند شارپ ۱٫۰۷ بسازد، "
+            "در حالی که شارپ طلا ۱٫۷۹ بوده است."),
             "معاملهٔ کاغذی است؛ هیچ سفارش واقعی ثبت نمیشود و نتیجهٔ گذشته آینده را تضمین نمیکند.",
-        ],
+        ] + ([("قاعدهٔ کاربر فقط شبیهسازی شده و UNVALIDATED است؛ "
+              "هیچ حکم پژوهشی و هیچ مجوز معاملهای پشت آن نیست. "
+              "فقط همان پارامترهای اجراشده را باور کن.")]
+             if custom_rule is not None else []),
     }
 
 
@@ -426,33 +526,75 @@ def _params(preset: str) -> tuple[float, int, float, str]:
     if preset == "frozen":
         # configs/frozen_rule.yaml / REGIME_PREREG.md
         return 0.0125, 3, 1.0, "frozen"
-    from live import runtime                       # lazy: avoids a cycle
+    from live import runtime  # lazy: avoids a cycle
     cfg = runtime.resolve()
     return (float(cfg["cost_rt"]), int(cfg["rebalance_sessions"]),
             float(cfg["sleeve"]), "settings")
 
 
+def _load_custom_rule(rule_key: str):
+    """Resolve a saved DSL artifact by id or canonical hash, then compile it."""
+    from live import artifacts, rules  # lazy: keeps imports cheap
+    art = artifacts.find_by_hash(rule_key)
+    if art is None:
+        raise ValueError(f"unknown rule: {rule_key}")
+    if art.get("kind") != "dsl":
+        raise ValueError("artifact is not a DSL rule")
+    content = art.get("content", "")
+    if art.get("fmt") == "yaml":
+        import yaml
+        spec = yaml.safe_load(content)
+    else:
+        spec = json.loads(content)
+    return rules.compile_rule(spec)
+
+
 @functools.lru_cache(maxsize=32)
 def _cached(window: str, preset: str, cost_rt: float,
-            rebalance_sessions: int, sleeve: float) -> str:
+            rebalance_sessions: int, sleeve: float,
+            rule_key: str = "") -> str:
     panel, gold, proba = _data()
     return json.dumps(compute(panel, gold, proba, window=window,
                               cost_rt=cost_rt,
                               rebalance_sessions=rebalance_sessions,
-                              sleeve=sleeve), ensure_ascii=False)
+                              sleeve=sleeve,
+                              custom_rule=(_load_custom_rule(rule_key)
+                                           if rule_key else None)),
+                      ensure_ascii=False)
 
 
-def run(window: str = "all", preset: str = "settings") -> dict:
-    """API-facing entry. Cached by (window, preset, resolved params)."""
+def run(window: str = "all", preset: str = "settings",
+        rule_hash: str | None = None) -> dict:
+    """API-facing entry. Cached by (window, preset, resolved params, rule)."""
     if window not in WINDOWS:
         raise ValueError(f"unknown window: {window}; choose from {list(WINDOWS)}")
     if preset not in ("settings", "frozen"):
         raise ValueError("preset must be 'settings' or 'frozen'")
     cost, cadence, sleeve, resolved = _params(preset)
-    out = json.loads(_cached(window, preset, cost, cadence, sleeve))
+    key = rule_hash or ""
+    out = json.loads(_cached(window, preset, cost, cadence, sleeve, key))
+    if rule_hash:
+        out["params"]["rule_hash"] = rule_hash
     out["params"]["preset"] = preset
     out["params"]["preset_resolved"] = resolved
     out["validation"] = _cross_check(out, preset)
+    return out
+
+
+def run_spec(spec: dict, window: str = "all",
+             preset: str = "settings") -> dict:
+    """Run an in-memory DSL spec. Used by the API for unsaved editor content."""
+    from live import rules  # lazy, no import cycle
+    fn = rules.compile_rule(spec)
+    if window not in WINDOWS:
+        raise ValueError(f"unknown window: {window}")
+    cost, cadence, sleeve, resolved = _params(preset)
+    panel, gold, proba = _data()
+    out = compute(panel, gold, proba, window=window,
+                  cost_rt=cost, rebalance_sessions=cadence, sleeve=sleeve,
+                  custom_rule=fn)
+    out["params"]["preset"] = preset
+    out["params"]["preset_resolved"] = resolved
     return out
 
 
@@ -532,11 +674,14 @@ SENSITIVITY: dict[str, dict] = {
 
 @functools.lru_cache(maxsize=32)
 def _sensitivity_cached(param: str, window: str, preset: str,
-                        cost_rt: float, cadence: int, sleeve: float) -> str:
+                        cost_rt: float, cadence: int, sleeve: float,
+                        rule_key: str = "") -> str:
     panel, gold, proba = _data()
     spec = SENSITIVITY[param]
-    base = dict(window=window, cost_rt=cost_rt,
-                rebalance_sessions=cadence, sleeve=sleeve)
+    base = {"window": window, "cost_rt": cost_rt,
+                "rebalance_sessions": cadence, "sleeve": sleeve,
+                "custom_rule": (_load_custom_rule(rule_key)
+                             if rule_key else None)}
     points = []
     for v in spec["grid"]:
         kw = dict(base)
@@ -572,14 +717,15 @@ def _sensitivity_cached(param: str, window: str, preset: str,
         "disclosure": [
             "همهٔ نقاط با دادهٔ یکسان و فقط با تغییر همین یک پارامتر محاسبه شدهاند.",
             "محور عمودی «بازده سالانه نسبت به طلا» است، نه سود ریالی.",
-            "این حساسیت نشان میدهد نتیجه چقدر به یک تصمیم ساده وابسته است؛ "
-            "بهترین نقطهٔ نمودار را به عنوان «تنظیم برنده» انتخاب نکن.",
+            ("این حساسیت نشان میدهد نتیجه چقدر به یک تصمیم ساده وابسته است؛ "
+            "بهترین نقطهٔ نمودار را به عنوان «تنظیم برنده» انتخاب نکن."),
         ],
     }, ensure_ascii=False)
 
 
 def sensitivity(param: str = "sleeve", window: str = "all",
-                preset: str = "settings") -> dict:
+                preset: str = "settings",
+                rule_hash: str | None = None) -> dict:
     """Recompute the league across a grid of ONE parameter, all else fixed."""
     if param not in SENSITIVITY:
         raise ValueError(f"unknown param: {param}; choose from {list(SENSITIVITY)}")
@@ -588,8 +734,12 @@ def sensitivity(param: str = "sleeve", window: str = "all",
     if preset not in ("settings", "frozen"):
         raise ValueError("preset must be 'settings' or 'frozen'")
     cost, cadence, sleeve, _ = _params(preset)
-    return json.loads(_sensitivity_cached(param, window, preset,
-                                          cost, cadence, sleeve))
+    out = json.loads(_sensitivity_cached(param, window, preset,
+                                         cost, cadence, sleeve,
+                                         rule_hash or ""))
+    if rule_hash:
+        out["rule_hash"] = rule_hash
+    return out
 
 
 def main() -> None:

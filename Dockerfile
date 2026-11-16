@@ -1,0 +1,30 @@
+# Two targets from one image: the workbench and the script sandbox.
+# Data, models, paper.db and user settings are NEVER copied into the image;
+# they are bind-mounted so the image stays small and state survives restarts.
+
+FROM python:3.13-slim AS base
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app:/app/src
+WORKDIR /app
+
+COPY requirements-web.txt ./
+RUN pip install --no-cache-dir -r requirements-web.txt
+
+COPY live/ ./live/
+COPY src/ ./src/
+COPY configs/frozen_rule.yaml ./configs/frozen_rule.yaml
+COPY configs/user_settings.json.example ./configs/user_settings.json.example
+COPY configs/example_rule.json ./configs/example_rule.json
+
+RUN groupadd --system tse && useradd --system --gid tse --create-home tse \
+    && mkdir -p /app/configs/user_artifacts /app/reports/user_scripts \
+    && chown -R tse:tse /app
+USER tse
+EXPOSE 8000
+CMD ["python", "-m", "live.api"]
+
+FROM base AS sandbox
+USER tse
+EXPOSE 8080
+CMD ["python", "-m", "live.sandbox.server"]

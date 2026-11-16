@@ -39,6 +39,7 @@
       <button class="tab active" data-panel="assistant">دستیار و استراتژی</button>
       <button class="tab" data-panel="advisor">مشاور من</button>
       <button class="tab" data-panel="league">محک استراتژیها</button>
+      <button class="tab" data-panel="lab">قواعد و اسکریپت</button>
       <button class="tab" data-panel="symbol">نماد</button>
       <button class="tab" data-panel="portfolio">پرتفو و تصمیمها</button>
       <button class="tab" data-panel="news">جریان اخبار</button>
@@ -181,6 +182,76 @@
           <div class="card-head"><h2>آنچه باید بدانید پیش از برداشت نتیجه</h2></div>
           <div class="card-body disclosure" id="league-disclosure"></div>
         </div>
+      </div>
+    </section>
+
+    <!-- ============ user rules / scripts ============ -->
+    <section class="panel" id="panel-lab">
+      <div class="notice" id="lab-notice"></div>
+
+      <div class="card">
+        <div class="card-head"><h2>قاعده یا اسکریپت تازه</h2>
+          <span class="note" id="lab-count"></span></div>
+        <div class="card-body">
+          <div class="controls">
+            <label>نوع
+              <select id="lab-kind">
+                <option value="dsl">قاعده (بدون کد پایتون)</option>
+                <option value="python">اسکریپت پایتون</option>
+              </select></label>
+            <label>قالب
+              <select id="lab-fmt">
+                <option value="json">JSON</option>
+                <option value="yaml">YAML</option>
+                <option value="py">Python</option>
+              </select></label>
+            <label>شناسه <input id="lab-id" placeholder="my_rule" autocomplete="off"></label>
+            <label>نام <input id="lab-name" placeholder="نام قاعده" autocomplete="off"></label>
+          </div>
+          <div class="lab-editor-wrap">
+            <textarea id="lab-editor" spellcheck="false" dir="ltr"
+              placeholder="قاعدهٔ JSON/YAML یا اسکریپت پایتون بنویسید…"></textarea>
+          </div>
+          <div class="controls" style="margin-top:12px">
+            <button class="btn" id="lab-example">بارگذاری مثال</button>
+            <button class="btn" id="lab-validate">بررسی صحت</button>
+            <button class="btn primary" id="lab-save">ذخیره</button>
+            <button class="btn primary" id="lab-run">اجرا</button>
+            <label>پنجره
+              <select id="lab-window">
+                <option value="all">کل دوره</option>
+                <option value="1y">یک سال</option>
+                <option value="3y">سه سال</option>
+                <option value="5y">پنج سال</option>
+              </select></label>
+            <span class="note" id="lab-msg"></span>
+          </div>
+          <div id="lab-errors"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>نتیجهٔ اجرا</h2>
+          <span class="note">همیشه UNVALIDATED — پژوهش کاربر</span></div>
+        <div class="card-body" id="lab-result"><div class="empty">هنوز اجرایی نشده</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>سیاههٔ ذخیرهشده</h2>
+          <span class="note">برای اجرا روی یک مورد کلیک کنید</span></div>
+        <div class="scroll" id="lab-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>سیاههٔ ممیزی</h2>
+          <span class="note" id="lab-audit-count"></span></div>
+        <div class="scroll" id="lab-audit"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>راهنمای نوشتن قاعده</h2>
+          <span class="note">همان توضیح سادهٔ بقیهٔ پارامترها</span></div>
+        <div class="card-body" id="lab-help"></div>
       </div>
     </section>
 

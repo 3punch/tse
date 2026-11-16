@@ -19,6 +19,7 @@ const S = {
   panel: 'assistant', state: null,
   explain: null, advisor: null, league: null, sens: null,
   leagueLog: false, glossGroup: 'همه',
+  lab: { items: null, audit: null, result: null },
 };
 
 async function get(path, opts) {
@@ -54,6 +55,7 @@ function showPanel(name) {
   if (name === 'portfolio' || name === 'news') loadLegacy();
   if (name === 'symbol' && S.selected && !S.detail) loadSymbol(S.selected);
   if (name === 'league' && !S.league) loadLeague();
+  if (name === 'lab' && !S.lab.items) loadLab();
   if (name === 'advisor') {
     if (!S.advisor) loadAdvisor();
     if (!S.sens) loadSensitivity();
@@ -799,6 +801,211 @@ function renderGlossary() {
     </div>`).join('') : '<div class="empty">نتیجهای نیست</div>';
 }
 
+/* ---------------- user rules / scripts lab ---------------- */
+async function postJson(path, body) {
+  const r = await fetch(path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  let d = {};
+  try { d = await r.json(); } catch (e) { /* non-JSON error */ }
+  if (!r.ok) {
+    const err = new Error(d.error || `HTTP ${r.status}`);
+    err.data = d; err.status = r.status;
+    throw err;
+  }
+  return d;
+}
+
+function labPayload() {
+  const id = $('lab-id').value.trim();
+  return {
+    id: id,
+    kind: $('lab-kind').value,
+    fmt: $('lab-fmt').value,
+    name: $('lab-name').value.trim() || id,
+    content: $('lab-editor').value,
+    window: $('lab-window').value,
+    preset: 'settings',
+  };
+}
+
+function setLabErrors(errors, okMsg) {
+  if (errors && errors.length) {
+    $('lab-errors').innerHTML = `<div class="lab-errors"><ul>${errors.map(e =>
+      `<li>${esc(e)}</li>`).join('')}</ul></div>`;
+  } else {
+    $('lab-errors').innerHTML = okMsg
+      ? `<div class="lab-ok">${esc(okMsg)}</div>` : '';
+  }
+}
+
+function labErrorText(e) {
+  return (e.data && e.data.errors) || [e.message];
+}
+
+async function loadLab() {
+  try {
+    const [list, audit] = await Promise.all([
+      get('/api/scripts'), get('/api/scripts/audit')]);
+    S.lab.items = list.items || [];
+    S.lab.audit = audit.items || [];
+    $('lab-notice').innerHTML =
+      '<b>پیش از نوشتن:</b> قاعده یا اسکریپت تو همیشه با برچسب ' +
+      '<b>پژوهش کاربر / UNVALIDATED</b> ثبت میشود و نمیتواند خودش را «تأییدشده» ' +
+      'یا «سودآور» معرفی کند. اسکریپت پایتون در یک فرایند جداگانه و محدود اجرا ' +
+      'میشود: بدون شبکه، بدون دسترسی به فایلها، با محدودیت زمان و حافظه. ' +
+      'در محیط لوکال ویندوز این محدودسازی لایهٔ دفاعی است؛ مرز سخت ایزولاسیون ' +
+      'سرویس sandbox در Docker است.';
+    renderLabList(); renderLabAudit(); renderLabHelp();
+  } catch (e) {
+    $('lab-notice').innerHTML = `<div class="err">${esc(e.message)}</div>`;
+  }
+}
+
+function renderLabList() {
+  const items = S.lab.items || [];
+  $('lab-count').textContent = fa(items.length) + ' مورد ذخیرهشده';
+  $('lab-list').innerHTML = items.length ? `<table><thead><tr>
+    <th>شناسه</th><th>نام</th><th>نوع</th><th>rule_hash</th>
+    <th>برچسب</th><th>عمل</th></tr></thead><tbody>${items.map(x => `<tr>
+      <td class="sym">${esc(x.id)}</td><td>${esc(x.name)}</td>
+      <td><span class="tag">${esc(x.kind)}</span></td>
+      <td class="mut" style="font-size:10px" dir="ltr">${esc(x.rule_hash)}</td>
+      <td><span class="verdict mixed">${esc(x.verdict || 'UNVALIDATED')}</span></td>
+      <td><button class="btn btn-sm" data-load="${esc(x.id)}">بارگذاری</button>
+          <button class="btn btn-sm" data-del="${esc(x.id)}">حذف</button></td>
+    </tr>`).join('')}</tbody></table>`
+    : '<div class="empty">چیزی ذخیره نشده — یک قاعده بنویس یا مثال را بارگذاری کن</div>';
+
+  document.querySelectorAll('[data-load]').forEach(b => {
+    b.onclick = async () => {
+      try {
+        const d = await get(`/api/scripts/${encodeURIComponent(b.dataset.load)}`);
+        $('lab-id').value = d.id || ''; $('lab-name').value = d.name || '';
+        $('lab-kind').value = d.kind || 'dsl'; $('lab-fmt').value = d.fmt || 'json';
+        $('lab-editor').value = d.content || '';
+        setLabErrors([], 'بارگذاری شد');
+      } catch (e) { setLabErrors(labErrorText(e)); }
+    };
+  });
+  document.querySelectorAll('[data-del]').forEach(b => {
+    b.onclick = async () => {
+      try {
+        await fetch(`/api/scripts/${encodeURIComponent(b.dataset.del)}`,
+                    { method: 'DELETE' });
+        S.lab.items = null; await loadLab();
+      } catch (e) { setLabErrors([e.message]); }
+    };
+  });
+}
+
+function renderLabAudit() {
+  const rows = S.lab.audit || [];
+  $('lab-audit-count').textContent = fa(rows.length) + ' اجرا';
+  $('lab-audit').innerHTML = rows.length ? `<table><thead><tr>
+    <th>زمان</th><th>مورد</th><th>نوع</th><th> rule_hash</th>
+    <th>وضعیت</th><th>حکم</th><th>خلاصه</th></tr></thead><tbody>${rows.map(r =>
+    `<tr><td class="num mut">${esc(r.timestamp)}</td>
+      <td class="sym">${esc(r.artifact_id)}</td>
+      <td>${esc(r.kind)}</td>
+      <td class="mut" style="font-size:10px" dir="ltr">${esc(r.rule_hash || '—')}</td>
+      <td>${r.ok ? 'اجرا شد' : 'خطا'}</td>
+      <td><span class="verdict mixed">${esc(r.verdict || 'UNVALIDATED')}</span></td>
+      <td class="mut" style="font-size:10px">${esc(JSON.stringify(r.metrics_summary || {}))}</td>
+    </tr>`).join('')}</tbody></table>`
+    : '<div class="empty">هنوز اجرایی ثبت نشده</div>';
+}
+
+function renderLabHelp() {
+  const dsl = S.explain && S.explain.dsl;
+  if (!dsl) return;
+  $('lab-help').innerHTML =
+    `<div class="notice info">فقط اعداد مجاز وارد قاعده میشوند؛ «همهٔ شرطها»،
+      «یکی از شرطها» و «نقیض» تنها منطق موجود است. «وضعیت» و «حکم» را تو نمیتوانی
+      تعیین کنی — سیستم همیشه research / UNVALIDATED میگذارد.</div>
+     <div class="explain-box">${dsl.fields.map(f =>
+       `<div class="row"><b>${esc(f.field)}</b><span>${esc(f.plain)}<br>
+        <span class="mut">مثال: ${esc(f.example)} · ${esc(f.why)}</span></span></div>`).join('')}</div>
+     <div class="src-line">معیارهای مجاز: ${dsl.supported_metrics.map(esc).join(' · ')}<br>
+      عملگرها: ${dsl.supported_ops.map(esc).join(' · ')}</div>`;
+}
+
+function loadExample() {
+  const dsl = S.explain && S.explain.dsl;
+  if (!dsl) return;
+  $('lab-kind').value = 'dsl'; $('lab-fmt').value = 'json';
+  $('lab-id').value = 'example_rule'; $('lab-name').value = 'قاعدهٔ نمونه';
+  $('lab-editor').value = JSON.stringify(dsl.example_spec, null, 2);
+  setLabErrors([], 'قاعدهٔ نمونه بارگذاری شد — میتوانی آنرا ویرایش کنی');
+}
+
+async function validateLab() {
+  setLabErrors([]);
+  try {
+    const d = await postJson('/api/scripts/validate', labPayload());
+    setLabErrors([], d.rule_hash
+      ? `قاعده معتبر است · rule_hash: ${d.rule_hash}`
+      : 'اسکریپت معتبر است');
+  } catch (e) { setLabErrors(labErrorText(e)); }
+}
+
+async function saveLab() {
+  setLabErrors([]);
+  try {
+    const d = await postJson('/api/scripts', labPayload());
+    S.lab.items = null; await loadLab();
+    setLabErrors([], `ذخیره شد · ${d.artifact.rule_hash}`);
+  } catch (e) { setLabErrors(labErrorText(e)); }
+}
+
+function renderLabResult(d) {
+  const head = `<div class="lab-kv">
+    <div>وضعیت<b>research</b></div>
+    <div>حکم<b class="mut">UNVALIDATED</b></div>
+    <div>rule_hash<b dir="ltr" style="font-size:11px">${esc(d.rule_hash || '—')}</b></div>
+    <div>نوع<b>${esc(d.kind)}</b></div></div>`;
+  let body = '';
+  if (d.kind === 'dsl') {
+    const a = d.result.arm || {};
+    body = `<div class="lab-kv">
+      <div>سرمایهٔ نهایی / طلا<b>${fa(Number(a.terminal_gold_wealth || 0).toFixed(3))}</b></div>
+      <div>بازده سالانه نسبت به طلا<b class="${cls(a.cagr_vs_gold)}">${pct(a.cagr_vs_gold)}</b></div>
+      <div>بدترین افت<b>${pct(a.max_drawdown)}</b></div>
+      <div>تعداد معاملات<b>${fa(a.trades)}</b></div></div>
+      <div class="src-line">پنجره: ${fa(d.result.window.sessions)} جلسه ·
+       ${fa(d.result.window.start)} تا ${fa(d.result.window.end)} ·
+       ${esc(d.result.verdict || 'UNVALIDATED')}</div>`;
+  } else {
+    const r = d.result || {};
+    body = `<div class="lab-kv">
+      <div>اجرا<b>${r.ok ? 'موفق' : 'خطا'}</b></div>
+      <div>خطا<b>${esc((r.error && r.error.type) || '—')}</b></div>
+      <div>زمان (ثانیه)<b>${fa(Number((r.stats || {}).wall_s || 0).toFixed(3))}</b></div>
+      <div>محدودیتها<b style="font-size:10px">${esc((r.stats || {}).limits || '—')}</b></div></div>
+      <pre class="lab-json">${esc(JSON.stringify(r.result, null, 2))}</pre>
+      ${r.stdout ? `<pre class="lab-json">${esc(r.stdout)}</pre>` : ''}
+      ${r.stderr ? `<pre class="lab-json">${esc(r.stderr)}</pre>` : ''}`;
+  }
+  $('lab-result').innerHTML = head + body;
+}
+
+async function runLab() {
+  setLabErrors([]);
+  $('lab-result').innerHTML = '<div class="loading">در حال اجرا…</div>';
+  try {
+    const d = await postJson('/api/scripts/run', labPayload());
+    renderLabResult(d);
+    const a = await get('/api/scripts/audit');
+    S.lab.audit = a.items || [];
+    renderLabAudit();
+    setLabErrors([], 'اجرا و ثبت در سیاههٔ ممیزی انجام شد');
+  } catch (e) {
+    $('lab-result').innerHTML = `<div class="err">${esc(e.message)}</div>`;
+    setLabErrors(labErrorText(e));
+  }
+}
+
 /* ---------------- boot ---------------- */
 $('league-run').onclick = () => loadLeague();
 $('league-window').onchange = () => loadLeague();
@@ -807,6 +1014,13 @@ $('sens-run').onclick = () => loadSensitivity();
 $('sens-param').onchange = () => loadSensitivity();
 $('sens-window').onchange = () => loadSensitivity();
 $('gloss-search').oninput = renderGlossary;
+$('lab-example').onclick = loadExample;
+$('lab-validate').onclick = validateLab;
+$('lab-save').onclick = saveLab;
+$('lab-run').onclick = runLab;
+$('lab-kind').onchange = () => {
+  $('lab-fmt').value = $('lab-kind').value === 'python' ? 'py' : 'json';
+};
 
 (async function boot() {
   await Promise.all([loadOverview(), loadSymbols(), loadAssistant()]);

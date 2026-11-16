@@ -8,6 +8,7 @@ configs/universe.yaml, because that file holds anonymised placeholders
 
 from __future__ import annotations
 
+import os
 import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -79,7 +80,10 @@ DECISION_EVERY = 10          # bi-weekly, as in M5
 POLL_SECONDS = 300           # 5-minute cadence
 MARKET_OPEN = (9, 0)         # Tehran, approximate
 MARKET_CLOSE = (12, 30)
-DB_PATH = ROOT / "live" / "paper.db"
+# Env override lets Compose keep the SQLite file (and its WAL sidecars) in a
+# dedicated bind-mounted directory instead of overwriting the code tree.
+DB_PATH = pathlib.Path(
+    os.environ.get("TSE_DB_PATH", ROOT / "live" / "paper.db"))
 
 # Paper trading is the only mode. There is deliberately no live-order path:
 # no broker credentials exist in this project, and none should be added here.
@@ -102,3 +106,20 @@ MODE = "PAPER"
 #
 # Flip to True only when a scorer with a demonstrated edge replaces the baseline.
 TRADING_ENABLED = False
+
+# --------------------------------------------------------------------------
+# User-authored artifacts (DSL rules + Python scripts) and their audit trail
+# --------------------------------------------------------------------------
+# Both paths are env-overridable so Docker Compose can point them at bind
+# mounts and tests can point them at tmp_path. Nothing here may ever write
+# into data/ (mounted read-only in the container).
+ARTIFACTS_DIR = pathlib.Path(
+    os.environ.get("TSE_ARTIFACTS_DIR", ROOT / "configs" / "user_artifacts"))
+AUDIT_LOG = pathlib.Path(
+    os.environ.get("TSE_AUDIT_LOG", ROOT / "reports" / "user_scripts" / "audit.jsonl"))
+
+# Empty SANDBOX_URL means "run the restricted subprocess in this process's
+# host". In Compose it points at the sandbox service (http://sandbox:8080).
+SANDBOX_URL = os.environ.get("SANDBOX_URL", "").strip().rstrip("/")
+SANDBOX_TIMEOUT_S = float(os.environ.get("SANDBOX_TIMEOUT_S", "10"))
+MAX_SCRIPT_BYTES = 256 * 1024

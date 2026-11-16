@@ -21,11 +21,14 @@ matched back to the evidence entry that authorised it.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from live.config import ROOT
 
-SETTINGS_PATH = ROOT / "configs" / "user_settings.json"
+# Env override for Compose: runtime settings live outside the read-only image.
+SETTINGS_PATH = Path(
+    os.environ.get("TSE_SETTINGS_PATH", ROOT / "configs" / "user_settings.json"))
 
 # ---------------------------------------------------------------------------
 # Multiple-testing context, shown next to the picker rather than hidden

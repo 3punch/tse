@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "id": "top1_mom_gate",
+  "name": "Top-1 momentum with cost gate",
+  "name_fa": "برترین مومنتوم با دروازهٔ هزینه",
+  "description": "Enter the highest-ranked name only when its 5-session excess clears a floor and the round-trip cost is acceptable.",
+  "thresholds": {
+    "min_excess": 0.005,
+    "max_cost": 0.0125,
+    "min_rank": 0.9
+  },
+  "regime": {
+    "all": [
+      {"metric": "gold_trend", "op": "gt", "value": 0}
+    ]
+  },
+  "entry": {
+    "all": [
+      {"metric": "rank", "op": "gte", "value": "min_rank"},
+      {"metric": "excess_5d", "op": "gt", "value": "min_excess"},
+      {"not": {"metric": "cost_rt", "op": "gt", "value": "max_cost"}}
+    ]
+  },
+  "exit": {
+    "any": [
+      {"metric": "held_sessions", "op": "gte", "value": 3}
+    ]
+  },
+  "weights": {
+    "sleeve": 0.3,
+    "mode": "top1"
+  }
+}

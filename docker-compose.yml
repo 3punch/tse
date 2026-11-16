@@ -1,0 +1,94 @@
+name: tse-workbench
+
+# Two networks: service-to-service traffic stays on an internal bridge with no
+# egress; `web` alone also joins `egress` because the market-data collector
+# fetches public TSETMC pages. network_mode: none is deliberately not used —
+# it would break healthchecks and the web -> sandbox HTTP call.
+networks:
+  frontend:
+    internal: true
+  egress: {}
+
+services:
+  web:
+    build:
+      context: .
+      target: web
+    image: tse-workbench:latest
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8000"
+      OLLAMA_URL: "${OLLAMA_URL:-http://ollama:11434}"
+      SANDBOX_URL: "${SANDBOX_URL:-http://sandbox:8080}"
+      TSE_DB_PATH: /app/runtime/paper.db
+      TSE_SETTINGS_PATH: /app/runtime_config/user_settings.json
+      SANDBOX_TIMEOUT_S: "${SANDBOX_TIMEOUT_S:-10}"
+      NO_PROXY: ollama,sandbox,localhost,127.0.0.1
+      no_proxy: ollama,sandbox,localhost,127.0.0.1
+    volumes:
+      - ./data:/app/data:ro
+      - ./models:/app/models:ro
+      - ./reports:/app/reports
+      - ./configs/user_artifacts:/app/configs/user_artifacts
+      - ./runtime_db:/app/runtime
+      - ./runtime_config:/app/runtime_config
+    networks:
+      - frontend
+      - egress
+    depends_on:
+      ollama:
+        condition: service_healthy
+      sandbox:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/overview', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama_models:/root/.ollama
+    networks:
+      - frontend
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  sandbox:
+    build:
+      context: .
+      target: sandbox
+    image: tse-sandbox:latest
+    command: ["python", "-m", "live.sandbox.server"]
+    networks:
+      - frontend
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 64
+    volumes:
+      - ./data:/app/data:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  ollama_models: {}

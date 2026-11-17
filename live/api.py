@@ -25,6 +25,7 @@ Trading stays paper-only. There is no broker-credential path anywhere in here.
 from __future__ import annotations
 
 import json
+import math
 import os
 import threading
 import time
@@ -181,13 +182,17 @@ def _score_map() -> dict:
     if df is None or df.empty:
         return {}
     out = {}
+    safe_thr = float(thr) if math.isfinite(float(thr)) else 0.0
     for i, r in df.reset_index(drop=True).iterrows():
+        score = float(r["score"])
+        if not math.isfinite(score):
+            continue
         out[str(r["symbol"])] = {
             "rank": int(i) + 1,
-            "score": float(r["score"]),
+            "score": score,
             "detail": str(r.get("detail", "")),
-            "threshold": thr,
-            "gate_passed": bool(float(r["score"]) >= thr),
+            "threshold": safe_thr,
+            "gate_passed": bool(score >= safe_thr),
             "scorer": name,
         }
     return out

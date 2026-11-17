@@ -38,15 +38,15 @@ cp configs/user_settings.json runtime_config/user_settings.json 2>/dev/null || t
 # 3. Build and start
 docker compose up --build -d
 
-# 4. Pull the local model once (stored in the named volume `ollama_models`)
-docker compose exec ollama ollama pull qwen3.5:4b
-
-# 5. Open
+# 4. Open
 #    http://localhost:8000
 ```
 
-The Ollama pull needs internet on the host; the workbench itself degrades to
-the lexicon extractor if the model is unavailable (`news_backend=auto`).
+The Ollama service bind-mounts the **host** folder `C:/Users/goatt/.ollama` to
+`/root/.ollama`, so already-downloaded models such as `qwen3.5:4b` are visible
+immediately — no `ollama pull` inside the container (that would fail: the
+container has no egress). If the host folder has no models, the workbench
+degrades to the lexicon extractor (`news_backend=auto`).
 
 ## What persists where
 
@@ -58,7 +58,7 @@ the lexicon extractor if the model is unavailable (`news_backend=auto`).
 | `./runtime_config` | `/app/runtime_config` | `user_settings.json` |
 | `./configs/user_artifacts` | same | saved DSL rules and Python scripts |
 | `./reports` | same | reports + `user_scripts/audit.jsonl` |
-| named volume `ollama_models` | `/root/.ollama` | downloaded model weights |
+| `C:/Users/goatt/.ollama` | `/root/.ollama` | host Ollama models, bind-mounted |
 
 Restarting or rebuilding the images does not lose any of this.
 

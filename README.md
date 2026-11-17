@@ -13,8 +13,9 @@
 
 ```bash
 docker compose up --build -d
-docker compose exec ollama ollama pull qwen3.5:4b
 # http://localhost:8000
+# ollama سرویس از پوشهٔ مدلهای آمادهٔ ویندوز (C:/Users/goatt/.ollama) استفاده میکند;
+# نیازی به ollama pull داخل کانتینر نیست (شبکهٔ داخلی اینترنت ندارد).
 ```
 
 سه سرویس: `web` (دستیار)، `ollama` (استخراج رویداد با qwen محلی) و `sandbox`

@@ -20,6 +20,8 @@ COPY configs/example_rule.json ./configs/example_rule.json
 RUN groupadd --system tse && useradd --system --gid tse --create-home tse \
     && mkdir -p /app/configs/user_artifacts /app/reports/user_scripts \
     && chown -R tse:tse /app
+
+FROM base AS web
 USER tse
 EXPOSE 8000
 CMD ["python", "-m", "live.api"]

@@ -98,6 +98,10 @@ def score_momentum(con: sqlite3.Connection) -> pd.DataFrame:
     above = (wide.iloc[-1] > wide.mean()).astype(float)
 
     raw = excess.rank(pct=True) * 0.75 + above.rank(pct=True) * 0.25
+    # A fresh DB can be missing the last bars for some names. Ranking keeps
+    # those as NaN; JSON cannot serialise NaN, so exclude them from the
+    # ranking entirely instead of shipping a broken score to the UI.
+    raw = raw.dropna()
     out = pd.DataFrame({
         "symbol": raw.index,
         "score": raw.values,

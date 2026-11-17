@@ -194,21 +194,28 @@ def headlines_for(con: sqlite3.Connection, symbol: str, limit: int = 40,
     # duplicated the headline N times and leaked events belonging to OTHER
     # symbols into this feed — inflating coverage and the strict/weak counts.
     # Pick exactly one event per headline, preferring one tagged with our symbol.
+    # SQLite 3.46 (the python:3.13-slim image) cannot resolve the outer `ns`
+    # alias inside a subquery in the LEFT JOIN ... ON clause. Pick the event
+    # with a window function instead; it needs no correlated outer reference.
     rows = con.execute(
-        "SELECT n.channel, n.message_id, n.posted_at, n.text, n.views,"
+        "WITH picked AS ("
+        "  SELECT e.*, ROW_NUMBER() OVER ("
+        "    PARTITION BY e.channel, e.message_id"
+        "    ORDER BY CASE WHEN e.symbol = ? THEN 0 ELSE 1 END, e.id DESC"
+        "  ) AS rn"
+        "  FROM events e"
+        ")"
+        " SELECT n.channel, n.message_id, n.posted_at, n.text, n.views,"
         " ns.source, ns.confidence, ns.phrase,"
         " e.event_type, e.direction, e.magnitude, e.confidence AS ev_conf,"
         " e.model, e.symbol_source"
         " FROM news_symbols ns"
         " JOIN news_raw n ON n.channel = ns.channel AND n.message_id = ns.message_id"
-        " LEFT JOIN events e ON e.id = ("
-        "   SELECT e2.id FROM events e2"
-        "   WHERE e2.channel = n.channel AND e2.message_id = n.message_id"
-        "   ORDER BY CASE WHEN e2.symbol = ns.symbol THEN 0 ELSE 1 END,"
-        "            e2.id DESC LIMIT 1)"
+        " LEFT JOIN picked e ON e.channel = n.channel"
+        "   AND e.message_id = n.message_id AND e.rn = 1"
         " WHERE ns.symbol = ? AND ns.confidence >= ?"
         " ORDER BY n.posted_at DESC, ns.confidence DESC LIMIT ?",
-        (symbol, min_confidence, limit)).fetchall()
+        (symbol, symbol, min_confidence, limit)).fetchall()
     return [dict(r) for r in rows]
 
 

@@ -15,5 +15,6 @@ def test_web_requirements_include_websocket_support():
 
 def test_web_requirements_stay_slim():
     text = (ROOT / "requirements-web.txt").read_text(encoding="utf-8")
+    code = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
     for heavy in ("catboost", "torch", "transformers", "optuna"):
-        assert heavy not in text
+        assert heavy not in code

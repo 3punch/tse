@@ -243,3 +243,32 @@ def test_config_and_strategies_carry_plain_language(client):
                 "risk", "example"} <= set(ex), k
     strategies = client.get("/api/strategies").json()["strategies"]
     assert all(s.get("plain") for s in strategies)
+
+
+# ---------------------------------------------------------------------------
+# 8. Idea 1 -- cross-sectional market state (opt-in research arm)
+# ---------------------------------------------------------------------------
+def test_market_state_arm_is_additive_and_honest(toy):
+    base = run_toy(toy)
+    xs = run_toy(toy, market_state=True)
+    assert len(base["arms"]) == 4
+    assert len(xs["arms"]) == 5
+    assert base["arms"] == xs["arms"][:4]          # default league untouched
+    arm = xs["arms"][-1]
+    assert arm["id"] == "xs_momentum"
+    assert arm["status"] == "research"
+    assert arm["verdict"] == "UNVALIDATED"
+    assert xs["params"]["market_state"] is True
+    assert any("UNVALIDATED" in d for d in xs["disclosure"])
+    json.dumps(xs, ensure_ascii=False, allow_nan=False)
+
+
+def test_market_state_decisions_are_from_the_same_session(toy):
+    panel, _, _ = toy
+    close_wide = panel.pivot(index="session_date", columns="symbol",
+                             values="close")
+    idx = [0, 10, 20, 30]
+    base = benchmark._momentum_decisions(close_wide, idx)
+    xs = benchmark._momentum_decisions(close_wide, idx, market_state=True)
+    assert set(base) == set(xs) == set(idx)
+    assert all(v in set(close_wide.columns) or v is None for v in xs.values())

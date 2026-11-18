@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الهام از مسابقات Kaggle در حوزه بورس وfinance</title>
+<style>
+  body { font-family: Tahoma, Arial, sans-serif; background:#f7f8fa; color:#1d2430; margin:0; padding:32px; line-height:1.75; }
+  .wrap { max-width:1180px; margin:auto; }
+  h1 { font-size:22px; margin:0 0 6px; }
+  h2 { font-size:17px; margin-top:30px; border-bottom:1px solid #d8dde5; padding-bottom:6px; }
+  h3 { font-size:15px; margin:18px 0 6px; }
+  p, li { font-size:13px; }
+  .meta { color:#5d6675; font-size:12px; margin-bottom:18px; }
+  .card { background:#fff; border:1px solid #dde2ea; border-radius:10px; padding:16px 18px; margin:12px 0; }
+  .tldr { border-right:4px solid #185fa5; background:#eef4fb; }
+  .warn { border-right:4px solid #a32d2d; background:#fbeeee; }
+  .good { border-right:4px solid #0f6e56; background:#eaf7f2; }
+  table { width:100%; border-collapse:collapse; background:#fff; font-size:12px; margin:10px 0; }
+  th, td { border:1px solid #dde2ea; padding:8px 10px; vertical-align:top; text-align:right; }
+  th { background:#eef1f5; font-weight:600; }
+  tr:nth-child(even) td { background:#fafbfd; }
+  code, .ltr { direction:ltr; unicode-bidi:isolate; font-family:Consolas, monospace; }
+  a { color:#185fa5; text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  .tag { display:inline-block; background:#e8edf4; color:#33405a; border-radius:4px; padding:1px 6px; font-size:11px; margin-left:4px; }
+  .small { font-size:11px; color:#5d6675; }
+  .src li { margin-bottom:6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>الهام از مسابقات Kaggle در حوزه بورس و finance</h1>
+<div class="meta">گام فعلی: فقط پیدا کردن و دستهبندی ایدهها — هیچ تغییری در کد پروژه انجام نشده. تاریخ جستجو: ۲۰۲۶-۱۱-۱۸.</div>
+
+<div class="card tldr">
+  <h3 style="margin-top:0">خلاصه پیش از جزئیات</h3>
+  <p>الگوی تکرارشونده در تمام مسابقات جدی مالی: <b>طراحی validation و feature engineering مهمتر از انتخاب مدل است</b>. G-Research رسماً نوشته هر سه تیم برتر از LightGBM استفاده کردند، ولی برنده را «مهندسی feature» تعیین کرد، نه مدل. تیم دوم Two Sigma هم گفته ۸۰٪ تلاش صرف feature و درک داده شده است.</p>
+  <p>برای پروژهٔ ما سه ایدهٔ کمهزینهتر از بقیه قابل اجراست: (۱) feature های تجمعی مقطعی بازار، (۲) Purged/embargo walk-forward همراستا با متریک ما، (۳) بازآموزی دورهای / regime switching. سه ایدهٔ پرریسکتر: target engineering، شبکههای سریزمانی و الگوبرداری ازنشت اطلاعاتهای مسابقهای.</p>
+</div>
+
+<h2>۱. مسابقات وراهحلهای برتر</h2>
+<table>
+<thead><tr><th>مسابقه</th><th>وظیفه / متریک</th><th>روش برتر</th><th>ارتباط با پروژهٔ ما</th><th>احتیاط</th></tr></thead>
+<tbody>
+<tr>
+  <td>Jane Street Market Prediction (2021)</td>
+  <td>129 feature ناشناس، تصمیم بگیر/نگیر؛ Utility score</td>
+  <td>Supervised autoencoder + MLP، داخل foldها آموزش دادهشده، با XGBoost ترکیب ساده؛ 5-fold purged group split با 31-gap، وزندهی با میانگین |resp|، حذف ۸۵ روز نخست.</td>
+  <td>الگوی «denoise قبل از تصمیم» و وزندهی نمونهها بر اساس میزان نوسان.</td>
+  <td>خود نویسنده نویسنده میگوید CV نادرست باعث label leakage میشود؛ باید داخل fold train شود.</td>
+</tr>
+<tr>
+  <td>Optiver Realized Volatility (2021–22)</td>
+  <td>پیشبینی realized volatility ۱۰ دقیقه بعدی؛ RMSPE</td>
+  <td>کشف trتیب زمانی پنهان از طریق tick-size + t-SNE، سپس.featureهای میانگینگیرندهٔ nearest-neighbor و ترکیب LightGBM + MLP + 1D-CNN.</td>
+  <td>ایدهٔ «نماد/زمان مشابه» قابل تبدیل به خوشهبندی ۲۰ نماد بر اساس الگوی بازده و حجم.</td>
+  <td>بخش عمدهٔ مزیت ناشی ازنشت اطلاعات مسابقه است و قابل بکارگیری real-world نیست.</td>
+</tr>
+<tr>
+  <td>Ubiquant Market Prediction (2022)</td>
+  <td>پیشبینیبازده؛ میانگین Pearson در هر time_id</td>
+  <td>LGBM 5 fold + TabNet 5 fold؛ اضافه کردن ۱۰۰ feature تجمعی «حالت بازار» بهازای time_id؛ CV مبتنی بر PurgedGroupTimeSeries.</td>
+  <td><b>بهترین ایدهٔ ارzan برای ما:</b> میانگین مقطعی امتیاز/مومنتوم/حجم ۲۰ نماد را به هر ردیف اضافه کنیم.</td>
+  <td>Pearson ناپایدار است؛ «lucky model» در این مسابقه زیاد دیده شد.</td>
+</tr>
+<tr>
+  <td>G-Research Crypto Forecasting (2021–22)</td>
+  <td>بازده ۱۴ ارز؛ weighted Pearson</td>
+  <td>تنها ۱۷ feature، binning continuousها به ۵۰۰–۱۰۰۰ مقدار، جداکردن دو target مخفی و سوئیچ بین آنها، ترکیب LGBM + NN.</td>
+  <td>دو درس: کم feature ولی معنادار؛ و «target ممکن است همان چیزی نباشد که فکر میکنیم».</td>
+  <td>target switching مخصوص همان مسابقه است، الگوبرداری مستقیم اشتباه است.</td>
+</tr>
+<tr>
+  <td>JPX Tokyo Stock Exchange (2022)</td>
+  <td>رتبهبندی ~۲۰۰۰ سهم؛ Sharpeٔ پرتفوی لانگ-شورت</td>
+  <td>رتبهٔ اول از رگرسیون خطی ساده + Z-score + Daily_Range و Mean OHLC؛ منابع بعدی leakage جدی را نشان دادند.</td>
+  <td>ما هم مسئلهٔ ranking داریم؛ متریک ما البته gold-relative است نه long-short.</td>
+  <td>نتایج این مسابقه را نباید بهعنوان سند سودآوریواقعی پذیرفت.</td>
+</tr>
+<tr>
+  <td>Optiver Trading at the Close (2023–24)</td>
+  <td>تغییرات قیمت در ۱۰ دقیقهٔ پایانی؛ MAE</td>
+  <td>CatBoost 0.5 + GRU 0.3 + Transformer 0.2 بر روی ۳۰۰ feature مشترک؛بازآموزی هر ۱۲ روز؛ zero-sum adjustment.</td>
+  <td>وزندهی مدلها و بازآموزی دورهای، الگوی خوبی برای موتور زنده ماست.</td>
+  <td>داده microstructure.hasد reversals کوتاهمدت که در دادهٔ روزانهٔ ما وجود ندارد.</td>
+</tr>
+<tr>
+  <td>Two Sigma: Using News to Predict Stock Movements (2018–19)</td>
+  <td>News + Intrinio market data؛ پیشبینیبازده آینده</td>
+  <td>مسابقه کاملاً مرتبط با لایهٔ news ما، ولی <b>writeup دست اول معتبری پیدا نشد</b>.</td>
+  <td>فقط ساختار کلی مسابقه قابل استناد است؛ لایهٔ news ما از قبل entity attribution و confidence دارد.</td>
+  <td>منابع فارسی موجود ثانویهاند؛ نباید بهعنوان «راهحل نفر برتر» معرفی شوند.</td>
+</tr>
+</tbody>
+</table>
+
+<h2>۲. ایدههای قابل انتقال، مرتبشده بر اساس ارزان بودن</h2>
+
+<div class="card good">
+  <h3 style="margin-top:0">الف) اجرای آسان، اثر بالا</h3>
+  <ol>
+    <li><b>Feature مقطعی بازار:</b> همانند Ubiquant، برای هر روز میانگین/رتبهٔ امتیاز مومنتوم، excess، حجم و نوسان ۲۰ نماد را حساب و به هر نماد اضافه کن. این «حالت بازار» را بدون مدل جدید وارد تصمیم میکند.</li>
+    <li><b>Purge + embargo در walk-forward:</b> فعلاً خیلی شبیه نسخهٔ ساده است. اضافهکردن فاصلهٔ نگهداری (مثلاً ۳ جلسه متناظر با HORIZON) بین train و test جلوی نشت ناشی از همپوشانی labelها را میگیرد.</li>
+    <li><b>متریکمحور کردن آموزش:</b> همانطور which scaomath گفته «روی همان چیزی.train بده که پولت را میدهد». خروجی ما CAGR/Sharpe نسبت به طلاست؛ لزوماً نباید با MSE ساده آموزش دید.</li>
+  </ol>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">ب) اجرای متوسط</h3>
+  <ol>
+    <li><b>بازآموزی دورهای:</b> الگوی Jane Street 2024 و Optiver Close. در آنجا adaptation حدود ۰٫۰۰۸ در مقابل ۰٫۰۰۰۷ برای افزایش ensemble داشت — یعنی تقریباً ۱۰ برابر. موتور زنده ما از قبل چرخهٔ ۵ دقیقهای دارد؛ بازآموزی هفتگی جایگزین مناسبی است.</li>
+    <li><b>دو یا چند target:</b> target فعلی ۳ جلسه excess است. اضافهکردن نسخهٔ volatility-scaled و نسخهٔ triple-barrier (با دقت به lookahead) میتواند پایداری را بالا ببرد.</li>
+    <li><b>ترکیب ناهمگن:</b> GBDT + NN در اکثر مسابقات برتر بوده، نه دو مدل مشابه. ولی اضافهکردن catboost/lightgbm به ایمیج slim نیاز به ارزیابی فضای دیسک دارد.</li>
+  </ol>
+</div>
+
+<div class="card warn">
+  <h3 style="margin-top:0">ج) چیزهایی که نباید کپی کنیم</h3>
+  <ul>
+    <li>بازسازی ترتیب زمانی Optiver و سوئیچ target گ-Research، هرچند جالباند،نشت اطلاعات مخصوص مسابقهاند.</li>
+    <li>نتایج JPX بهدلیلlookahead نمیتواند سند سودآوری واقعی باشد.</li>
+    <li>هیچکدام از این مسابقات هزینهٔ معاملاتی، لغزش و محدودیت نقدینگی بورس تهران را مدل نکردهاند؛ پروژهٔ ما دقیقاً به همین دلیل «هیچ استراتژی برتر از طلا نیست» است.</li>
+  </ul>
+</div>
+
+<h2>۳. نقشهٔ پیشنهادی برای گام بعدی (عملی شدن)</h2>
+<table>
+<thead><tr><th>اولویت</th><th>تغییر پیشنهادی</th><th>جایی که لمس میکند</th><th>معیار قبول</th></tr></thead>
+<tbody>
+<tr><td>۱</td><td>feature تجمعی مقطعی</td><td><code>live/features.py</code> / <code>live/benchmark.py</code></td><td> بدون نشت و بدون NaN؛ CV همان پنجرهها</td></tr>
+<tr><td>۲</td><td>purge و embargo در CV</td><td>اسکریپت ارزیابی / benchmark</td><td> کاهش فاصله CV–LB معادلی نداریم، ولی کاهش همپوشانی قابل اندازهگیری است</td></tr>
+<tr><td>۳</td><td>آموزش همراستا با متریک + وزندهی نمونه</td><td><code>live/scorer.py</code></td><td> حداقل حفظ نتیجهٔ منفی صادقانه؛ بدون وعده سود</td></tr>
+<tr><td>۴</td><td>بازآموزی هفتگی / regime switch</td><td><code>live/engine.py</code></td><td> بدون تغییر paper-only و audit</td></tr>
+</tbody>
+</table>
+
+<p class="small">یادآوری: طبق پروتکل پروژه، هر تغییری که منجر به «پیدا شدن برنده» شود باید با هشدار انتخاب برنده و cost model واقعی همراه باشد. هدف از این ایدهها بهبود کیفیت تحقیق است، نه تغییر حکم نهایی «نگه داشتن طلا» بدون شاهد تازه.</p>
+
+<h2>۴. منابع</h2>
+<ul class="src">
+  <li>Yirun Zhang, 1st place Jane Street Market Prediction writeup, 2021 — <a dir="ltr" href="https://www.kaggle.com/competitions/jane-street-market-prediction/writeups/cats-trading-yirun-s-solution-1st-place-training-s">kaggle.com/.../writeups/cats-trading-yirun-s-solution-1st-place-training-s</a></li>
+  <li>nyanp, 1st place Optiver Realized Volatility, 2022-01-11 — <a dir="ltr" href="https://www.kaggle.com/competitions/optiver-realized-volatility-prediction/discussion/274970">kaggle.com/.../discussion/274970</a></li>
+  <li>Ubiquant 1st place discussion, 2022 — <a dir="ltr" href="https://www.kaggle.com/competitions/ubiquant-market-prediction/discussion/338220">kaggle.com/.../discussion/338220</a></li>
+  <li>G-Research official wrap-up, 2022 — <a dir="ltr" href="https://www.gresearch.com/news/wrapping-up-the-g-research-crypto-forecasting-competition/">gresearch.com/news/wrapping-up-...</a></li>
+  <li>G-Research 13th place writeup, 2022-05-04 — <a dir="ltr" href="https://www.kaggle.com/c/g-research-crypto-forecasting/discussion/313386">kaggle.com/c/.../discussion/313386</a></li>
+  <li>JPX official competition announcement, 2022-12-06 — <a dir="ltr" href="https://www.jpx.co.jp/english/corporate/news/news-releases/6020/20221206-01.html">jpx.co.jp/.../6020/20221206-01.html</a></li>
+  <li>JPX critical analysis of leakage — <a dir="ltr" href="https://www.kaggle.com/competitions/jpx-tokyo-stock-exchange-prediction/discussion/668863">kaggle.com/.../discussion/668863</a></li>
+  <li>Optiver Trading at the Close 1st place, 2024 — <a dir="ltr" href="https://www.kaggle.com/competitions/optiver-trading-at-the-close/discussion/487446">kaggle.com/.../discussion/487446</a>؛ کد: <a dir="ltr" href="https://github.com/HectorTa1989/optiver-trading-close">github.com/HectorTa1989/optiver-trading-close</a></li>
+  <li>What actually matters in Jane Street's prediction problems (ثانویه، ۲۰۲۵) — <a dir="ltr" href="https://vankyle00.github.io/trading-models/docs/concepts/02-jane-street-key-concepts.html">vankyle00.github.io/...</a></li>
+  <li>Two Sigma Financial News competition overview — <a dir="ltr" href="https://www.kaggle.com/c/two-sigma-financial-news/overview">kaggle.com/c/two-sigma-financial-news/overview</a></li>
+  <li>Index کلیراهحلها — <a dir="ltr" href="https://www.kaggle.com/general/541003">kaggle.com/general/541003</a> و <a dir="ltr" href="https://github.com/faridrashidi/kaggle-solutions">github.com/faridrashidi/kaggle-solutions</a></li>
+</ul>
+
+<p class="small">منبع جستجو: domain_search با تاریخ ۲۰۲۶-۱۱-۱۸؛ موارد ثانویه بهصورت صریت برچسب خوردهاند. هیچ عدد سودآوری از این مسابقات بهعنوان شاهدی برای بورس تهران پذیرفته نشده است.</p>
+
+</div>
+</body>
+</html>

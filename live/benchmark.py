@@ -90,6 +90,18 @@ USER_ARM_META = {
     "status": "research",
 }
 
+# Idea 1 from docs/KAGGLE_INSPIRATION.html (Ubiquant-style cross-sectional
+# market state). Research only: never enabled by default.
+XS_ARM_META = {
+    "id": "xs_momentum",
+    "name": "مومنتوم + حالت بازار (پژوهش)",
+    "plain": "همان مومنتوم، ولی متوسط بازده، درصد نمادهای مثبت و رتبهٔ نوسان "
+             "همان روز هم وارد تصمیم میشوند. فرضیهای است که از مسابقهٔ Ubiquant "
+             "الهام گرفته و هنوز تأیید نشده است.",
+    "rule": "xs_market_state_v1",
+    "status": "research",
+}
+
 
 # ---------------------------------------------------------------------------
 # Data -- loaded once, never hardcoded
@@ -120,15 +132,21 @@ def sources() -> list[dict]:
 # ---------------------------------------------------------------------------
 # Signals -- decisions are made at session i, effective from session i+1
 # ---------------------------------------------------------------------------
-def _momentum_decisions(close_wide: pd.DataFrame,
-                        decision_idx: list[int]) -> dict[int, str | None]:
+def _momentum_decisions(close_wide: pd.DataFrame, decision_idx: list[int],
+                        *, market_state: bool = False) -> dict[int, str | None]:
     """Mirror of live/scorer.py::score_momentum, applied historically.
 
-    score = 0.75 * pct_rank(5-session excess return)
-          + 0.25 * pct_rank(price above its own 5-session mean)
-    The best name is selected unconditionally. Disclosure: with a top-1 rule,
-    the `quantile` gate can never bind (the top rank is 1.0 and clears any
-    q < 1), which is why that knob is not applied in this replay.
+    Default path is byte-identical to the original baseline:
+
+        score = 0.75 * pct_rank(5-session excess return)
+              + 0.25 * pct_rank(price above its own 5-session mean)
+
+    With ``market_state=True`` an opt-in research variant adds three
+    cross-sectional summaries of the SAME session (no future data): the
+    universe's mean 5-session return, the share of names with positive return,
+    and each name's ranked 20-session volatility. In a weak tape the weight
+    shifts toward relative strength and penalises high volatility; in a strong
+    tape trend confirmation matters more. This is a hypothesis, not a finding.
     """
     out: dict[int, str | None] = {}
     for i in decision_idx:
@@ -144,8 +162,19 @@ def _momentum_decisions(close_wide: pd.DataFrame,
         if excess.empty:
             out[i] = None
             continue
-        score = (excess.rank(pct=True) * 0.75
-                 + above.reindex(excess.index).fillna(0).rank(pct=True) * 0.25)
+        rank_excess = excess.rank(pct=True)
+        rank_above = above.reindex(excess.index).fillna(0).rank(pct=True)
+        if not market_state:
+            score = rank_excess * 0.75 + rank_above * 0.25
+        else:
+            tape = float(mom.mean())                     # cross-sectional mean
+            breadth = float((mom > 0).mean())            # cross-sectional share
+            tilt = float(np.tanh(tape / 0.02)) * (0.5 + 0.5 * breadth)
+            w_above = float(np.clip(0.25 + 0.20 * tilt, 0.05, 0.45))
+            vol = w.pct_change().iloc[-20:].std()
+            rank_vol = vol.reindex(excess.index).fillna(0).rank(pct=True)
+            score = (rank_excess * (1 - w_above) + rank_above * w_above
+                     - 0.10 * max(0.0, -tilt) * rank_vol)
         out[i] = str(score.idxmax())
     return out
 
@@ -380,7 +409,7 @@ def compute(panel: pd.DataFrame, gold: pd.Series, proba: pd.DataFrame, *,
             window: str = "all", cost_rt: float = 0.0125,
             rebalance_sessions: int = 10, sleeve: float = 0.30,
             gate_min_rows: int = 200, curve_points: int = 180,
-            custom_rule=None) -> dict:
+            custom_rule=None, market_state: bool = False) -> dict:
     """Run the whole league. Pure: all inputs are DataFrames/Series/scalars."""
     if window not in WINDOWS:
         raise ValueError(f"unknown window: {window}")
@@ -443,7 +472,17 @@ def compute(panel: pd.DataFrame, gold: pd.Series, proba: pd.DataFrame, *,
         arms.append(_arm_metrics(rel, sessions, meta, trades, paid,
                                  curve_points))
 
-    # 5. optional user-authored DSL rule -- always research / UNVALIDATED
+    # 5. opt-in research arm: cross-sectional market state (idea 1)
+    if market_state:
+        dec = _momentum_decisions(close_wide, decision_idx, market_state=True)
+        rel, trades, paid = _simulate(by_sym, sessions, r_gold, dec,
+                                      sleeve=sleeve, cost_rt=cost_rt)
+        arm = _arm_metrics(rel, sessions, XS_ARM_META, trades, paid,
+                           curve_points)
+        arm["verdict"] = "UNVALIDATED"
+        arms.append(arm)
+
+    # 6. optional user-authored DSL rule -- always research / UNVALIDATED
     if custom_rule is not None:
         rh = str(getattr(custom_rule, "rule_hash", "user-dsl-unknown"))
         spec = getattr(custom_rule, "spec", {}) or {}
@@ -474,7 +513,8 @@ def compute(panel: pd.DataFrame, gold: pd.Series, proba: pd.DataFrame, *,
         "params": {"cost_rt": cost_rt,
                    "rebalance_sessions": rebalance_sessions,
                    "sleeve": sleeve, "gate_q": GATE_Q,
-                   "lookback": LOOKBACK, "sessions_per_year": TDY},
+                   "lookback": LOOKBACK, "sessions_per_year": TDY,
+                   "market_state": market_state},
         "gold": {"nominal_multiple": round(nominal_multiple, 6),
                  "nominal_cagr": round(
                      float(nominal_multiple ** (TDY / len(sessions)) - 1), 6),
@@ -512,7 +552,10 @@ def compute(panel: pd.DataFrame, gold: pd.Series, proba: pd.DataFrame, *,
             ("برندهٔ یک پنجره مدرک نیست: با ۲۰ استراتژی، شانس محض میتواند شارپ ۱٫۰۷ بسازد، "
             "در حالی که شارپ طلا ۱٫۷۹ بوده است."),
             "معاملهٔ کاغذی است؛ هیچ سفارش واقعی ثبت نمیشود و نتیجهٔ گذشته آینده را تضمین نمیکند.",
-        ] + ([("قاعدهٔ کاربر فقط شبیهسازی شده و UNVALIDATED است؛ "
+        ] + ([("بازوی حالت بازار یک فرضیهٔ پژوهشی تازه است و UNVALIDATED است؛ "
+               "فقط مشاهدهٔ مقطعی همان جلسه را استفاده میکند، ولی مدرکی بر برتر بودن آن وجود ندارد.")]
+             if market_state else [])
+        + ([("قاعدهٔ کاربر فقط شبیهسازی شده و UNVALIDATED است؛ "
               "هیچ حکم پژوهشی و هیچ مجوز معاملهای پشت آن نیست. "
               "فقط همان پارامترهای اجراشده را باور کن.")]
              if custom_rule is not None else []),

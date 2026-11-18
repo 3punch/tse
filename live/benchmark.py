@@ -102,6 +102,19 @@ XS_ARM_META = {
     "status": "research",
 }
 
+# Idea from docs/LITERATURE_PROPOSAL.html: change execution before signal.
+# A buy/hold band (partial adjustment) keeps the incumbent while it remains
+# competitive, instead of switching to the new top-1 at every rebalance.
+HYST_ARM_META = {
+    "id": "hysteresis_top1",
+    "name": "مومنتوم با باند نگهداری (پژوهش)",
+    "plain": "نماد فعلی را تا وقتی جزء ۵ برتر است نگه میدارد و تنها زمانی عوض "
+             "میکند که رتبهاش بدتر شود یا چالشگر اختلاف مشخصی داشته باشد. "
+             "سیگنال همان مومنتوم است؛ فقط گردش معاملات کم میشود.",
+    "rule": "hysteresis_top1_v1",
+    "status": "research",
+}
+
 
 # ---------------------------------------------------------------------------
 # Data -- loaded once, never hardcoded
@@ -176,6 +189,57 @@ def _momentum_decisions(close_wide: pd.DataFrame, decision_idx: list[int],
             score = (rank_excess * (1 - w_above) + rank_above * w_above
                      - 0.10 * max(0.0, -tilt) * rank_vol)
         out[i] = str(score.idxmax())
+    return out
+
+
+def _hysteresis_decisions(close_wide: pd.DataFrame,
+                          decision_idx: list[int], *,
+                          keep_top_k: int = 5,
+                          switch_margin: float = 0.005) -> dict[int, str | None]:
+    """Top-1 momentum with a buy/hold band (partial adjustment).
+
+    The score is the ORIGINAL baseline momentum score -- no new signal is used.
+    State is carried between decision dates: keep the incumbent while its rank
+    is within ``keep_top_k`` and the leading challenger beats it by no more
+    than ``switch_margin`` (score units, 0..1). This reduces turnover; it is
+    not evidence of higher alpha.
+    """
+    if keep_top_k < 1:
+        raise ValueError("keep_top_k must be >= 1")
+    if not 0 <= switch_margin <= 1:
+        raise ValueError("switch_margin must be within [0, 1]")
+
+    out: dict[int, str | None] = {}
+    current: str | None = None
+    for i in decision_idx:
+        if i < LOOKBACK + 1:
+            out[i] = None
+            continue
+        w = close_wide.iloc[: i + 1]
+        base = w.iloc[-LOOKBACK - 1]
+        last = w.iloc[-1]
+        mom = (last / base - 1).replace([np.inf, -np.inf], np.nan)
+        excess = (mom - mom.mean()).dropna()
+        above = (last > w.iloc[-LOOKBACK:].mean()).astype(float)
+        if excess.empty:
+            out[i] = None
+            continue
+        score = (excess.rank(pct=True) * 0.75
+                 + above.reindex(excess.index).fillna(0).rank(pct=True) * 0.25)
+        score = score.dropna().sort_values(ascending=False)
+        if score.empty:
+            out[i] = None
+            continue
+
+        best_sym = str(score.index[0])
+        if current is not None and current in score.index:
+            rank = int(score.index.get_loc(current)) + 1
+            lead = float(score.iloc[0]) - float(score[current])
+            if rank <= keep_top_k and lead <= switch_margin:
+                out[i] = current
+                continue
+        out[i] = best_sym
+        current = best_sym
     return out
 
 
@@ -409,7 +473,9 @@ def compute(panel: pd.DataFrame, gold: pd.Series, proba: pd.DataFrame, *,
             window: str = "all", cost_rt: float = 0.0125,
             rebalance_sessions: int = 10, sleeve: float = 0.30,
             gate_min_rows: int = 200, curve_points: int = 180,
-            custom_rule=None, market_state: bool = False) -> dict:
+            custom_rule=None, market_state: bool = False,
+            hysteresis: bool = False, hysteresis_top_k: int = 5,
+            hysteresis_margin: float = 0.005) -> dict:
     """Run the whole league. Pure: all inputs are DataFrames/Series/scalars."""
     if window not in WINDOWS:
         raise ValueError(f"unknown window: {window}")
@@ -417,6 +483,9 @@ def compute(panel: pd.DataFrame, gold: pd.Series, proba: pd.DataFrame, *,
         raise ValueError("sleeve must be within [0, 1]")
     if cost_rt < 0 or rebalance_sessions < 1:
         raise ValueError("cost_rt / rebalance_sessions out of range")
+    if hysteresis and (hysteresis_top_k < 1
+                       or not 0 <= hysteresis_margin <= 1):
+        raise ValueError("hysteresis_top_k / hysteresis_margin out of range")
 
     panel = panel.copy()
     panel["session_date"] = pd.to_datetime(panel["session_date"])
@@ -482,7 +551,19 @@ def compute(panel: pd.DataFrame, gold: pd.Series, proba: pd.DataFrame, *,
         arm["verdict"] = "UNVALIDATED"
         arms.append(arm)
 
-    # 6. optional user-authored DSL rule -- always research / UNVALIDATED
+    # 6. opt-in research arm: partial-adjustment / buy-hold band
+    if hysteresis:
+        dec = _hysteresis_decisions(
+            close_wide, decision_idx, keep_top_k=hysteresis_top_k,
+            switch_margin=hysteresis_margin)
+        rel, trades, paid = _simulate(by_sym, sessions, r_gold, dec,
+                                      sleeve=sleeve, cost_rt=cost_rt)
+        arm = _arm_metrics(rel, sessions, HYST_ARM_META, trades, paid,
+                           curve_points)
+        arm["verdict"] = "UNVALIDATED"
+        arms.append(arm)
+
+    # 7. optional user-authored DSL rule -- always research / UNVALIDATED
     if custom_rule is not None:
         rh = str(getattr(custom_rule, "rule_hash", "user-dsl-unknown"))
         spec = getattr(custom_rule, "spec", {}) or {}
@@ -501,6 +582,15 @@ def compute(panel: pd.DataFrame, gold: pd.Series, proba: pd.DataFrame, *,
                 or a["id"] == "equal_weight"]
     best = max(non_gold, key=lambda a: a["cagr_vs_gold"])
     nominal_multiple = float(g_level.iloc[-1] / g_level.iloc[0])
+    params: dict = {"cost_rt": cost_rt,
+                    "rebalance_sessions": rebalance_sessions,
+                    "sleeve": sleeve, "gate_q": GATE_Q,
+                    "lookback": LOOKBACK, "sessions_per_year": TDY,
+                    "market_state": market_state}
+    if hysteresis:
+        params.update({"hysteresis": True,
+                       "hysteresis_top_k": hysteresis_top_k,
+                       "hysteresis_margin": hysteresis_margin})
 
     return {
         "ok": True,
@@ -510,11 +600,7 @@ def compute(panel: pd.DataFrame, gold: pd.Series, proba: pd.DataFrame, *,
                    "end": str(sessions[-1].date()),
                    "limited_by": ("h3 scored sessions ∩ gold" if scored
                                   else "panel ∩ gold")},
-        "params": {"cost_rt": cost_rt,
-                   "rebalance_sessions": rebalance_sessions,
-                   "sleeve": sleeve, "gate_q": GATE_Q,
-                   "lookback": LOOKBACK, "sessions_per_year": TDY,
-                   "market_state": market_state},
+        "params": params,
         "gold": {"nominal_multiple": round(nominal_multiple, 6),
                  "nominal_cagr": round(
                      float(nominal_multiple ** (TDY / len(sessions)) - 1), 6),
@@ -555,6 +641,9 @@ def compute(panel: pd.DataFrame, gold: pd.Series, proba: pd.DataFrame, *,
         ] + ([("بازوی حالت بازار یک فرضیهٔ پژوهشی تازه است و UNVALIDATED است؛ "
                "فقط مشاهدهٔ مقطعی همان جلسه را استفاده میکند، ولی مدرکی بر برتر بودن آن وجود ندارد.")]
              if market_state else [])
+        + ([("باند نگهداری یک تغییر در اجراست، نه کشف سیگنال جدید؛ "
+               "کاهش گردش معاملات الزاماً سودآوری نمیآورد و UNVALIDATED است.")]
+             if hysteresis else [])
         + ([("قاعدهٔ کاربر فقط شبیهسازی شده و UNVALIDATED است؛ "
               "هیچ حکم پژوهشی و هیچ مجوز معاملهای پشت آن نیست. "
               "فقط همان پارامترهای اجراشده را باور کن.")]

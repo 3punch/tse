@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ادبیات پژوهشی: چگونه دیگران استراتژی سودده ساختند و ما چه کنیم</title>
+<style>
+  body { font-family: Tahoma, Arial, sans-serif; background:#f7f8fa; color:#1d2430; margin:0; padding:32px; line-height:1.75; }
+  .wrap { max-width:1180px; margin:auto; }
+  h1 { font-size:22px; margin:0 0 6px; }
+  h2 { font-size:17px; margin-top:30px; border-bottom:1px solid #d8dde5; padding-bottom:6px; }
+  h3 { font-size:15px; margin:18px 0 6px; }
+  p, li { font-size:13px; }
+  .meta { color:#5d6675; font-size:12px; margin-bottom:18px; }
+  .card { background:#fff; border:1px solid #dde2ea; border-radius:10px; padding:16px 18px; margin:12px 0; }
+  .tldr { border-right:4px solid #185fa5; background:#eef4fb; }
+  .warn { border-right:4px solid #a32d2d; background:#fbeeee; }
+  .good { border-right:4px solid #0f6e56; background:#eaf7f2; }
+  table { width:100%; border-collapse:collapse; background:#fff; font-size:12px; margin:10px 0; }
+  th, td { border:1px solid #dde2ea; padding:8px 10px; vertical-align:top; text-align:right; }
+  th { background:#eef1f5; font-weight:600; }
+  tr:nth-child(even) td { background:#fafbfd; }
+  code, .ltr { direction:ltr; unicode-bidi:isolate; font-family:Consolas, monospace; }
+  a { color:#185fa5; text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  .small { font-size:11px; color:#5d6675; }
+  .src li { margin-bottom:6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>ادبیات پژوهشی: چگونه دیگران استراتژی سودده ساختند و ما چه کنیم</h1>
+<div class="meta">گام بعدی بعد از Kaggle — مطالعهٔ مقالات و شواهد replication. تاریخ جستجو: ۲۰۲۶-۱۱-۱۸. فقط پیشنهاد است؛ کدی تغییر نکرده است.</div>
+
+<div class="card tldr">
+  <h3 style="margin-top:0">خلاصه پیش از جزئیات</h3>
+  <p>ادبیات پژوهشی پیام واحدی دارد: <b>سختترین بخش، پیدا کردن سیگنال نیست؛ اثبات اینکه سیگنال واقعی است و هزینهٔ اجرا آنرا نخورده است.</b> تقریباً هر بکتستی را میشود سودده کرد اگر بهاندازهٔ کافی تنظیم امتحان کنی.</p>
+  <p>برای ما مهمترین سه نکته: (۱) ما فقط ۲۰ نماد و قانون top-1 داریم، یعنی breadth عملاً یک bet است؛ (۲) سیگنال ما صرفاً price/volume است، ضعیفترین دسته از نظر ماندگاری؛ (۳) پرهزینهترین اصلاح، تغییر سیگنال نیست، بلکه <b>کاهش گردش معاملات با partial adjustment / buy-hold band</b> است.</p>
+</div>
+
+<h2>۱. آنچه از مقالات یاد گرفتیم</h2>
+<table>
+<thead><tr><th>یافته</th><th>عدد یا گزاره</th><th>منبع</th><th>پیامد برای ما</th></tr></thead>
+<tbody>
+<tr>
+  <td>قانون بنیادی актив management</td>
+  <td><code>IR ≈ IC × √BR × TC</code>. با ۵۰۰ سهمی که all from one sector باشند، breadth نزدیک ۱ است، نه ۵۰۰.</td>
+  <td>Grinold &amp; Kahn؛ Clarke, de Silva &amp; Thorley (2002)</td>
+  <td>top-1 یعنی BR≈۱. حتی IC خوب هم IR بالا نمیدهد. باید تعداد betهای مستقل را بالا ببریم یا صادقانه بمانیم.</td>
+</tr>
+<tr>
+  <td>جستجو زیاد، بکتست دروغین</td>
+  <td>با ۵ سال دادهٔ روزانه، بیش از ~۴۵ تنظیم نباید امتحان شود؛ با ۲ سال حداکثر ~۷. بالاتر از آن، شارپ خوب «محض شانس» است.</td>
+  <td>Bailey, Borwein, López de Prado &amp; Zhu (2014), <em>Notices of the AMS</em></td>
+  <td>ما از قبل ۲۰ استراتژی مقایسه کردهایم و ۲ ایدهٔ mới اضافه کردهایم. بدون trial log نمیتوانیم ادعای برنده شدن کنیم.</td>
+</tr>
+<tr>
+  <td>چندگانهٔ تستها در کل رشته</td>
+  <td>از ۳۱۶ فاکتور منتشرشده، آستانهٔ t&gt;۲ کافی نیست؛ فاکتور جدید باید t&gt;۳ بزند.</td>
+  <td>Harvey, Liu &amp; Zhu (2016), <em>RFS</em></td>
+  <td>هر «کشف» ما روی همان پنل ۲۰ سهمی harus با تعدیل multiple testing خوانده شود.</td>
+</tr>
+<tr>
+  <td>replication anomalyها</td>
+  <td>از ۴۵۲ anomaly، ۶۵٪ در t=۱٫۹۶ و ۸۲٪ در t=۲٫۷۸ شکست خوردند؛ دستهٔ trading-frictions ۹۶٪ شکست.</td>
+  <td>Hou, Xue &amp; Zhang (2020), <em>RFS</em></td>
+  <td>دقیقاً همان چیزی که ما انجام میدهیم — price/volume و تناوب — در بدترین دسته قرار میگیرد.</td>
+</tr>
+<tr>
+  <td>میرایی بعد از انتشار</td>
+  <td>۹۷ predictor: بازده ۲۶٪ خارج از نمونه و ۵۸٪ بعد از انتشار افت کرد.</td>
+  <td>McLean &amp; Pontiff (2016), <em>Journal of Finance</em></td>
+  <td>حتی اگر چیزی پیدا کنیم، باید ۳۰–۵۰٪ haircut بزنیم؛ نباید number بکتست را باور کنیم.</td>
+</tr>
+<tr>
+  <td>هزینه و گردش معاملات</td>
+  <td>هزینه حدود ۱٪ در ماه به ازای ۱۰۰٪ turnover یکطرفه. اکثر anomaly با turnover&lt;۵۰٪/ماه جان میبرند، few بالای آن.</td>
+  <td>Novy-Marx &amp; Velikov (2016), <em>RFS</em></td>
+  <td>ارزانترین و قویترین اصلاح، کاهش تعداد تعویض نماد است — نه اضافه کردن مدل.</td>
+</tr>
+<tr>
+  <td>partial adjustment</td>
+  <td>تغییر طراحی اجرا (نه سیگنال) متوسط capacity فاکتورها را ۱۳ برابر کرد؛ مثال ML composite از ۱۷۷ میلیون به ۱۹ میلیارد دلار.</td>
+  <td>Avramov et al. (2026), SSRN 7524338 — خلاصهٔ QuantPedia ثانویه است</td>
+  <td>برای ما معادلش: «تا وقتی نماد فعلی در.top-k باقی است، نفروش و تعویض نکن».</td>
+</tr>
+<tr>
+  <td>تنها OOS واقعی</td>
+  <td>«هیچ out-of-sample real در دادهٔ تاریخی وجود ندارد، مگر معاملهٔ زنده و دادهٔ کاملاً تازه.»</td>
+  <td>Arnott, Harvey &amp; Markowitz (2019), <em>JFDS</em></td>
+  <td>ما paper-only هستیم؛ هر نتیجهٔ خوب باید محتاطانه و UNVALIDATED بماند.</td>
+</tr>
+</tbody>
+</table>
+
+<h2>۲. چرا استراتژیهای «سودده» واقعاً کار میکنند</h2>
+<div class="card">
+  <p>ادبیات چهار منبع واقعی edge را میپذیرد: (۱) برتری اطلاعاتی زودتر، (۲) رفتار و محدودیت آربیتراژ (value/momentum/quality بهعنوان جبران ریسک یا تصحیح آهسته)، (۳) میکروساختار و سرعت، (۴) پذیرش ریسک و تأمین نقدینگی.</p>
+  <p>سیگنال ما در دستهٔ (۲) قرار میگیرد ولی فقط از price/volume ساخته شده — همان subgroup که McLean–Pontiff و Hou–Xue–Zhang بیشترین میرایی و کمترین دوام را برایش گزارش کردند. دستهٔ (۳) اصلاً در دادهٔ روزانهٔ ما قابل دسترسی نیست. دستهٔ (۱) هم نیاز به datasource تازه دارد.</p>
+</div>
+
+<h2>۳. جایگاه فعلی ما (صداقتبارانه)</h2>
+<div class="card warn">
+  <ul>
+    <li>پنل ۲۰ نماد و ۱۲٬۲۵۶ جلسه دارد، ولی ستونهای آن فقط OHLCV + تعداد معامله + range است؛ <b>هیچ فاکتور بنیادی (profitability / value / quality) وجود ندارد</b>.</li>
+    <li>قانون top-1 با rebalance هر ۳ جلسه در preset frozen، ۳۱۱ معامله در ۹۵۹ جلسه ایجاد میکند — turnover بالا و هزینهٔ ۱٫۲۵٪ round-trip.</li>
+    <li>نزدیکترین بازو h3 است، ولی فقط در settings؛ در frozen دور میشود و موتور زنده آنرا اجرا نمیکند.</li>
+    <li>ایدهٔ market-state ما ۱ تصمیم از ۹۶ عوض کرد و در frozen بدتر شد — یعنی یک bet تصادفی، نه کشف.</li>
+  </ul>
+</div>
+
+<h2>۴. پیشنهاد من: سه گام، به ترتیب ارزان بودن</h2>
+
+<div class="card good">
+  <h3 style="margin-top:0">گام ۱ — Execution قبل از signal: قانون hysteresis</h3>
+  <p>یک بازوی پژوهشی جدید به شبیهساز اضافه کنیم: بهترین نماد را عوض نکن مگر اینکه نماد فعلی از top-k خارج شود و چالشگر حداقلMargin مشخصی برتر باشد. مثلاً <code>k=5</code> و <code>margin=0.5%</code> روی excess ۵جلسهای. این همان buy/hold spread است که Novy-Marx–Velikov مؤثرترین کاهشدهندهٔ turnover نامیدند.</p>
+  <p><b>چرا اول:</b> سیگنال را تغییر نمیدهد، فقط هزینه را کم میکند؛ قابل تست روی همان ۴ پنجره و همان cost model است؛ و با دروازهٔ سختی که پیشتر پذیرفتیم سنجیده میشود: <code>|cagr_vs_gold|&lt;0.02</code> و <code>max_drawdown&gt;-0.10</code> در settings و frozen و همهٔ پنجرهها. اگر رد شد، کنارش میگذاریم.</p>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">گام ۲ — Trial registry و Deflated Sharpe</h3>
+  <p>هر تنظیم جدید را با hypothesis و پارامترها و نتیجهاش در <code>reports/trial_registry.jsonl</code> ثبت کنیم. سپس بهجای «بهترین شارپ»، تعداد trials و variance شارپها را هم logging کنیم تا DSR/PBO قابل محاسبه باشد. بدون این، حتی نتیجهٔ خوب بعدی هم معنای آماری ندارد.</p>
+  <p><b>چرا دوم:</b> ارزان است، ولی جلوی همان خطایی را میگیرد که همین_multiple testingها ما را به آن رساند.</p>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">گام ۳ — فقط در صورت نیاز: دادهٔ بنیادی تازه</h3>
+  <p>اگر هدف واقعاً نزدیک شدن به طلا با ریسک کمتر است، باید سراغ فاکتورهای slow برویم (profitability / quality / investment) که ادبیات گزارش میکند بهتر از price-only دوام میآورند. ولی پنل فعلی این ستونها را ندارد؛ این یعنی یک پروژهٔ جمعآوری 데이터 جداگانه است، نه یک تغییر کوچک. من پیشنهاد میکنم قبل از آن گام ۱ و ۲ را تمام کنیم.</p>
+</div>
+
+<h2>۵. کاری که پیشنهاد نمیکنم</h2>
+<div class="card warn">
+  <ul>
+    <li>جستجویhyperparameter بیشتر روی همان پنل ۲۰ سهمی — با N Trial بالا، هر برندهاحتمالاً luck است.</li>
+    <li>پذیرفتن +۰٫۰۰۵۸ ایدهٔ xs بهعنوان بهبود — تک bet در frozen برعکس شد.</li>
+    <li>وعدهٔ استراتژی سودده یا استقرار هیچ قانونی روی پول واقعی — ما paper-only هستیم و حکم ثبتشدهٔ پروژه هنوز «طلا» است.</li>
+  </ul>
+</div>
+
+<h2>۶. منابع</h2>
+<ul class="src">
+  <li>Bailey, Borwein, López de Prado &amp; Zhu (2014), <em>Pseudo-Mathematics and Financial Charlatanism</em> — <a dir="ltr" href="https://www.ams.org/notices/201405/rnoti-p458.pdf">ams.org/notices/201405/rnoti-p458.pdf</a></li>
+  <li>Bailey et al. (2017), <em>The Probability of Backtest Overfitting</em> — <a dir="ltr" href="https://papers.ssrn.com/sol3/Papers.cfm?abstract_id=2326253">ssrn.com/abstract=2326253</a></li>
+  <li>Harvey, Liu &amp; Zhu (2016), <em>…and the Cross-Section of Expected Returns</em> — <a dir="ltr" href="https://www.nber.org/papers/W20592">nber.org/papers/W20592</a></li>
+  <li>Hou, Xue &amp; Zhang (2020), <em>Replicating Anomalies</em>, RFS 33(5) — DOI 10.1093/rfs/hhy131</li>
+  <li>McLean &amp; Pontiff (2016), <em>Does Academic Research Destroy Stock Return Predictability?</em> — <a dir="ltr" href="https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2156623">ssrn.com/abstract=2156623</a></li>
+  <li>Novy-Marx &amp; Velikov (2016), <em>A Taxonomy of Anomalies and their Trading Costs</em> — <a dir="ltr" href="https://mysimon.rochester.edu/novy-marx/research/ToAatTC.pdf">mysimon.rochester.edu/.../ToAatTC.pdf</a></li>
+  <li>Arnott, Harvey &amp; Markowitz (2019), <em>A Backtesting Protocol in the Era of Machine Learning</em> — <a dir="ltr" href="https://people.duke.edu/~charvey/Research/Published_Papers/G138_A_backtesting_protocol.pdf">people.duke.edu/.../G138_A_backtesting_protocol.pdf</a></li>
+  <li>Avramov, Bongaerts, Crego &amp; Kvaerner (2026), <em>The Capacity of Equity Anomalies</em> — <a dir="ltr" href="https://ssrn.com/abstract=7524338">ssrn.com/abstract=7524338</a>؛ خلاصهٔ <a dir="ltr" href="https://quantpedia.com/the-capacity-of-equity-anomalies">QuantPedia (2026-11-12)</a> ثانویه است.</li>
+  <li>Clarke, de Silva &amp; Thorley (2002), <em>Portfolio Constraints and the Fundamental Law of Active Management</em>, FAJ 58(5).</li>
+</ul>
+<p class="small">اعداد بالا از abstract و متن مقالات اصلی نقل شدهاند؛ جداول worked-example مربوط به DSR و haircut در منابع ثانویه، illustrativeاند. این سند توصیهٔ معاملاتی جدیدی نمیکند.</p>
+
+</div>
+</body>
+</html>

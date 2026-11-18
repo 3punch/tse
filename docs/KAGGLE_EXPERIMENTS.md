@@ -63,10 +63,43 @@ This does not create a new return number by itself; it removes the label
 overlap that would otherwise make a future CV score optimistic. It is a
 methodological fix, not evidence of alpha.
 
+## Literature proposal — partial adjustment / buy-hold band
+
+Implemented as `compute(..., hysteresis=True, hysteresis_top_k=k,
+hysteresis_margin=m)`: the incumbent is kept while it remains in top-k and the
+best challenger leads by no more than `m`. The score is the ORIGINAL momentum
+score; only execution changes. Opt-in arm `hysteresis_top1`, always
+`UNVALIDATED`. Default arms are byte-identical.
+
+A small grid was run over `k ∈ {3,5,8,10,20}` and
+`m ∈ {0.002,0.005,0.01,0.05,0.1,0.2,0.5}` across all four windows and both
+presets (200 trials recorded in `reports/trial_registry.jsonl`).
+
+Representative result (`k=5, m=0.005`): identical to baseline in every window
+and preset — the margin was far too small relative to rank-percentage steps.
+Wider bands did change decisions, e.g. `k=20, m=0.5` in settings/5y moved CAGR
+from -0.1790 to -0.1548, but in frozen/5y it moved from -0.7668 to -0.8023 and
+trade count even rose from 311 to 313.
+
+- Maximum trade reduction anywhere in the grid: **3 trades** (frozen/5y).
+- Strict gate (`|cagr_vs_gold| < 0.02` AND `max_drawdown > -0.10`) passed:
+  **0 configurations**.
+- **Verdict: do not adopt.** The literature's "change execution before signal"
+  lesson did not rescue a top-1 price/volume rule on this 20-name universe.
+
+### Trial registry
+
+`live/trials.py` appends every configuration to
+`reports/trial_registry.jsonl` (env `TSE_TRIAL_LOG` overrides). Each row has
+`trial_no`, UTC timestamp, hypothesis, params, metrics, `status=research` and
+a source. NaN/inf is rejected; a caller cannot promote a trial to `verdict`.
+Read-only API: `GET /api/trials`. **The registry now has 200 rows** — useful
+in itself: the search cost is visible instead of hidden.
+
 ## What is next
 
-Ideas 3 and 4 from the Kaggle report (metric-aligned training and periodic
-refit / regime switching) are **not implemented yet**. Any future result must
-use these purged folds and must keep the audit labels honest.
+Idea 3 (metric-aligned training) and idea 4 (periodic refit / regime switch)
+are **not implemented yet**. Any future result must use the purged folds, the
+trial registry, and the strict accept gate.
 
-Full suite after these two changes: **261 passed**.
+Full suite after implemented ideas: **269 passed**.

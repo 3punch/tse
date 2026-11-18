@@ -272,3 +272,40 @@ def test_market_state_decisions_are_from_the_same_session(toy):
     xs = benchmark._momentum_decisions(close_wide, idx, market_state=True)
     assert set(base) == set(xs) == set(idx)
     assert all(v in set(close_wide.columns) or v is None for v in xs.values())
+
+
+# ---------------------------------------------------------------------------
+# 9. Idea from the literature: buy/hold band (partial adjustment)
+# ---------------------------------------------------------------------------
+def test_hysteresis_arm_is_additive_and_honest(toy):
+    base = run_toy(toy)
+    h = run_toy(toy, hysteresis=True)
+    assert len(base["arms"]) == 4
+    assert len(h["arms"]) == 5
+    assert base["arms"] == h["arms"][:4]
+    arm = h["arms"][-1]
+    assert arm["id"] == "hysteresis_top1"
+    assert arm["status"] == "research"
+    assert arm["verdict"] == "UNVALIDATED"
+    assert h["params"]["hysteresis"] is True
+    assert h["params"]["hysteresis_top_k"] == 5
+    assert any("باند نگهداری" in d for d in h["disclosure"])
+    json.dumps(h, ensure_ascii=False, allow_nan=False)
+
+
+def test_hysteresis_holds_the_incumbent_when_margin_allows(toy):
+    panel, _, _ = toy
+    close_wide = panel.pivot(index="session_date", columns="symbol",
+                             values="close")
+    idx = [10, 20, 30, 40]
+    h = benchmark._hysteresis_decisions(
+        close_wide, idx, keep_top_k=20, switch_margin=1.0)
+    assert set(h) == set(idx)
+    assert len(set(h.values())) == 1              # never switched
+
+
+def test_hysteresis_rejects_bad_parameters(toy):
+    with pytest.raises(ValueError):
+        run_toy(toy, hysteresis=True, hysteresis_top_k=0)
+    with pytest.raises(ValueError):
+        run_toy(toy, hysteresis=True, hysteresis_margin=1.5)

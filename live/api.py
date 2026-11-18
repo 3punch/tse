@@ -622,6 +622,14 @@ def api_scripts_audit(limit: int = 100):
     return JSONResponse({"items": artifacts.read_audit(min(1000, max(1, limit)))})
 
 
+@app.get("/api/trials")
+def api_trials(limit: int = 100):
+    """Read-only view of the research trial registry."""
+    from live import trials
+    return JSONResponse({"count": trials.count_trials(),
+                         "items": trials.read_trials(limit)})
+
+
 @app.get("/api/scripts/{aid}")
 def api_scripts_get(aid: str):
     from live import artifacts

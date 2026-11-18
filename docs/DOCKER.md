@@ -42,8 +42,8 @@ docker compose up --build -d
 #    http://localhost:8000
 ```
 
-The Ollama service bind-mounts the **host** folder `C:/Users/goatt/.ollama` to
-`/root/.ollama`, so already-downloaded models such as `qwen3.5:4b` are visible
+The Ollama service bind-mounts a **host** folder to `/root/.ollama`. The path
+comes from `OLLAMA_HOST_DIR` in `.env` (default `./ollama_models`), so already-downloaded models such as `qwen3.5:4b` are visible
 immediately — no `ollama pull` inside the container (that would fail: the
 container has no egress). If the host folder has no models, the workbench
 degrades to the lexicon extractor (`news_backend=auto`).
@@ -58,7 +58,7 @@ degrades to the lexicon extractor (`news_backend=auto`).
 | `./runtime_config` | `/app/runtime_config` | `user_settings.json` |
 | `./configs/user_artifacts` | same | saved DSL rules and Python scripts |
 | `./reports` | same | reports + `user_scripts/audit.jsonl` |
-| `C:/Users/goatt/.ollama` | `/root/.ollama` | host Ollama models, bind-mounted |
+| `$OLLAMA_HOST_DIR` (default `./ollama_models`) | `/root/.ollama` | host Ollama models, bind-mounted |
 
 Restarting or rebuilding the images does not lose any of this.
 

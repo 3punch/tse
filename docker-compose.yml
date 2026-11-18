@@ -53,8 +53,9 @@ services:
   ollama:
     image: ollama/ollama:latest
     volumes:
-      # Use the already-downloaded Windows model folder instead of a fresh pull.
-      - "C:/Users/goatt/.ollama:/root/.ollama"
+      # Portable default: a local folder next to the repo. Override
+      # OLLAMA_HOST_DIR in .env to reuse an existing host model cache.
+      - "${OLLAMA_HOST_DIR:-./ollama_models}:/root/.ollama"
     networks:
       - frontend
     healthcheck:

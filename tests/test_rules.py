@@ -95,6 +95,7 @@ def test_compile_rejects_invalid_specs():
 # ---------------------------------------------------------------------------
 # Benchmark integration (additive only)
 # ---------------------------------------------------------------------------
+@pytest.mark.realdata
 def test_custom_rule_adds_one_unvalidated_arm_without_changing_default_arms():
     p, g, q = benchmark._data()
     kw = {"window": "1y", "cost_rt": 0.0125,
@@ -114,6 +115,7 @@ def test_custom_rule_adds_one_unvalidated_arm_without_changing_default_arms():
     json.dumps(custom, ensure_ascii=False, allow_nan=False)
 
 
+@pytest.mark.realdata
 def test_unknown_rule_key_raises_value_error():
     with pytest.raises(ValueError, match="unknown rule"):
         benchmark.run("1y", "settings", rule_hash="no-such-rule")

@@ -62,6 +62,7 @@ def test_save_get_list_delete(client):
     assert client.get("/api/scripts/r1").status_code == 404
 
 
+@pytest.mark.realdata
 def test_run_saved_dsl_appends_exactly_one_unvalidated_audit(client):
     client.post("/api/scripts", json=dsl_payload())
     r = client.post("/api/scripts/run", json={"id": "r1", "window": "1y",
@@ -78,6 +79,7 @@ def test_run_saved_dsl_appends_exactly_one_unvalidated_audit(client):
     assert len(rows) == 1
 
 
+@pytest.mark.realdata
 def test_run_inline_python_uses_restricted_sandbox(client):
     p = {"id": "p1", "kind": "python", "fmt": "py", "name": "Calc",
          "content": "result = data['n_symbols'] * 7"}

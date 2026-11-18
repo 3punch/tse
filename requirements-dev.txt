@@ -1,0 +1,7 @@
+# Everything needed to clone the repo and run `pytest tests/ -q`.
+# No catboost / torch / optuna: the web app honestly falls back to momentum.
+-r requirements-web.txt
+
+pytest>=8.0
+ruff>=0.8
+httpx>=0.28

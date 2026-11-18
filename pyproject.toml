@@ -27,6 +27,7 @@ where = ["src"]
 testpaths = ["tests"]
 markers = [
     "slow: slow tests that run before every milestone gate",
+    "realdata: needs the gitignored local research data dump and paper.db",
 ]
 
 [tool.ruff]

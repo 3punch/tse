@@ -171,6 +171,7 @@ def test_sensitivity_specs_are_complete():
         assert spec["grid"] == sorted(spec["grid"])
 
 
+@pytest.mark.realdata
 def test_sensitivity_holds_everything_else_fixed():
     s = benchmark.sensitivity("sleeve", "1y", "frozen")
     assert s["param"] == "sleeve"
@@ -187,6 +188,7 @@ def test_sensitivity_holds_everything_else_fixed():
 # ---------------------------------------------------------------------------
 # 6. The frozen replay must reproduce the pre-registered control
 # ---------------------------------------------------------------------------
+@pytest.mark.realdata
 def test_frozen_preset_reproduces_preregistered_control():
     r = benchmark.run("all", "frozen")
     v = r["validation"]
@@ -201,6 +203,7 @@ def test_frozen_preset_reproduces_preregistered_control():
     assert r["params"]["rebalance_sessions"] == 3
 
 
+@pytest.mark.realdata
 def test_settings_preset_is_not_claimed_comparable():
     r = benchmark.run("all", "settings")
     assert r["validation"]["available"]
@@ -219,6 +222,7 @@ def client():
         yield c
 
 
+@pytest.mark.realdata
 def test_new_endpoints_ok(client):
     for p in ("/api/benchmark", "/api/sensitivity",
               "/api/explain", "/api/advisor"):

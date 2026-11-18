@@ -360,6 +360,7 @@ def test_overview_reports_actual_scorer(client):
     assert m["rule_hash"] == scorer.rule_hash(m["scorer_actual"])
 
 
+@pytest.mark.realdata
 def test_symbols_have_scores_and_history(client):
     s = client.get("/api/symbols").json()["symbols"]
     assert len(s) == 20
@@ -367,6 +368,7 @@ def test_symbols_have_scores_and_history(client):
     assert any(x["score"] for x in s)
 
 
+@pytest.mark.realdata
 def test_symbol_detail_shape(client):
     d = client.get("/api/symbols/فولاد?candles=1500").json()
     assert d["symbol"] == "فولاد"

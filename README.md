@@ -31,6 +31,9 @@ docker compose up --build -d
 [`docs/CLONE_TEST.md`](docs/CLONE_TEST.md) است. تستها روی clone تمیز کار
 میکنند؛ ۱۰ تست وابسته به دیتای بزرگ با دلیل مشخص skip میشوند.
 
+جستجوی استراتژی سودده متوقف شده است؛ دلیل و شرایط باز شدن دوبارهٔ آن در
+[`docs/RESEARCH_STOP_RULE.md`](docs/RESEARCH_STOP_RULE.md) ثبت است.
+
 ---
 
 ## ۱. نتیجهٔ نهایی در یک جدول

@@ -4,6 +4,11 @@ Date: 2026-11-18. Decision taken by the project owner after reviewing the
 Kaggle and academic literature experiments: **stop searching for a profitable
 strategy on the current 20-name, price-only universe.**
 
+**Update 2026-11-21:** the owner explicitly reopened research. Three new
+pre-registered lines (M9 gold trend, M10 coin premium, M11 18k/24k spread) were
+run and all failed their fixed gates. See `docs/REOPENED_RESULTS.md`. The rule
+below still applies to *further tweaks of the old 20-stock search*.
+
 ## Why we stop
 
 - 200 research trials are recorded in `reports/trial_registry.jsonl`.

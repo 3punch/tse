@@ -1,0 +1,48 @@
+# Reopened research — M9 / M10 / M11
+
+The owner asked on 2026-11-18 to reopen the search after the earlier stop rule.
+Three NEW pre-registered lines were run. Each has its own frozen pre-registration
+in `reports/`, its own trials in `reports/trial_registry.jsonl`, and a fixed
+accept gate. No parameter sweep was allowed after a FAIL.
+
+## Summary
+
+| study | hypothesis | FULL CAGR vs gold | OOS-2025 CAGR | gate | verdict |
+|---|---|---:|---:|---|---|
+| M9 | 60-day gold trend → gold or cash | −0.1292 | −0.2366 | >+2% both, DD>−20%, <12 switches/yr | **FAIL** |
+| M10 | Emami coin premium z<−1 → coin, else gold | **+0.0241** | +0.0090 | same | **FAIL** (OOS below +2%) |
+| M11 | 18k/24k spread z<−1 → 18k, else 24k | +0.0026 | 0.0000 | same | **FAIL** |
+
+M10 is the closest result this project has ever produced: FULL passes every
+criterion, with only 7 switches and −4.5% max drawdown, and OOS is **positive**
+(+0.9%/yr) but below the pre-registered +2% bar. Because the gate was fixed
+before the run, this is a FAIL, not a discovery. Bahar (diagnostic) was negative.
+
+M11 is essentially flat and closed. M9 lost substantially — trend timing could
+not beat a secular gold bull market.
+
+## Why M10 matters even though it failed
+
+It is the first line where the gross edge (~3.1% per 10-day signal, measured in
+M7c) clearly survives the 1.25% cost. The remaining problem is **statistical,
+not economic**: only 7 switches in FULL and 5 in OOS. That is far too few
+independent bets to distinguish skill from luck, which is exactly why the
+pre-registered OOS threshold cannot be waived after seeing the number.
+
+## Trial discipline
+
+- Main registry: 213 rows after M9/M10/M11 (up from 200).
+- M10 rows were first written to a separate file because Windows locked the
+  main registry, then merged verbatim; no row changed.
+- Every arm is `research / UNVALIDATED`. No live order, no broker credentials.
+
+## What a real next step would require
+
+A NEW pre-registered study with a different source of independent bets — not a
+threshold tweak on M10. Candidates that have NOT been tested here:
+point-in-time fundamental/quality data for a broader equity universe, or a
+genuinely different asset pair with enough switches to reach statistical power.
+Any such study must use the same gate and registry.
+
+Do not read this as a trade recommendation. The paper-only verdict remains in
+force until a pre-registered study passes.

@@ -83,6 +83,7 @@ configs/user_artifacts/*
 !configs/user_artifacts/.gitkeep
 reports/user_scripts/
 reports/trial_registry.jsonl
+reports/trial_registry_m10.jsonl
 
 # ---- Docker runtime state (bind-mounted, never committed) ----
 runtime_db/*

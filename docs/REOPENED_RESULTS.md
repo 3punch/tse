@@ -29,9 +29,30 @@ not economic**: only 7 switches in FULL and 5 in OOS. That is far too few
 independent bets to distinguish skill from luck, which is exactly why the
 pre-registered OOS threshold cannot be waived after seeing the number.
 
+## M12 — MiniMind 3 vs qwen news extraction (infrastructure only)
+
+Pre-registration: `reports/M12_EXTRACTION_PREREG.md`. Sixty deterministic
+Telegram headlines were extracted by both models using the identical prompt
+and post-processing. Result: **REJECT** for replacing qwen.
+
+| metric | qwen | MiniMind |
+|---|---:|---:|
+| valid JSON | 1.000 | 0.317 |
+| relevant rate | 0.333 | 0.017 |
+| event agreement | — | 0.000 |
+| symbol agreement | — | 0.000 |
+| direction agreement | — | 0.000 |
+| mean latency | 8.60 s | 1.84 s |
+
+MiniMind is much faster but fails the basic output contract: it rarely returns
+parseable JSON and almost never recognises a market-relevant headline. The
+0.65 "exact agreement" is misleading — both models mostly returned "irrelevant".
+No trading decision changed. The model remains pulled in Ollama for
+inspection, but the live extractor still uses `qwen3.5:4b`.
+
 ## Trial discipline
 
-- Main registry: 213 rows after M9/M10/M11 (up from 200).
+- Main registry: 214 rows after M9/M10/M11/M12 (up from 200).
 - M10 rows were first written to a separate file because Windows locked the
   main registry, then merged verbatim; no row changed.
 - Every arm is `research / UNVALIDATED`. No live order, no broker credentials.

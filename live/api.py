@@ -104,6 +104,16 @@ app = FastAPI(title="TSE Research Workbench", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+@app.get("/api/health")
+def api_health():
+    """Process health only: no DB, scorer, model or network call.
+
+    /api/overview loads the h3 scorer and can take ~10 s on a cold start,
+    which made Docker mark a healthy process as unhealthy. Use this for probes.
+    """
+    return {"ok": True, "service": "web", "trading_enabled": False}
+
+
 def _market_status() -> str:
     """Tehran session window, Sat–Wed. Approximate; the UI says so."""
     now = datetime.now()
@@ -132,7 +142,7 @@ def _meta(con) -> dict:
         "llm_model": cfg["llm_model"],
         "llm_prompt_version": cfg["llm_prompt_version"],
         "llm_rule_hash": "llm-agent-v1",
-        "llm_available": events.ollama_available(),
+        "llm_available": events.ollama_cached(),
         "scorer_declared": scorer.available(),
         "scorer_actual": actual,
         "scorer_requested": settings["scorer"],

@@ -54,6 +54,19 @@ no broker credentials.
 
 Trial registry: six rows with `source="llm-agent"`.
 
+## Live container verification
+
+After rebuilding with catboost and the `final_5min` mount:
+
+- `GET /api/health` → `{"ok": true, "service": "web", "trading_enabled": false}`.
+- `GET /api/overview` meta → `decision_mode=llm`,
+  `llm_model=qwen3.5:4b`, `llm_prompt_version=llm-decision-v1`,
+  `llm_rule_hash=llm-agent-v1`, `scorer_actual=h3`, `trading_enabled=false`.
+- Docker uses `/api/health` for the health probe; `/api/overview` is too slow
+  on a cold start (~10 s) because it loads the h3 scorer.
+- `llm_available` is `null` until the first real Ollama probe, which is honest
+  rather than claiming availability without evidence.
+
 ## Important limitation
 
 G1 proves process and audit correctness. It does **not** show profitability.

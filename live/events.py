@@ -287,6 +287,15 @@ def _probe_ollama(timeout: float = 20.0) -> tuple[bool, str]:
         return False, f"{type(e).__name__}"
 
 
+def ollama_cached() -> bool | None:
+    """Return cached probe result without making a network call."""
+    now = time.time()
+    if (_OLLAMA_STATE["ok"] is None
+            or now - _OLLAMA_STATE["ts"] >= _OLLAMA_TTL):
+        return None
+    return bool(_OLLAMA_STATE["ok"])
+
+
 def ollama_available(force: bool = False) -> bool:
     """Cached probe. A failure is remembered for 5 minutes, not retried per headline."""
     now = time.time()
@@ -449,7 +458,7 @@ def extract_llm(text: str, llm=None) -> list[dict]:
     prompt = PROMPT.format(tickers="، ".join(UNIVERSE), text=text[:2000])
     resp = llm(prompt, max_tokens=512, temperature=0.0, stop=["\n\n"])
     raw = resp["choices"][0]["text"].strip()
-    raw = re.sub(r"^```(?:json)?|```$", "", raw, flags=re.M).strip()
+    raw = re.sub(r"^```(?:json)?|```$", "", raw, flags=re.MULTILINE).strip()
     try:
         items = json.loads(raw)
     except json.JSONDecodeError:
@@ -484,12 +493,12 @@ def extract(text: str, backend: str = "auto") -> list[dict]:
     if backend in ("auto", "ollama") and ollama_available():
         try:
             return extract_ollama(text)
-        except Exception:                                        # noqa: BLE001
+        except Exception:                                        # noqa: BLE001, S110
             pass
     if backend in ("auto", "llm"):
         try:
             return extract_llm(text)
-        except Exception:                                        # noqa: BLE001
+        except Exception:                                        # noqa: BLE001, S110
             pass
     return extract_lexicon(text)
 

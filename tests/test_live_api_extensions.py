@@ -105,9 +105,18 @@ def test_run_rejects_unknown_id_bad_window_and_dangerous_script(client):
     assert client.get("/api/scripts/audit").json()["items"] == []
 
 
+def test_health_endpoint_is_lightweight(client):
+    r = client.get("/api/health")
+    assert r.status_code == 200
+    assert r.json() == {"ok": True, "service": "web", "trading_enabled": False}
+
+
 def test_explain_exposes_dsl_help_and_overview_stays_honest(client):
     d = client.get("/api/explain").json()
     assert d["dsl"]["fields"] and d["dsl"]["supported_metrics"]
     m = client.get("/api/overview").json()["meta"]
     assert "scorer_actual" in m and "scorer_declared" in m
     assert m["rule_hash"]  # unchanged audit trail
+    assert m["decision_mode"] in {"llm", "heuristic"}
+    assert m["llm_model"] and m["llm_rule_hash"]
+    assert m["llm_available"] in {True, False, None}

@@ -24,12 +24,9 @@ from pathlib import Path
 from live.config import DB_PATH
 
 SCHEMA = """
--- Docker Desktop bind mounts on Windows do not reliably support SQLite WAL
--- shared-memory sidecars. Rollback journal is slower but portable: the paper
--- DB lives on ./runtime_db, which is bind-mounted from the host.
-PRAGMA journal_mode = DELETE;
-PRAGMA foreign_keys = ON;
-
+-- Journal mode and foreign keys are set per connection by connect()/init().
+-- Keeping PRAGMA here made every db.init() request an exclusive lock on a
+-- bind-mounted database, which blocked the read endpoints under Docker.
 CREATE TABLE IF NOT EXISTS instruments (
     ins_code     TEXT PRIMARY KEY,
     symbol       TEXT NOT NULL,
@@ -220,11 +217,19 @@ def connect(path: Path | str = DB_PATH) -> sqlite3.Connection:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(path, timeout=30)
     con.row_factory = sqlite3.Row
+    con.execute("PRAGMA busy_timeout = 30000")
+    con.execute("PRAGMA foreign_keys = ON")
     return con
 
 
 def init(path: Path | str = DB_PATH) -> None:
     with connect(path) as con:
+        # Migrate legacy WAL databases once. Do not request a journal-mode
+        # change on every call: on a Windows bind mount that needs an
+        # exclusive lock and can block the whole web process.
+        mode = str(con.execute("PRAGMA journal_mode").fetchone()[0]).lower()
+        if mode != "delete":
+            con.execute("PRAGMA journal_mode = DELETE")
         con.executescript(SCHEMA)
         # Lightweight forward migration: add columns that older files lack.
         have = {r[1] for r in con.execute("PRAGMA table_info(bars_daily)")}

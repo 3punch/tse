@@ -81,6 +81,14 @@ Two root causes made `/api/symbols` return 500 or hang:
    read → propose → short write phases, and `events.run()` extracts all headlines
    before opening its write transaction.
 
+A second Docker-specific issue was that `db.init()` issued
+`PRAGMA journal_mode=DELETE` on every call. On a Windows bind mount that
+requests an exclusive lock and can block the web process. The pragma now runs
+only when migrating a legacy WAL DB; every connection sets `busy_timeout` and
+`foreign_keys` instead. Repeated live checks after rebuild:
+`/api/symbols` 14.8 s on the first cold call, then 0.49 s / 0.15 s;
+`/api/overview` 0.53 s / 0.56 s / 0.26 s.
+
 Regression tests: `tests/test_db_journal.py`,
 `tests/test_engine_llm.py::test_llm_client_can_write_while_cycle_is_running`,
 `tests/test_events_no_write_lock.py`.

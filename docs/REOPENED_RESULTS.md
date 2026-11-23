@@ -50,9 +50,33 @@ parseable JSON and almost never recognises a market-relevant headline. The
 No trading decision changed. The model remains pulled in Ollama for
 inspection, but the live extractor still uses `qwen3.5:4b`.
 
+## M14 — MiniMind-3-MoE extraction (infrastructure only)
+
+Pre-registration: `reports/M14_EXTRACTION_PREREG.md`. New deterministic sample
+(seed 43, not the M12 seed 42) of 60 Telegram headlines. The MoE candidate is
+198M total / 64M active parameters and appears as 211 MB in Ollama.
+
+Result: **REJECT**, but materially better than dense MiniMind in M12.
+
+| metric | qwen M12 | dense M12 | qwen M14 | MoE M14 |
+|---|---:|---:|---:|---:|
+| valid JSON | 1.000 | 0.317 | 0.950 | 0.833 |
+| relevant rate | 0.333 | 0.017 | 0.367 | 0.250 |
+| event agreement | — | 0.000 | — | 0.033 |
+| symbol agreement | — | 0.000 | — | 0.000 |
+| direction agreement | — | 0.000 | — | 0.017 |
+| mean latency | 8.60 s | 1.84 s | 8.67 s | 1.53 s |
+
+MoE improved JSON validity and relevant-rate substantially, but still failed
+the frozen gate: JSON < 0.95 and all agreement metrics far below thresholds.
+The qwen reference in M14 had three 60 s timeouts (valid JSON 0.950); this was
+not repaired after seeing results. Exact agreement fell to 0.483 because the
+candidate called more headlines relevant — not because it was better.
+No trading decision changed; live extraction remains qwen3.5:4b.
+
 ## Trial discipline
 
-- Main registry: 214 rows after M9/M10/M11/M12 (up from 200).
+- Main registry: 230 rows after M9/M10/M11/M12/M13/M14 (up from 200).
 - M10 rows were first written to a separate file because Windows locked the
   main registry, then merged verbatim; no row changed.
 - Every arm is `research / UNVALIDATED`. No live order, no broker credentials.

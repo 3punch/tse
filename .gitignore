@@ -85,6 +85,7 @@ reports/user_scripts/
 reports/trial_registry.jsonl
 reports/trial_registry_m10.jsonl
 reports/m12_extraction_results.jsonl
+reports/m14_extraction_results.jsonl
 
 # ---- Docker runtime state (bind-mounted, never committed) ----
 runtime_db/*

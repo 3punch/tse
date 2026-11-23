@@ -42,6 +42,7 @@ from live import (
     broker,
     db,
     engine,
+    events,
     explain,
     history,
     runtime,
@@ -127,6 +128,11 @@ def _meta(con) -> dict:
     except Exception:                                             # noqa: BLE001
         actual = "unavailable"
     return {
+        "decision_mode": cfg["decision_mode"],
+        "llm_model": cfg["llm_model"],
+        "llm_prompt_version": cfg["llm_prompt_version"],
+        "llm_rule_hash": "llm-agent-v1",
+        "llm_available": events.ollama_available(),
         "scorer_declared": scorer.available(),
         "scorer_actual": actual,
         "scorer_requested": settings["scorer"],
@@ -226,7 +232,7 @@ def snapshot() -> dict:
 
         decisions = [dict(r) for r in con.execute(
             "SELECT id, decided_at, symbol, score_raw, threshold, action, reason,"
-            " gate_passed, sleeve, rule_hash, cost FROM decisions "
+            " gate_passed, sleeve, rule_hash, cost, llm_event, llm_veto FROM decisions "
             "WHERE action <> 'HOLD' ORDER BY id DESC LIMIT 40")]
 
         orders = [dict(r) for r in con.execute(
@@ -327,7 +333,8 @@ def symbol_detail(sym: str, candles: int = 400,
 
         decisions = [dict(r) for r in con.execute(
             "SELECT decided_at, session_date, score_raw, score_cal, threshold,"
-            " expected_excess, cost, gate_passed, action, reason, rule_hash"
+            " expected_excess, cost, gate_passed, action, reason, rule_hash,"
+            " llm_event, llm_veto"
             " FROM decisions WHERE symbol = ? AND action <> 'HOLD' "
             "ORDER BY id DESC LIMIT 40", (sym,))]
 

@@ -1,4 +1,5 @@
 {
+  "decision_mode": "llm",
   "scorer": "h3",
   "quantile": 0.9,
   "rebalance_sessions": 10,

@@ -73,6 +73,11 @@ function renderOverview(o) {
   const mismatch = m.scorer_actual !== m.scorer_declared;
   $('scorer-badge').textContent = 'امتیازدهنده: ' + (m.scorer_actual || '—') +
     (mismatch ? ' (اعلان‌شده: ' + m.scorer_declared + ')' : '');
+  const dm = $('decision-badge');
+  if (dm) {
+    dm.textContent = 'تصمیم: ' + (m.decision_mode === 'llm' ? 'LLM (پژوهش)' : 'قاعدهٔ صریح');
+    dm.className = 'badge ' + (m.decision_mode === 'llm' ? 'live' : 'observe');
+  }
   $('clock').textContent = 'تهران ' + fa((m.server_time || '').slice(11));
   $('side-foot').textContent = fa(m.counts.bars_daily) + ' کندل · ' +
     fa(m.counts.news_symbols) + ' پیوند خبر · ' + fa(m.counts.events) + ' رویداد';

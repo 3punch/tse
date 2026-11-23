@@ -24,7 +24,7 @@ survives a restart. It never changes the frozen 3-session label horizon.
 
 from __future__ import annotations
 
-from live import strategies
+from live import events, llm_agent, strategies
 
 DISPLAY_ONLY = {"news_min_confidence"}
 
@@ -35,6 +35,9 @@ def resolve() -> dict:
     s = strategies.load_settings()
     return {
         "settings": s,
+        "decision_mode": s["decision_mode"],
+        "llm_model": events.OLLAMA_MODEL,
+        "llm_prompt_version": llm_agent.PROMPT_VERSION,
         "scorer": s["scorer"],
         "quantile": float(s["quantile"]),
         "sleeve": float(s["sleeve"]),

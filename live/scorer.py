@@ -22,13 +22,12 @@ research's own conclusion — that nothing beat gold — is not overturned by it
 from __future__ import annotations
 
 import sqlite3
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from live import db
-from live.config import ROOT, UNIVERSE
+from live.config import ROOT
 
 LOOKBACK = 5
 MODEL_PATH = ROOT / "models" / "h3.cbm"
@@ -147,7 +146,7 @@ def score_h3(con: sqlite3.Connection) -> pd.DataFrame:
     out["score"] = out["proba"].rank(pct=True)
     out["detail"] = [
         f"p={p:.3f} rank={r:.2f}" for p, r in zip(out["proba"], out["score"])]
-    return out[["symbol", "score", "detail"]].sort_values(
+    return out[["symbol", "score", "proba", "detail"]].sort_values(
         "score", ascending=False).reset_index(drop=True)
 
 

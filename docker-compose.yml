@@ -30,6 +30,7 @@ services:
     volumes:
       - ./data:/app/data:ro
       - ./models:/app/models:ro
+      - ./final_5min:/app/final_5min:ro
       - ./reports:/app/reports
       - ./configs/user_artifacts:/app/configs/user_artifacts
       - ./runtime_db:/app/runtime

@@ -50,6 +50,10 @@ RESEARCH_CONTEXT = {
 # Tunable parameters — user-editable, bounded
 # ---------------------------------------------------------------------------
 TUNABLES: dict[str, dict] = {
+    "decision_mode": {
+        "type": "enum", "options": ["llm", "heuristic"], "default": "llm",
+        "label": "تصمیمگیرنده", "hint": "llm پیشنهاد میدهد؛ قواعد ایمنی veto میکنند",
+    },
     "scorer": {
         "type": "enum", "options": ["h3", "momentum"], "default": "h3",
         "label": "امتیازدهنده", "hint": "h3 مدل تحقیقاتی است؛ momentum خط پایه شفاف",
@@ -105,6 +109,22 @@ FROZEN = {
 # The catalogue. `status` is explicit: research != selectable in the engine.
 # ---------------------------------------------------------------------------
 STRATEGIES: list[dict] = [
+    {
+        "id": "llm_agent",
+        "name": "LLM decision agent (research)",
+        "name_fa": "عامل تصمیمگیر LLM (پژوهش)",
+        "status": "research",
+        "scorer": "any",
+        "rule_hash": "llm-agent-v1",
+        "description": "یک LLM محلی پیشنهاد BUY/SELL/HOLD میدهد؛ قواعد سخت ایمنی "
+                       "veto میکنند. هیچ توصیهای به معنای سودآوری نیست و معامله کاغذی است.",
+        "evidence": {
+            "verdict": "UNVALIDATED",
+            "source": "configs/preregistration_llm.md",
+        },
+        "params": ["decision_mode", "scorer", "quantile", "rebalance_sessions",
+                   "sleeve", "cost_scenario"],
+    },
     {
         "id": "h3_top1",
         "name": "h3 — triple barrier",

@@ -18,11 +18,12 @@ credential in this project and none should be added.
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 from datetime import datetime
 
-from live import broker, db, events, runtime, scorer
+from live import broker, db, events, llm_agent, runtime, safety, scorer
 from live.config import HORIZON, POLL_SECONDS, UNIVERSE
 from live.sources import tsetmc
 
@@ -127,14 +128,84 @@ def _record(con, **kw) -> int:
     return cur.lastrowid
 
 
-def cycle(verbose: bool = True) -> dict:
-    """One full evaluation. Safe to call repeatedly."""
+def _heuristic_entry(best, threshold: float, trading: bool,
+                     may_decide: bool, why: str) -> tuple[str, str, str]:
+    """The previous explicit entry rule, kept as fallback and audit baseline."""
+    symbol = str(best["symbol"])
+    if not may_decide:
+        return "HOLD", symbol, why
+    if float(best["score"]) < threshold:
+        return ("REJECT", symbol,
+                f"score {float(best['score']):.2f} below threshold {threshold:.2f}")
+    if not trading:
+        return "OBSERVE", symbol, f"would BUY: {best['detail']} (trading disabled)"
+    return "BUY", symbol, str(best["detail"])
+
+
+def _execute_entry(con, *, today: str, action: str, symbol: str,
+                   score_row, threshold: float, rule: str, sleeve: float,
+                   cost_rt: float, result: dict, reason: str | None = None,
+                   llm_event: str | None = None, llm_veto: int = 0) -> None:
+    """Write one final entry decision through the existing audit/broker path."""
+    score = float(score_row["score"])
+    detail = str(score_row.get("detail", ""))
+    if action == "HOLD":
+        marked = con.execute(
+            "SELECT 1 FROM decisions WHERE session_date = ? "
+            "AND action = 'HOLD' LIMIT 1", (today,)).fetchone()
+        if marked is None:
+            _record(con, session_date=today, symbol=symbol, score_raw=score,
+                    threshold=threshold, action="HOLD", gate_passed=0,
+                    sleeve=sleeve, reason=reason or "cadence", rule_hash=rule,
+                    llm_event=llm_event, llm_veto=llm_veto)
+        result["held_by_cadence"] = True
+        return
+    if action == "REJECT":
+        _record(con, session_date=today, symbol=symbol, score_raw=score,
+                threshold=threshold, action="REJECT", gate_passed=0,
+                sleeve=sleeve, reason=reason or "rejected", rule_hash=rule,
+                llm_event=llm_event, llm_veto=llm_veto)
+        result["rejected"] += 1
+        return
+    if action == "OBSERVE":
+        _record(con, session_date=today, symbol=symbol, score_raw=score,
+                threshold=threshold, expected_excess=score - 0.5,
+                cost=cost_rt, gate_passed=1, sleeve=sleeve, action="OBSERVE",
+                reason=reason or f"would BUY: {detail} (trading disabled)",
+                rule_hash=rule, llm_event=llm_event, llm_veto=llm_veto)
+        result["observed"] = symbol
+        return
+    if action == "BUY":
+        px = _latest_price(con, symbol)
+        if not px:
+            _execute_entry(con, today=today, action="REJECT", symbol=symbol,
+                           score_row=score_row, threshold=threshold, rule=rule,
+                           sleeve=sleeve, cost_rt=cost_rt, result=result,
+                           reason="no latest price", llm_event=llm_event,
+                           llm_veto=llm_veto)
+            return
+        did = _record(con, session_date=today, symbol=symbol, score_raw=score,
+                      threshold=threshold, expected_excess=score - 0.5,
+                      cost=cost_rt, gate_passed=1, sleeve=sleeve, action="BUY",
+                      reason=reason or detail, rule_hash=rule,
+                      llm_event=llm_event, llm_veto=llm_veto)
+        o = broker.buy(con, symbol, px, sleeve, did, detail, cost_rt=cost_rt)
+        result["entered"].append({"symbol": symbol, "order": o})
+
+
+def cycle(verbose: bool = True, llm_client=None) -> dict:
+    """One full evaluation. Safe to call repeatedly.
+
+    ``llm_client`` is injectable for hermetic tests; production uses the
+    Ollama-backed default in llm_agent.propose().
+    """
     with _lock:
         db.init()
         t0 = time.time()
         result = {"entered": [], "exited": [], "rejected": 0, "scorer": None}
         cfg = runtime.resolve()
         result["config"] = {
+            "decision_mode": cfg["decision_mode"],
             "scorer_requested": cfg["scorer"],
             "quantile": cfg["quantile"],
             "sleeve": cfg["sleeve"],
@@ -212,64 +283,70 @@ def cycle(verbose: bool = True) -> dict:
                                     cost_rt=cost_rt)
                     result["exited"].append({"symbol": sym, "order": o})
 
-            # 4. entry — only if flat
+            # 4. entry — LLM proposal (or explicit heuristic fallback)
             still_open = con.execute(
                 "SELECT COUNT(*) n FROM positions WHERE closed_at IS NULL").fetchone()["n"]
             best = scores.iloc[0]
             may_decide, why = runtime.should_decide(
                 con, today, cfg["rebalance_sessions"])
             result["cadence"] = {"may_decide": may_decide, "reason": why}
-            if not still_open and not may_decide:
-                # One marker per session, not one per 5-minute cycle. A HOLD is
-                # a session marker; writing it repeatedly floods the audit log
-                # and would otherwise keep the cadence anchor permanently fresh.
-                marked = con.execute(
-                    "SELECT 1 FROM decisions WHERE session_date = ? "
-                    "AND action = 'HOLD' LIMIT 1", (today,)).fetchone()
-                if marked is None:
-                    _record(con, session_date=today, symbol=best["symbol"],
-                            score_raw=float(best["score"]), threshold=thr,
-                            action="HOLD", gate_passed=0, sleeve=sleeve,
-                            reason=why, rule_hash=rule)
-                result["held_by_cadence"] = True
-            elif still_open:
-                _record(con, session_date=today, symbol=best["symbol"],
-                        score_raw=float(best["score"]), threshold=thr,
-                        action="REJECT", gate_passed=0, sleeve=sleeve,
-                        reason=f"already holding a position; {best['symbol']} "
-                               f"score={best['score']:.2f}",
-                        rule_hash=rule)
-                result["rejected"] += 1
-            elif float(best["score"]) < thr:
-                _record(con, session_date=today, symbol=best["symbol"],
-                        score_raw=float(best["score"]), threshold=thr,
-                        action="REJECT", gate_passed=0, sleeve=sleeve,
-                        reason=f"score {best['score']:.2f} below threshold {thr:.2f}",
-                        rule_hash=rule)
-                result["rejected"] += 1
-            elif not trading:
-                # `score` is a 0..1 cross-sectional percentile rank. Centring it
-                # at 0.5 is a DISPLAY-ONLY heuristic with no P&L meaning; it is
-                # never used by a gate, by sizing, or by the broker.
-                _record(con, session_date=today, symbol=best["symbol"],
-                        score_raw=float(best["score"]), threshold=thr,
-                        expected_excess=float(best["score"]) - 0.5, cost=cost_rt,
-                        gate_passed=1, sleeve=sleeve, action="OBSERVE",
-                        reason=f"would BUY: {best['detail']} (trading disabled)",
-                        rule_hash=rule)
-                result["observed"] = best["symbol"]
+
+            mode = cfg.get("decision_mode", "llm")
+            llm_event = None
+            llm_veto = 0
+            final_action = None
+            symbol = str(best["symbol"])
+            reason = why
+            score_row = best
+
+            open_position = None
+            if still_open:
+                pos = con.execute(
+                    "SELECT symbol, opened_at, entry_price FROM positions "
+                    "WHERE closed_at IS NULL ORDER BY id DESC LIMIT 1").fetchone()
+                if pos:
+                    open_position = {
+                        "symbol": pos["symbol"],
+                        "held_sessions": _held_sessions(con, pos["symbol"]),
+                        "entry_price": float(pos["entry_price"]),
+                    }
+            if mode == "llm" and may_decide:
+                context = llm_agent.build_context(
+                    con, scores, scorer_name, cfg,
+                    {"may_decide": may_decide, "reason": why}, open_position)
+                llm_result = llm_agent.propose(context, client=llm_client)
+                decision = safety.enforce(
+                    llm_result.proposal, context, cfg,
+                    halted_fn=lambda s: broker._halted(con, s),
+                    audit_in=llm_result.audit)
+                llm_event = json.dumps(decision["audit"], ensure_ascii=False)
+                llm_veto = int(decision["vetoed"])
+                result["llm"] = {
+                    "status": decision["audit"].get("status"),
+                    "final_action": decision["final_action"],
+                    "vetoed": bool(decision["vetoed"]),
+                    "decision_rule": decision["decision_rule"],
+                }
+                if decision["final_action"] == "HEURISTIC_FALLBACK":
+                    final_action, symbol, reason = _heuristic_entry(
+                        best, thr, trading, may_decide, why)
+                else:
+                    final_action = decision["final_action"]
+                    proposed = (llm_result.proposal or {}).get("symbol")
+                    symbol = str(proposed) if proposed else symbol
+                    reason = decision["reason"]
+                    rows = scores[scores["symbol"] == symbol]
+                    if not rows.empty:
+                        score_row = rows.iloc[0]
             else:
-                px = _latest_price(con, best["symbol"])
-                if px:
-                    did = _record(con, session_date=today, symbol=best["symbol"],
-                                  score_raw=float(best["score"]), threshold=thr,
-                                  expected_excess=float(best["score"]) - 0.5,
-                                  cost=cost_rt, gate_passed=1, sleeve=sleeve,
-                                  action="BUY", reason=best["detail"],
-                                  rule_hash=rule)
-                    o = broker.buy(con, best["symbol"], px, sleeve, did,
-                                   best["detail"], cost_rt=cost_rt)
-                    result["entered"].append({"symbol": best["symbol"], "order": o})
+                final_action, symbol, reason = _heuristic_entry(
+                    best, thr, trading, may_decide, why)
+
+            _execute_entry(con, today=today, action=final_action, symbol=symbol,
+                           score_row=score_row, threshold=thr, rule=rule,
+                           sleeve=sleeve, cost_rt=cost_rt, result=result,
+                           reason=reason, llm_event=llm_event,
+                           llm_veto=llm_veto)
 
         news = news_tick()
         result["news"] = news

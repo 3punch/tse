@@ -34,6 +34,9 @@ docker compose up --build -d
 جستجوی استراتژی سودده متوقف شده است؛ دلیل و شرایط باز شدن دوبارهٔ آن در
 [`docs/RESEARCH_STOP_RULE.md`](docs/RESEARCH_STOP_RULE.md) ثبت است.
 
+حالت پژوهشی عامل تصمیمگیر LLM اضافه شد ولی **تأییدنشده** و paper-only است؛
+جزئیات در [`docs/LLM_AGENT.md`](docs/LLM_AGENT.md).
+
 ---
 
 ## ۱. نتیجهٔ نهایی در یک جدول

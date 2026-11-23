@@ -37,6 +37,9 @@ docker compose up --build -d
 حالت پژوهشی عامل تصمیمگیر LLM اضافه شد ولی **تأییدنشده** و paper-only است؛
 جزئیات در [`docs/LLM_AGENT.md`](docs/LLM_AGENT.md).
 
+برای توضیح کامل پروژه به زبان ساده، از [`docs/BEGINNER_REPORT.md`](docs/BEGINNER_REPORT.md)
+شروع کنید.
+
 ---
 
 ## ۱. نتیجهٔ نهایی در یک جدول

@@ -43,6 +43,9 @@ docker compose up --build -d
 برای کپی کردن خلاصهٔ کامل پروژه و مشورت با هوش مصنوعی دیگری، از
 [`docs/AI_CONSULTATION_BRIEF.md`](docs/AI_CONSULTATION_BRIEF.md) استفاده کنید.
 
+نسخهٔ یکفایلی و قابلجستجوی **تمام مستندات** (Markdown + HTML) در
+[`ALL_DOCUMENTATION.html`](ALL_DOCUMENTATION.html) است.
+
 ---
 
 ## ۱. نتیجهٔ نهایی در یک جدول

@@ -40,6 +40,9 @@ docker compose up --build -d
 برای توضیح کامل پروژه به زبان ساده، از [`docs/BEGINNER_REPORT.md`](docs/BEGINNER_REPORT.md)
 شروع کنید.
 
+برای کپی کردن خلاصهٔ کامل پروژه و مشورت با هوش مصنوعی دیگری، از
+[`docs/AI_CONSULTATION_BRIEF.md`](docs/AI_CONSULTATION_BRIEF.md) استفاده کنید.
+
 ---
 
 ## ۱. نتیجهٔ نهایی در یک جدول

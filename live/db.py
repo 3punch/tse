@@ -24,7 +24,10 @@ from pathlib import Path
 from live.config import DB_PATH
 
 SCHEMA = """
-PRAGMA journal_mode = WAL;
+-- Docker Desktop bind mounts on Windows do not reliably support SQLite WAL
+-- shared-memory sidecars. Rollback journal is slower but portable: the paper
+-- DB lives on ./runtime_db, which is bind-mounted from the host.
+PRAGMA journal_mode = DELETE;
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS instruments (

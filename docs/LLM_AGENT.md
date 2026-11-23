@@ -67,6 +67,29 @@ After rebuilding with catboost and the `final_5min` mount:
 - `llm_available` is `null` until the first real Ollama probe, which is honest
   rather than claiming availability without evidence.
 
+## DB stability fixes
+
+Two root causes made `/api/symbols` return 500 or hang:
+
+1. The paper DB used SQLite WAL mode on a Docker Desktop Windows bind mount.
+   WAL shared-memory sidecars were unreliable there, producing
+   `sqlite3.OperationalError: unable to open database file`. The schema now uses
+   the rollback journal (`journal_mode=DELETE`) and `db.init()` migrates legacy
+   WAL databases on startup.
+2. Both the LLM call and the news extractor ran inside a long write transaction.
+   Any slow model call blocked every read endpoint. The engine now separates
+   read → propose → short write phases, and `events.run()` extracts all headlines
+   before opening its write transaction.
+
+Regression tests: `tests/test_db_journal.py`,
+`tests/test_engine_llm.py::test_llm_client_can_write_while_cycle_is_running`,
+`tests/test_events_no_write_lock.py`.
+
+Live verification after rebuild:
+`/api/health`, `/api/overview`, `/api/symbols`, `/api/state`, `/api/explain`,
+`/api/advisor`, `/api/trials`, `/api/scripts/audit`, `/api/benchmark` and
+`/api/config` all returned 200; `/api/symbols` returns 20 rows in ~0.16 s.
+
 ## Important limitation
 
 G1 proves process and audit correctness. It does **not** show profitability.

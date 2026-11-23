@@ -80,8 +80,9 @@ DECISION_EVERY = 10          # bi-weekly, as in M5
 POLL_SECONDS = 300           # 5-minute cadence
 MARKET_OPEN = (9, 0)         # Tehran, approximate
 MARKET_CLOSE = (12, 30)
-# Env override lets Compose keep the SQLite file (and its WAL sidecars) in a
-# dedicated bind-mounted directory instead of overwriting the code tree.
+# Env override lets Compose keep the SQLite file in a dedicated bind-mounted
+# directory instead of overwriting the code tree. The rollback journal is used
+# because WAL sidecars are unreliable on Docker Desktop Windows bind mounts.
 DB_PATH = pathlib.Path(
     os.environ.get("TSE_DB_PATH", ROOT / "live" / "paper.db"))
 

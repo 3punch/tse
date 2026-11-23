@@ -258,95 +258,110 @@ def cycle(verbose: bool = True, llm_client=None) -> dict:
         today = datetime.now().strftime("%Y-%m-%d")
 
         with db.session() as con:
-            # 3. exits
-            open_pos = con.execute(
-                "SELECT symbol FROM positions WHERE closed_at IS NULL").fetchall()
-            for p in open_pos:
-                sym = p["symbol"]
-                held = _held_sessions(con, sym)
-                px = _latest_price(con, sym)
-                if px is None:
-                    continue
-                if held >= HORIZON:
+            # 3. exits — short write transaction. The LLM call below must
+            # never run while a write transaction is open: it can block every
+            # read endpoint for its full timeout on the bind-mounted DB.
+            exit_candidates = []
+            with db.connect() as con:
+                for p in con.execute(
+                        "SELECT symbol FROM positions WHERE closed_at IS NULL"):
+                    sym = p["symbol"]
+                    held = _held_sessions(con, sym)
+                    px = _latest_price(con, sym)
+                    if px is not None and held >= HORIZON:
+                        exit_candidates.append({"symbol": sym, "px": px,
+                                                "held": held})
+            with db.session() as con:
+                for e in exit_candidates:
+                    sym = e["symbol"]
                     if not trading:
                         _record(con, session_date=today, symbol=sym,
                                 action="OBSERVE",
-                                reason=f"would SELL: held {held} sessions >= {HORIZON}",
-                                rule_hash=rule, sleeve=sleeve,
-                                gate_passed=1)
+                                reason=f"would SELL: held {e['held']} sessions >= {HORIZON}",
+                                rule_hash=rule, sleeve=sleeve, gate_passed=1)
                         continue
                     did = _record(con, session_date=today, symbol=sym,
-                                  action="SELL", reason=f"held {held} sessions >= {HORIZON}",
-                                  rule_hash=rule, sleeve=sleeve,
-                                  gate_passed=1)
-                    o = broker.sell(con, sym, px, did, f"horizon {HORIZON}",
+                                  action="SELL",
+                                  reason=f"held {e['held']} sessions >= {HORIZON}",
+                                  rule_hash=rule, sleeve=sleeve, gate_passed=1)
+                    o = broker.sell(con, sym, e["px"], did, f"horizon {HORIZON}",
                                     cost_rt=cost_rt)
                     result["exited"].append({"symbol": sym, "order": o})
 
-            # 4. entry — LLM proposal (or explicit heuristic fallback)
-            still_open = con.execute(
-                "SELECT COUNT(*) n FROM positions WHERE closed_at IS NULL").fetchone()["n"]
-            best = scores.iloc[0]
-            may_decide, why = runtime.should_decide(
-                con, today, cfg["rebalance_sessions"])
+            # 4. entry state — read-only, then LLM outside any write transaction
+            context = None
+            llm_decision = None
+            with db.connect() as con:
+                still_open = con.execute(
+                    "SELECT COUNT(*) n FROM positions "
+                    "WHERE closed_at IS NULL").fetchone()["n"]
+                may_decide, why = runtime.should_decide(
+                    con, today, cfg["rebalance_sessions"])
+                open_position = None
+                if still_open:
+                    pos = con.execute(
+                        "SELECT symbol, opened_at, entry_price FROM positions "
+                        "WHERE closed_at IS NULL ORDER BY id DESC LIMIT 1").fetchone()
+                    if pos:
+                        open_position = {
+                            "symbol": pos["symbol"],
+                            "held_sessions": _held_sessions(con, pos["symbol"]),
+                            "entry_price": float(pos["entry_price"]),
+                        }
+                mode = cfg.get("decision_mode", "llm")
+                if mode == "llm" and may_decide:
+                    context = llm_agent.build_context(
+                        con, scores, scorer_name, cfg,
+                        {"may_decide": may_decide, "reason": why}, open_position)
+                    candidates = [c["symbol"] for c in context["candidates"]]
+                    if open_position:
+                        candidates.append(open_position["symbol"])
+                    halted = {s: broker._halted(con, s) for s in set(candidates)}
             result["cadence"] = {"may_decide": may_decide, "reason": why}
 
-            mode = cfg.get("decision_mode", "llm")
             llm_event = None
             llm_veto = 0
             final_action = None
-            symbol = str(best["symbol"])
+            symbol = str(scores.iloc[0]["symbol"])
             reason = why
-            score_row = best
+            score_row = scores.iloc[0]
 
-            open_position = None
-            if still_open:
-                pos = con.execute(
-                    "SELECT symbol, opened_at, entry_price FROM positions "
-                    "WHERE closed_at IS NULL ORDER BY id DESC LIMIT 1").fetchone()
-                if pos:
-                    open_position = {
-                        "symbol": pos["symbol"],
-                        "held_sessions": _held_sessions(con, pos["symbol"]),
-                        "entry_price": float(pos["entry_price"]),
-                    }
-            if mode == "llm" and may_decide:
-                context = llm_agent.build_context(
-                    con, scores, scorer_name, cfg,
-                    {"may_decide": may_decide, "reason": why}, open_position)
+            if context is not None:
                 llm_result = llm_agent.propose(context, client=llm_client)
-                decision = safety.enforce(
+                llm_decision = safety.enforce(
                     llm_result.proposal, context, cfg,
-                    halted_fn=lambda s: broker._halted(con, s),
+                    halted_fn=lambda s: halted.get(s, (False, "")),
                     audit_in=llm_result.audit)
-                llm_event = json.dumps(decision["audit"], ensure_ascii=False)
-                llm_veto = int(decision["vetoed"])
+                llm_event = json.dumps(llm_decision["audit"], ensure_ascii=False)
+                llm_veto = int(llm_decision["vetoed"])
                 result["llm"] = {
-                    "status": decision["audit"].get("status"),
-                    "final_action": decision["final_action"],
-                    "vetoed": bool(decision["vetoed"]),
-                    "decision_rule": decision["decision_rule"],
+                    "status": llm_decision["audit"].get("status"),
+                    "final_action": llm_decision["final_action"],
+                    "vetoed": bool(llm_decision["vetoed"]),
+                    "decision_rule": llm_decision["decision_rule"],
                 }
-                if decision["final_action"] == "HEURISTIC_FALLBACK":
+                if llm_decision["final_action"] == "HEURISTIC_FALLBACK":
                     final_action, symbol, reason = _heuristic_entry(
-                        best, thr, trading, may_decide, why)
+                        scores.iloc[0], thr, trading, may_decide, why)
                 else:
-                    final_action = decision["final_action"]
+                    final_action = llm_decision["final_action"]
                     proposed = (llm_result.proposal or {}).get("symbol")
                     symbol = str(proposed) if proposed else symbol
-                    reason = decision["reason"]
+                    reason = llm_decision["reason"]
                     rows = scores[scores["symbol"] == symbol]
                     if not rows.empty:
                         score_row = rows.iloc[0]
             else:
                 final_action, symbol, reason = _heuristic_entry(
-                    best, thr, trading, may_decide, why)
+                    scores.iloc[0], thr, trading, may_decide, why)
 
-            _execute_entry(con, today=today, action=final_action, symbol=symbol,
-                           score_row=score_row, threshold=thr, rule=rule,
-                           sleeve=sleeve, cost_rt=cost_rt, result=result,
-                           reason=reason, llm_event=llm_event,
-                           llm_veto=llm_veto)
+            # 5. entry write — short transaction only
+            with db.session() as con:
+                _execute_entry(con, today=today, action=final_action,
+                               symbol=symbol, score_row=score_row,
+                               threshold=thr, rule=rule, sleeve=sleeve,
+                               cost_rt=cost_rt, result=result, reason=reason,
+                               llm_event=llm_event, llm_veto=llm_veto)
 
         news = news_tick()
         result["news"] = news

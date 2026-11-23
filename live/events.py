@@ -518,12 +518,22 @@ def run(backend: str = "auto", limit: int = 500) -> int:
             "WHERE e.id IS NULL AND s.channel IS NULL AND n.text IS NOT NULL "
             "ORDER BY n.id DESC LIMIT ?", (limit,)).fetchall()
 
+    from live.symbols import link as link_symbols
+
+    # Extraction is slow and model-backed. Never hold a DB write transaction
+    # while it runs: every dashboard read would block for the whole news tick.
+    processed = []
+    for r in rows:
+        try:
+            evs = extract(r["text"], backend)
+            links = link_symbols(r["text"])
+        except Exception:                                        # noqa: BLE001
+            evs, links = [], []
+        processed.append((r, evs, links))
+
     stored = 0
     with db.session() as con:
-        from live.symbols import link as link_symbols
-
-        for r in rows:
-            evs = extract(r["text"], backend)
+        for r, evs, links in processed:
             # Record the verdict even when empty. A rejected headline is a
             # result; re-evaluating it every cycle is pure waste.
             con.execute(
@@ -534,7 +544,7 @@ def run(backend: str = "auto", limit: int = 500) -> int:
             # Display-only links, built for every headline even when no event
             # was extracted. This is what makes a per-symbol news tab possible
             # without loosening the strict trading-path symbol gate.
-            for h in link_symbols(r["text"]):
+            for h in links:
                 con.execute(
                     "INSERT OR REPLACE INTO news_symbols "
                     "(channel,message_id,symbol,source,confidence,phrase) "

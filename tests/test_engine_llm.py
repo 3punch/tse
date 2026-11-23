@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 
 import pytest
 
 from live import db, engine, strategies
 from live.sources import tsetmc
+
+SYMBOL = "فولاد"
 
 
 @pytest.fixture
@@ -71,6 +74,31 @@ def test_engine_records_llm_proposal_and_paper_veto(llm_db):
     assert any(c["name"] == "paper_only" for c in audit["checks"])
     with db.connect() as con:
         assert con.execute("SELECT COUNT(*) n FROM orders").fetchone()["n"] == 0
+
+
+def test_llm_client_can_write_while_cycle_is_running(llm_db):
+    """The LLM call must not sit inside an open write transaction."""
+    p = llm_db
+    with db.connect() as con:
+        con.execute(
+            "INSERT INTO positions (symbol,opened_at,entry_price,qty,entry_cost) "
+            "VALUES (?,'2026-01-01 12:00:00',100,1,100)", (SYMBOL,))
+
+    def fake_client(_):
+        con = sqlite3.connect(p, timeout=2)
+        con.execute(
+            "INSERT INTO collect_log (started_at,elapsed_s,n_ok,n_err) "
+            "VALUES (datetime('now','localtime'),0,1,0)")
+        con.commit()
+        con.close()
+        return json.dumps({"action": "HOLD", "symbol": None,
+                           "reason": "test hold", "confidence": 0.5},
+                          ensure_ascii=False)
+
+    result = engine.cycle(verbose=False, llm_client=fake_client)
+    assert result["llm"]["final_action"] == "HOLD"
+    with db.connect() as con:
+        assert con.execute("SELECT COUNT(*) n FROM collect_log").fetchone()["n"] >= 2
 
 
 def test_engine_falls_back_when_llm_client_fails(llm_db):

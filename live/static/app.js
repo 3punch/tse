@@ -17,7 +17,7 @@ const S = {
   overview: null, symbols: [], strategies: null, config: null,
   selected: null, detail: null, range: 120, theme: 'light',
   panel: 'assistant', state: null,
-  explain: null, advisor: null, league: null, sens: null,
+  explain: null, advisor: null, league: null, sens: null, goal: null, preview: null,
   leagueLog: false, glossGroup: 'همه',
   lab: { items: null, audit: null, result: null },
 };
@@ -185,6 +185,93 @@ function renderStrategies() {
   });
 }
 
+function renderGoals() {
+  const goals = S.config?.goals || [];
+  const grid = $('goal-grid');
+  if (!grid) return;
+  grid.innerHTML = goals.map(g => `<button class="goal ${S.goal === g.id ? 'active' : ''}" data-goal="${esc(g.id)}">
+    <b>${esc(g.label)}</b>
+    <span>${esc(g.plain)}</span>
+    <em>${esc(g.honest_note)}</em>
+  </button>`).join('');
+  document.querySelectorAll('[data-goal]').forEach(b => {
+    b.onclick = () => applyGoal(b.dataset.goal);
+  });
+}
+
+function applyGoal(id) {
+  const g = (S.config?.goals || []).find(x => x.id === id);
+  if (!g) return;
+  S.goal = id;
+  Object.entries(g.patch).forEach(([k, v]) => {
+    const el = $('cfg-' + k);
+    if (!el) return;
+    const t = S.config.tunables[k];
+    if (t?.type === 'bool') el.checked = !!v;
+    else el.value = v;
+    const out = $('val-' + k);
+    if (out) out.textContent = fa(v);
+  });
+  $('goal-note').innerHTML = `<b>${esc(g.label)}</b> روی فرم اعمال شد. ` +
+    `هنوز ذخیره نشده است — با «پیشنمایش بدون ذخیره» اثر تاریخیاش را ببین یا مستقیم ذخیره کن.`;
+  renderGoals();
+  previewConfig();
+}
+
+function resetConfigForm() {
+  if (!S.config) return;
+  S.goal = null;
+  Object.entries(S.config.tunables).forEach(([k, t]) => {
+    const el = $('cfg-' + k);
+    if (!el) return;
+    const v = S.config.settings[k];
+    if (t.type === 'bool') el.checked = !!v;
+    else el.value = v;
+    const out = $('val-' + k);
+    if (out) out.textContent = fa(v);
+  });
+  $('goal-note').textContent = 'فرم به آخرین تنظیمات ذخیرهشده برگشت.';
+  renderGoals();
+  renderGoalPreview();
+}
+
+function renderGoalPreview() {
+  const box = $('goal-preview');
+  if (!box) return;
+  const d = S.preview;
+  if (!d) {
+    box.innerHTML = '<div class="mut" style="font-size:11.5px">پیشنمایشی وجود ندارد. یک هدف انتخاب کن یا دکمهٔ «پیشنمایش بدون ذخیره» را بزن.</div>';
+    return;
+  }
+  const h3 = (d.arms || []).find(a => a.id === 'h3_top1') || {};
+  const mom = (d.arms || []).find(a => a.id === 'momentum_top1') || {};
+  box.innerHTML = `<div class="goal-kpis">
+      <div><span>h3 / طلا</span><b class="${cls(h3.cagr_vs_gold)}">${pct(h3.cagr_vs_gold)}</b></div>
+      <div><span>مومنتوم / طلا</span><b class="${cls(mom.cagr_vs_gold)}">${pct(mom.cagr_vs_gold)}</b></div>
+      <div><span>معاملات h3</span><b>${fa(h3.trades)}</b></div>
+    </div>
+    <div class="goal-disclose">${esc((d.preview?.note || '') + ' ' + (d.verdict?.message || ''))}</div>`;
+}
+
+async function previewConfig() {
+  const box = $('goal-preview');
+  if (!box) return;
+  box.innerHTML = '<div class="loading">در حال محاسبهٔ replay تاریخی…</div>';
+  try {
+    const d = await get('/api/config/preview', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ patch: readConfigPatch(), window: 'all' }),
+    });
+    S.preview = d;
+    renderGoalPreview();
+    $('config-msg').textContent = 'پیشنمایش آماده شد';
+  } catch (e) {
+    S.preview = null;
+    box.innerHTML = `<div class="err">${esc(e.message)}</div>`;
+    $('config-msg').textContent = 'خطا در پیشنمایش';
+  }
+}
+
 function renderConfig() {
   const c = S.config;
   const f = c.frozen;
@@ -268,18 +355,32 @@ async function saveConfig(patch) {
 }
 
 $('save-config').onclick = async () => {
-  const ok = await saveConfig(readConfigPatch());
-  $('config-msg').textContent = ok ? 'ذخیره شد — اجرای کاغذی بعدی اعمال میکند' : 'خطا در ذخیره';
-  setTimeout(() => { $('config-msg').textContent = ''; }, 4000);
-  if (ok) { renderConfig(); renderStrategies(); }
+  const patch = readConfigPatch();
+  const ok = await saveConfig(patch);
+  const msg = $('config-msg');
+  if (ok) {
+    const label = (S.config.goals || []).find(g => g.id === S.goal)?.label;
+    msg.textContent = 'ذخیره شد — از چرخهٔ بعدی اجرای کاغذی اعمال میشود' +
+      (label ? ' · هدف: ' + label : '');
+    msg.style.color = 'var(--up)';
+    $('goal-note').innerHTML = '<b>تنظیمات ذخیره شد.</b> وضعیت بالا و محک استراتژیها حالا با همین تنظیمات بهروز میشوند.';
+    renderConfig(); renderStrategies(); renderGoals();
+  } else {
+    msg.textContent = 'خطا در ذخیره';
+    msg.style.color = 'var(--down)';
+  }
+  setTimeout(() => { msg.textContent = ''; }, 6000);
 };
+
+$('preview-config').onclick = previewConfig;
+$('reset-config').onclick = resetConfigForm;
 
 async function loadAssistant() {
   try {
     const [st, cf, ex] = await Promise.all([
       get('/api/strategies'), get('/api/config'), get('/api/explain')]);
     S.strategies = st; S.config = cf; S.explain = ex;
-    renderStrategies(); renderConfig(); renderGlossaryChips(); renderGlossary();
+    renderStrategies(); renderGoals(); renderConfig(); renderGoalPreview(); renderGlossaryChips(); renderGlossary();
   } catch (e) {
     $('strategy-grid').innerHTML = `<div class="err">${esc(e.message)}</div>`;
   }

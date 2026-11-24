@@ -695,6 +695,42 @@ def _cached(window: str, preset: str, cost_rt: float,
                       ensure_ascii=False)
 
 
+def preview_settings(patch: dict, window: str = "all") -> dict:
+    """Replay the league with a candidate patch without persisting it.
+
+    This is a UX aid, not a new trial: it uses the same frozen replay data and
+    the same historical arms. It must never claim that a better-looking point
+    is a discovered strategy.
+    """
+    from live import runtime, strategies
+    if window not in WINDOWS:
+        raise ValueError(f"unknown window: {window}")
+    merged = dict(strategies.load_settings())
+    errors = []
+    for k, v in (patch or {}).items():
+        ok, why = strategies.validate(k, v)
+        if ok:
+            merged[k] = v
+        else:
+            errors.append(f"{k}: {why}")
+    if errors:
+        raise ValueError("; ".join(errors))
+    cost = runtime.COST_RT.get(merged["cost_scenario"], COST_RT_MAIN)
+    cadence = int(merged["rebalance_sessions"])
+    sleeve = float(merged["sleeve"])
+    out = json.loads(_cached(window, "settings", cost, cadence, sleeve))
+    out["params"] = {
+        "cost_rt": cost, "rebalance_sessions": cadence, "sleeve": sleeve,
+        "preset": "preview", "preset_resolved": "unsaved candidate patch",
+    }
+    out["validation"] = _cross_check(out, "settings")
+    out["preview"] = {
+        "unsaved": True,
+        "note": "این replay تاریخی است، پیشبینی آینده نیست. بهترین نقطهٔ این جدول را به عنوان تنظیم برنده انتخاب نکن.",
+    }
+    return out
+
+
 def run(window: str = "all", preset: str = "settings",
         rule_hash: str | None = None) -> dict:
     """API-facing entry. Cached by (window, preset, resolved params, rule)."""

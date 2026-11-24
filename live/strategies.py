@@ -88,6 +88,48 @@ TUNABLES: dict[str, dict] = {
     },
 }
 
+# Goal-oriented starting points. These are EXPERIENCE presets, not strategies:
+# they only change paper-run behaviour, never the frozen research verdict.
+GOALS: list[dict] = [
+    {
+        "id": "quiet",
+        "label": "کمترین معامله و هزینه",
+        "plain": "دیربهدیر نگاه میکند و سهم کمتری وارد میکند. مناسب وقتی میخواهی "
+                 "کمتر جابهجا شوی و اثر کارمزد را ببینی.",
+        "patch": {"rebalance_sessions": 40, "sleeve": 0.25,
+                  "cost_scenario": "main"},
+        "honest_note": "کم شدن معامله الزاماً سود نمیشود؛ فقط هزینه و گردش کمتر میشود.",
+    },
+    {
+        "id": "balanced",
+        "label": "تعادل پژوهشی",
+        "plain": "هر حدود ماهانه یک بار ارزیابی میکند و نیمی از پول را روی سهم میگذارد. "
+                 "نقطهٔ میانه برای مقایسه است.",
+        "patch": {"rebalance_sessions": 20, "sleeve": 0.50,
+                  "cost_scenario": "main"},
+        "honest_note": "همچنان هیچ تضمینی وجود ندارد که از طلا جلو بزند.",
+    },
+    {
+        "id": "responsive",
+        "label": "واکنش سریعتر",
+        "plain": "هر چند جلسه یک بار تصمیم میگیرد. تغییرات را زودتر میبینی، "
+                 "ولی کارمزد هم زودتر جمع میشود.",
+        "patch": {"rebalance_sessions": 5, "sleeve": 0.50,
+                  "cost_scenario": "stress"},
+        "honest_note": "در این بازار فرکانس بالا معمولاً دشمن سود است.",
+    },
+    {
+        "id": "llm_research",
+        "label": "پژوهش عامل LLM",
+        "plain": "تصمیمگیرندهٔ LLM را روشن میکند و h3 را بهعنوان ورودی نگه میدارد. "
+                 "همهٔ پیشنهادها در audit ثبت و veto میشوند.",
+        "patch": {"decision_mode": "llm", "scorer": "h3",
+                  "quantile": 0.90, "rebalance_sessions": 20,
+                  "sleeve": 0.25, "cost_scenario": "main"},
+        "honest_note": "G1 فقط صحت فرآیند را تأیید کرده؛ سودآوری LLM ثابت نشده است.",
+    },
+]
+
 # Evidence-locked. Changing any of these makes the quoted verdict invalid.
 FROZEN = {
     "label_barrier": {"up": 0.03, "dn": -0.015, "h": 3,

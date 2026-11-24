@@ -60,13 +60,30 @@
         </div>
       </div>
 
+      <div class="card">
+        <div class="card-head"><h2>از کجا شروع کنیم؟</h2>
+          <span class="note">هدف خودت را انتخاب کن؛ تنظیمات پیشنهادی روی فرم میآید</span></div>
+        <div class="card-body">
+          <div class="goal-grid" id="goal-grid"></div>
+          <div class="goal-note" id="goal-note">یک هدف انتخاب کن تا ببینی کدام پارامترها مناسباند. چیزی ذخیره نمیشود مگر خودت دکمهٔ ذخیره را بزنی.</div>
+        </div>
+      </div>
+
+      <div class="card" id="preview-card">
+        <div class="card-head"><h2>پیشنمایش اثر تنظیمات</h2>
+          <span class="note">replay تاریخی — نه وعدهٔ سود</span></div>
+        <div class="card-body" id="goal-preview"></div>
+      </div>
+
       <div class="grid-2">
         <div class="card">
           <div class="card-head"><h2>پارامترهای قابل تنظیم</h2>
             <span class="note">فقط اجرای کاغذی را تغییر میدهد</span></div>
           <div class="card-body" id="config-form"></div>
-          <div class="card-body" style="border-top:1px solid var(--line);display:flex;gap:8px;align-items:center">
+          <div class="card-body" style="border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap">
             <button class="btn primary" id="save-config">ذخیره تنظیمات</button>
+            <button class="btn" id="preview-config">پیشنمایش بدون ذخیره</button>
+            <button class="btn" id="reset-config">بازگشت به آخرین ذخیره</button>
             <span id="config-msg" style="font-size:11px;color:var(--ink-3)"></span>
           </div>
         </div>

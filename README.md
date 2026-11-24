@@ -46,6 +46,9 @@ docker compose up --build -d
 نسخهٔ یکفایلی و قابلجستجوی **تمام مستندات** (Markdown + HTML) در
 [`ALL_DOCUMENTATION.html`](ALL_DOCUMENTATION.html) است.
 
+راهنمای تنظیم هدفمند پارامترها و پیشنمایش بدون ذخیره در
+[`docs/UX_GOALS.md`](docs/UX_GOALS.md) است.
+
 ---
 
 ## ۱. نتیجهٔ نهایی در یک جدول

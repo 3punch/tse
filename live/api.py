@@ -409,9 +409,32 @@ def api_config_get():
     return JSONResponse({
         "settings": c["settings"],
         "tunables": explain.enriched_tunables(),
+        "goals": strategies.GOALS,
         "frozen": c["frozen"],
         "context": c["context"],
     })
+
+
+@app.post("/api/config/preview")
+async def api_config_preview(payload: dict):
+    """Replay the historical league with an unsaved parameter patch."""
+    patch = payload.get("patch") or {}
+    errors = []
+    for key, value in patch.items():
+        ok, why = strategies.validate(key, value)
+        if not ok:
+            errors.append(f"{key}: {why}")
+    if errors:
+        return JSONResponse({"ok": False, "errors": errors}, status_code=422)
+    try:
+        return JSONResponse(benchmark.preview_settings(
+            patch, payload.get("window") or "all"))
+    except ValueError as e:
+        return JSONResponse({"ok": False, "errors": [str(e)]}, status_code=422)
+    except Exception as e:                                        # noqa: BLE001
+        return JSONResponse({"ok": False,
+                             "error": f"{type(e).__name__}: {e}"},
+                            status_code=500)
 
 
 @app.put("/api/config")

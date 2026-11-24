@@ -45,6 +45,7 @@ from live import (
     events,
     explain,
     history,
+    product,
     runtime,
     scorer,
     strategies,
@@ -383,7 +384,54 @@ def symbol_detail(sym: str, candles: int = 400,
 # ---------------------------------------------------------------------------
 @app.get("/")
 def index():
+    return FileResponse(STATIC / "product.html")
+
+
+@app.get("/product")
+def product_index():
+    return FileResponse(STATIC / "product.html")
+
+
+@app.get("/workbench")
+def workbench_index():
     return FileResponse(STATIC / "index.html")
+
+
+@app.get("/api/product")
+def api_product_info():
+    return JSONResponse(product.product_info())
+
+
+@app.post("/api/product/profile")
+async def api_product_profile(payload: dict):
+    profile, errors = product.save_profile(payload or {})
+    if errors:
+        return JSONResponse({"ok": False, "errors": errors,
+                             "profile": profile}, status_code=422)
+    return {"ok": True, "profile": profile}
+
+
+@app.get("/api/product/brief")
+def api_product_brief():
+    try:
+        cfg = runtime.resolve()
+        with db.connect() as con:
+            meta = {
+                "market": _market_status(),
+                "decision_mode": cfg["decision_mode"],
+                "cost_scenario": cfg["cost_scenario"],
+                "counts": _counts(con),
+                "engine": engine.state(),
+            }
+            syms = product.light_symbols(con)
+            decisions = [dict(r) for r in con.execute(
+                "SELECT action, reason, rule_hash, llm_veto "
+                "FROM decisions ORDER BY id DESC LIMIT 40")]
+        return JSONResponse(product.brief(meta, syms, decisions))
+    except Exception as e:                                        # noqa: BLE001
+        return JSONResponse({"ok": False,
+                             "error": f"{type(e).__name__}: {e}"},
+                            status_code=500)
 
 
 @app.get("/api/state")

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>همراه سرمایه — دستیار شخصی بورس</title>
+<link rel="stylesheet" href="/static/product.css">
+</head>
+<body>
+<div class="p-shell">
+  <header class="p-top">
+    <div class="p-brand">
+      <div class="p-mark">ه</div>
+      <div><b id="brand">همراه سرمایه</b><small id="tagline">—</small></div>
+    </div>
+    <div class="p-top-spacer"></div>
+    <span class="p-pill" id="market">—</span>
+    <span class="p-pill ok" id="mode">فقط رصد</span>
+    <a class="p-link" href="/product" target="_blank" rel="noreferrer">باز کردن محصول</a>
+  </header>
+
+  <main class="p-main">
+    <section class="p-hero">
+      <div>
+        <h1 id="hello">سلام، همراهتان هستم</h1>
+        <p id="hero-sub">—</p>
+        <div class="p-hero-actions">
+          <button class="p-btn primary" data-scroll="profile">تنظیم هدف من</button>
+          <button class="p-btn" data-scroll="symbols">دیدن نمادها</button>
+          <button class="p-btn" data-scroll="plans">نسخهها</button>
+        </div>
+      </div>
+      <div class="p-hero-card">
+        <span>وضعیت محصول</span>
+        <b>رصد و نظم شخصی</b>
+        <small>بدون سفارش واقعی · بدون وعدهٔ سود</small>
+      </div>
+    </section>
+
+    <section class="p-notice" id="disclaimer">—</section>
+
+    <section class="p-grid-3" id="kpis"></section>
+
+    <section class="p-card">
+      <div class="p-card-head"><h2>دستیار امروز</h2><span id="cycle">—</span></div>
+      <div class="p-messages" id="messages"></div>
+    </section>
+
+    <section class="p-card" id="symbols">
+      <div class="p-card-head"><h2>نمادهای تحت نظر</h2><span id="watch-note">—</span></div>
+      <div class="p-table-wrap" id="watchlist"></div>
+      <div class="p-chips" id="all-symbols"></div>
+    </section>
+
+    <section class="p-card" id="profile">
+      <div class="p-card-head"><h2>هدف شما</h2><span>ذخیره میشود و در نحوهٔ نمایش استفاده میشود</span></div>
+      <div class="p-form" id="profile-form"></div>
+      <div class="p-form-actions">
+        <button class="p-btn primary" id="save-profile">ذخیرهٔ هدف</button>
+        <span id="profile-msg"></span>
+      </div>
+    </section>
+
+    <section class="p-grid-3" id="plans"></section>
+    <div id="plan-msg" class="p-notice" style="display:none"></div>
+
+    <footer>
+      <span id="footer-brand">همراه سرمایه</span> ·
+      <a href="/">نسخهٔ عمومی</a> ·
+      <a href="/workbench">میز کار تحقیقاتی</a>
+    </footer>
+  </main>
+</div>
+<script src="/static/product.js"></script>
+</body>
+</html>

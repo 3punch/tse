@@ -24,6 +24,7 @@ services:
       SANDBOX_URL: "${SANDBOX_URL:-http://sandbox:8080}"
       TSE_DB_PATH: /app/runtime/paper.db
       TSE_SETTINGS_PATH: /app/runtime_config/user_settings.json
+      TSE_PRODUCT_PROFILE: /app/runtime_config/product_profile.json
       SANDBOX_TIMEOUT_S: "${SANDBOX_TIMEOUT_S:-10}"
       NO_PROXY: ollama,sandbox,localhost,127.0.0.1
       no_proxy: ollama,sandbox,localhost,127.0.0.1

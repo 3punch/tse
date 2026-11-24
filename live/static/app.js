@@ -12,6 +12,27 @@ const cls = n => (n === null || n === undefined || isNaN(n)) ? 'mut' : (n > 0 ? 
 const esc = s => String(s ?? '').replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 const fa = s => String(s ?? '').replace(/[0-9]/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
 const shortDate = d => fa(String(d ?? '').slice(0, 10));
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/* Map a mouse event to SVG user coordinates. Using getScreenCTM().inverse()
+   is essential: the SVG is width:100% and may be letterboxed by
+   preserveAspectRatio, so rect.width alone puts the hover line in the wrong
+   place on wide/narrow panels. */
+function svgCoords(svg, ev) {
+  const ctm = svg.getScreenCTM && svg.getScreenCTM();
+  if (ctm && typeof ctm.inverse === 'function') {
+    const p = svg.createSVGPoint ? svg.createSVGPoint() : new DOMPoint();
+    p.x = ev.clientX; p.y = ev.clientY;
+    const q = p.matrixTransform(ctm.inverse());
+    return { x: q.x, y: q.y };
+  }
+  const r = svg.getBoundingClientRect();
+  const vb = svg.viewBox && svg.viewBox.baseVal;
+  return {
+    x: (ev.clientX - r.left) / (r.width || 1) * (vb?.width || 980),
+    y: (ev.clientY - r.top) / (r.height || 1) * (vb?.height || 340),
+  };
+}
 
 const S = {
   overview: null, symbols: [], strategies: null, config: null,
@@ -442,15 +463,20 @@ function drawChart() {
       ${vols}${bodies}${xlabels}
       <line id="crosshair" x1="0" y1="${T}" x2="0" y2="${T + PH}" stroke="${INK3}"
         stroke-width="1" stroke-dasharray="3 3" opacity="0"/>
+      <line id="crosshair-y" x1="${L}" y1="0" x2="${W - R}" y2="0" stroke="${INK3}"
+        stroke-width="1" stroke-dasharray="3 3" opacity="0"/>
     </svg>`;
 
   const svg = $('chart-svg'), tip = $('chart-tip'), cross = $('crosshair');
+  const crossY = $('crosshair-y');
   svg.onmousemove = ev => {
-    const rect = svg.getBoundingClientRect();
-    const px = (ev.clientX - rect.left) / rect.width * W;
-    const i = Math.max(0, Math.min(n - 1, Math.floor((px - L) / step)));
+    const p = svgCoords(svg, ev);
+    const px = clamp(p.x, L, W - R);
+    const py = clamp(p.y, T, T + PH);
+    const i = clamp(Math.floor((px - L) / step), 0, n - 1);
     const b = bars[i];
-    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('opacity', '1');
+    cross.setAttribute('x1', px); cross.setAttribute('x2', px); cross.setAttribute('opacity', '1');
+    crossY.setAttribute('y1', py); crossY.setAttribute('y2', py); crossY.setAttribute('opacity', '1');
     tip.style.display = 'block';
     tip.innerHTML = `<b>${esc(b.date)}</b> · باز ${fmt(b.open ?? b.px)} · بالا ${fmt(b.high ?? b.px)} · پایین ${fmt(b.low ?? b.px)} · پایانی ${fmt(b.px)} · حجم ${fmt(b.volume)}`;
     const wrap = svg.parentElement.getBoundingClientRect();
@@ -459,7 +485,11 @@ function drawChart() {
     tip.style.left = Math.max(4, left) + 'px';
     tip.style.top = '18px';
   };
-  svg.onmouseleave = () => { tip.style.display = 'none'; cross.setAttribute('opacity', '0'); };
+  svg.onmouseleave = () => {
+    tip.style.display = 'none';
+    cross.setAttribute('opacity', '0');
+    crossY.setAttribute('opacity', '0');
+  };
 }
 
 /* ---------------- symbol detail ---------------- */
@@ -701,11 +731,49 @@ function multiLineChart(host, series, xLabels, opts = {}) {
   const xl = labels.map(i => `<text x="${x(i).toFixed(1)}" y="${H - 8}" fill="${INK3}"
     font-size="9.5" text-anchor="middle" direction="ltr">${esc(String(xLabels[i]))}</text>`).join('');
 
-  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}"
-      role="img" style="direction:ltr">${grid}${zeroLine}${paths}${xl}</svg>
+  const cid = `ml-${host.id || 'chart'}`;
+  host.innerHTML = `<svg id="${cid}" viewBox="0 0 ${W} ${H}" width="100%" height="${H}"
+      role="img" style="direction:ltr">${grid}${zeroLine}${paths}${xl}
+      <line class="ml-cross-x" x1="0" y1="${T}" x2="0" y2="${T + PH}"
+        stroke="${INK3}" stroke-width="1" stroke-dasharray="3 3" opacity="0"/>
+      <line class="ml-cross-y" x1="${L}" y1="0" x2="${W - R}" y2="0"
+        stroke="${INK3}" stroke-width="1" stroke-dasharray="3 3" opacity="0"/>
+    </svg>
+    <div class="chart-tip ml-tip"></div>
     <div class="legend">${series.map(s =>
       `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}
       <span class="mut">خطچین = ${esc(opts.zeroLabel || 'خط مبنا')}</span></div>`;
+
+  const svg = $(cid), tip = host.querySelector('.ml-tip');
+  const cxLine = svg.querySelector('.ml-cross-x');
+  const cyLine = svg.querySelector('.ml-cross-y');
+  svg.onmousemove = ev => {
+    const p = svgCoords(svg, ev);
+    const mx = clamp(p.x, L, W - R);
+    const my = clamp(p.y, T, T + PH);
+    const i = clamp(n === 1 ? 0 : Math.round((mx - L) / (PW / (n - 1))), 0, n - 1);
+    // Keep the line under the actual cursor; only the tooltip snaps to a point.
+    cxLine.setAttribute('x1', mx); cxLine.setAttribute('x2', mx);
+    cxLine.setAttribute('opacity', '1');
+    cyLine.setAttribute('y1', my); cyLine.setAttribute('y2', my);
+    cyLine.setAttribute('opacity', '1');
+    tip.innerHTML = `<b>${esc(String(xLabels[i]))}</b>` + series.map(s => {
+      const v = s.values[i];
+      const txt = Number.isFinite(v) ? (opts.yLabel ? opts.yLabel(v) : fmt2(v)) : '—';
+      return `<div>${esc(s.name)}: <b class="${cls(v)}">${esc(txt)}</b></div>`;
+    }).join('');
+    tip.style.display = 'block';
+    const hr = host.getBoundingClientRect();
+    let left = ev.clientX - hr.left + 12;
+    if (left > hr.width - 260) left = hr.width - 270;
+    tip.style.left = Math.max(4, left) + 'px';
+    tip.style.top = '10px';
+  };
+  svg.onmouseleave = () => {
+    tip.style.display = 'none';
+    cxLine.setAttribute('opacity', '0');
+    cyLine.setAttribute('opacity', '0');
+  };
 }
 
 /* ---------------- strategy league ---------------- */

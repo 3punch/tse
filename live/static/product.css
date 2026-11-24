@@ -25,6 +25,11 @@ a { color:var(--accent); text-decoration:none; }
   padding:3px 10px; color:var(--ink-2); background:var(--bg); }
 .p-pill.ok { color:var(--ok); border-color:var(--ok); background:var(--ok-soft); }
 .p-link { font-size:11px; }
+.p-workbench-link { display:flex; align-items:center; gap:8px; font-size:10.5px;
+  color:var(--ink-2); border:1px solid var(--line); border-radius:8px;
+  padding:5px 10px; background:var(--bg); text-decoration:none; }
+.p-workbench-link:hover { border-color:var(--accent); color:var(--accent); }
+.p-workbench-link b { font-family:monospace; direction:ltr; color:var(--accent); font-size:10px; }
 .p-main { max-width:1120px; margin:0 auto; padding:26px 22px 60px; }
 .p-hero { display:grid; grid-template-columns:1fr 280px; gap:20px; align-items:center;
   background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);

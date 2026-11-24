@@ -49,6 +49,21 @@ def rule_hash(name: str | None = None) -> str:
     return _HASHES.get(name or available(), "unknown")
 
 
+def live_rule_hash(name: str | None = None) -> str:
+    """Hash written into paper decisions — includes the live universe drift.
+
+    Expanding the live watch universe changes the cross-sectional features and
+    the rank pool. It is NOT the frozen research rule, even when the same model
+    file is loaded. The suffix makes that visible instead of pretending the
+    20-name verdict still applies.
+    """
+    from live.config import RESEARCH_UNIVERSE, UNIVERSE
+    base = rule_hash(name)
+    if base == "unknown" or set(UNIVERSE) == set(RESEARCH_UNIVERSE):
+        return base
+    return f"{base}__expanded{len(UNIVERSE)}_UNVALIDATED"
+
+
 def available() -> str:
     """Declared/intended scorer, from the presence of the model artifact."""
     return "h3" if MODEL_PATH.exists() else "momentum"

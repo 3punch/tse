@@ -14,10 +14,10 @@ import glob
 import os
 from pathlib import Path
 
+import jdatetime
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
-import jdatetime
 
 ROOT = Path(".")
 OUT = ROOT / "data" / "processed" / "features_stage1.parquet"
@@ -31,6 +31,11 @@ SECTOR = {
     "فولاد": "Felez", "مارون": "Petrochemic", "میدکو": "Felez",
     "وامید": "Bank", "وبملت": "Bank", "وغدیر": "Felez", "پارس": "Petrochemic",
     "پارسان": "Petrochemic", "کچاد": "Felez", "کگل": "Felez", "کگهر": "Felez",
+    # Expanded live watch universe. Sectors are display/feature defaults only;
+    # none of these names are in the frozen research panel.
+    "دجابر": "Drug", "وبصادر": "Bank", "وتجارت": "Bank", "وزمین": "Bank",
+    "وپارس": "Bank", "خساپا": "Khodro", "فخوز": "Felez", "کاوه": "Felez",
+    "شبصیر": "Petrochemic", "شمس": "Energy", "زنگان": "Felez", "لوتوس": "Other",
 }
 
 

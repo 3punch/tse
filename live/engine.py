@@ -246,7 +246,7 @@ def cycle(verbose: bool = True, llm_client=None) -> dict:
         # The audit trail must record the rule that RAN, not the one that was
         # merely available. score() falls back to momentum when the model cannot
         # load; scorer.rule_hash() with no argument would still say "h3".
-        rule = scorer.rule_hash(scorer_name)
+        rule = scorer.live_rule_hash(scorer_name)
         result["rule_hash"] = rule
         if scores.empty:
             _state["last_error"] = "no scores — not enough price history"

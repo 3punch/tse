@@ -31,7 +31,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import phase1_features as p1  # noqa: E402
+import phase1_features as p1
 
 BAND = p1.BAND
 SECTOR = p1.SECTOR
@@ -51,13 +51,25 @@ def _load_macro() -> tuple[pd.Series, pd.Series]:
             usd[~usd.index.duplicated()].sort_index())
 
 
+MIN_HISTORY_SESSIONS = 20
+
+
 def _daily_history(symbols: list[str]) -> dict[str, pd.DataFrame]:
-    """Per-symbol daily aggregates from the 5-minute history."""
+    """Per-symbol daily aggregates from the 5-minute history.
+
+    A newly listed symbol can have a parquet file with only pre-open/zero-volume
+    bars. `daily_from_bars` correctly returns no sessions for it; including an
+    empty frame here broke the cross-sectional sector mapping. Require the
+    same 20 sessions the 20-day momentum feature itself needs.
+    """
     out = {}
     for s in symbols:
         f = ROOT / "final_5min" / f"{s}.parquet"
-        if f.exists():
-            out[s] = p1.daily_from_bars(str(f))
+        if not f.exists():
+            continue
+        daily = p1.daily_from_bars(str(f))
+        if len(daily) >= MIN_HISTORY_SESSIONS:
+            out[s] = daily
     return out
 
 

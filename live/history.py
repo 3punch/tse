@@ -32,7 +32,7 @@ from pathlib import Path
 import pandas as pd
 
 from live import db
-from live.config import INS_CODES, ROOT
+from live.config import INS_CODES, NEW_SYMBOLS, ROOT
 
 PANEL = ROOT / "data" / "processed" / "panel_v2.parquet"
 
@@ -133,6 +133,53 @@ def backfill(force: bool = False, verbose: bool = True, *,
               f"{sessions:,} sessions ({rng[0]} .. {rng[1]})")
         if remaining:
             print(f"  WARNING: {remaining:,} pairs still missing")
+    return out
+
+
+def backfill_watch(verbose: bool = True, *, db_path: Path | str | None = None,
+                   watch_dir: Path | str | None = None) -> dict:
+    """Seed bars_daily for NEW_SYMBOLS from their downloaded 5-min files.
+
+    The 20-name research panel is untouched. This only gives the expanded live
+    watch universe enough daily history for charts and the momentum scorer.
+    """
+    import sys
+    source_dir = Path(watch_dir) if watch_dir else ROOT / "final_5min"
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import phase1_features as p1
+
+    connect = (lambda: db.connect(db_path)) if db_path else db.connect
+    db.init(db_path) if db_path else db.init()
+    inserted = 0
+    symbols_done = []
+    with connect() as con:
+        for sym in NEW_SYMBOLS:
+            f = source_dir / f"{sym}.parquet"
+            if not f.exists():
+                continue
+            con.execute(
+                "INSERT OR IGNORE INTO instruments (ins_code, symbol, name) "
+                "VALUES (?,?,NULL)", (INS_CODES[sym], sym))
+            daily = p1.daily_from_bars(str(f))
+            rows = []
+            for date, r in daily.iterrows():
+                rows.append((
+                    INS_CODES[sym], int(date.strftime("%Y%m%d")),
+                    float(r["open"]), float(r["high"]), float(r["low"]),
+                    float(r["close"]), float(r["vwap"]) if pd.notna(r["vwap"]) else None,
+                    float(r["volume"]), float(r["value"]),
+                    float(r["trade_count"]), None,
+                ))
+            if rows:
+                before = con.total_changes
+                con.executemany(INSERT, rows)
+                inserted += con.total_changes - before
+                symbols_done.append(sym)
+    out = {"ok": True, "symbols": symbols_done, "inserted": inserted,
+           "expected_symbols": len(NEW_SYMBOLS)}
+    if verbose:
+        print(f"watch backfill: {len(symbols_done)}/{len(NEW_SYMBOLS)} symbols, "
+              f"{inserted:,} new daily bars")
     return out
 
 

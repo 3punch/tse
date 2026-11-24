@@ -18,12 +18,23 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 # --------------------------------------------------------------------------
 # 20 names, sorted, exactly the panel_v2 universe. Kept explicit rather than
 # read from the parquet so the platform can start before any data exists.
-UNIVERSE = [
+# The 20-name panel on which every frozen research verdict was produced.
+RESEARCH_UNIVERSE = [
     "بپاس", "تاپیکو", "خودرو", "شبندر", "شتران",
     "شستا", "شپنا", "فارس", "فملی", "فولاد",
     "مارون", "میدکو", "وامید", "وبملت", "وغدیر",
     "پارس", "پارسان", "کچاد", "کگل", "کگهر",
 ]
+
+# Additional symbols are live watch/decision candidates only. They never enter
+# the frozen benchmark panel unless a NEW pre-registered study is written.
+NEW_SYMBOLS = [
+    "دجابر", "وبصادر", "وتجارت", "وزمین", "وپارس",
+    "خساپا", "فخوز", "کاوه", "شبصیر", "شمس",
+    "زنگان", "لوتوس",
+]
+
+UNIVERSE = RESEARCH_UNIVERSE + NEW_SYMBOLS
 
 # Gold and USD are not exchange-traded instruments; they enter as benchmarks.
 BENCHMARKS = ["GOLD", "USD"]
@@ -55,6 +66,19 @@ INS_CODES = {
     "کچاد": "18027801615184692",
     "کگل": "35700344742885862",
     "کگهر": "30703140537034664",
+    # New live watch symbols — resolved from cdn.tsetmc.com on 2026-11-24.
+    "دجابر": "33406621820337161",
+    "وبصادر": "28320293733348826",
+    "وتجارت": "63917421733088077",
+    "وزمین": "3852095410555234",
+    "وپارس": "33293588228706998",
+    "خساپا": "44891482026867833",
+    "فخوز": "28864540805361867",
+    "کاوه": "60350996279289099",
+    "شبصیر": "68517032834363488",
+    "شمس": "59522975635235187",
+    "زنگان": "67170215467608124",
+    "لوتوس": "59142194115401696",
 }
 
 # --------------------------------------------------------------------------

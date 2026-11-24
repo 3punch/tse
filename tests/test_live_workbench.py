@@ -357,13 +357,13 @@ def test_overview_reports_actual_scorer(client):
     assert "scorer_actual" in m
     assert "scorer_declared" in m
     assert "trading_enabled" in m
-    assert m["rule_hash"] == scorer.rule_hash(m["scorer_actual"])
+    assert m["rule_hash"] == scorer.live_rule_hash(m["scorer_actual"])
 
 
 @pytest.mark.realdata
 def test_symbols_have_scores_and_history(client):
     s = client.get("/api/symbols").json()["symbols"]
-    assert len(s) == 20
+    assert len(s) >= 20
     assert all("n_bars" in x for x in s)
     assert any(x["score"] for x in s)
 

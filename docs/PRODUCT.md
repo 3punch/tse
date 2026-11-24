@@ -16,6 +16,7 @@ general users. The research workbench remains available at `/workbench`.
 
 ## کاربر چه چیزی میگیرد
 
+0. Live universe: 20 frozen research symbols + 12 expanded watch symbols (32 total).
 1. Personal profile: experience, goal, horizon, comfort level.
 2. Watchlist: user-selected symbols persisted in
    `runtime_config/product_profile.json`.

@@ -51,7 +51,7 @@ from live import (
     strategies,
     symbols,
 )
-from live.config import HORIZON, POLL_SECONDS, UNIVERSE
+from live.config import HORIZON, NEW_SYMBOLS, POLL_SECONDS, RESEARCH_UNIVERSE, UNIVERSE
 
 STATIC = Path(__file__).parent / "static"
 _stop = threading.Event()
@@ -84,6 +84,11 @@ async def lifespan(app: FastAPI):
     except Exception as e:                                        # noqa: BLE001
         _startup["backfill"] = {"ok": False, "error": f"{type(e).__name__}: {e}"}
         print(f"[startup] BACKFILL ERROR: {type(e).__name__}: {e}", flush=True)
+    try:
+        _startup["watch_backfill"] = history.backfill_watch(verbose=False)
+    except Exception as e:                                        # noqa: BLE001
+        _startup["watch_backfill"] = {"ok": False,
+                                      "error": f"{type(e).__name__}: {e}"}
     try:
         with db.connect() as con:
             n = con.execute("SELECT COUNT(*) FROM news_symbols").fetchone()[0]
@@ -147,7 +152,7 @@ def _meta(con) -> dict:
         "scorer_declared": scorer.available(),
         "scorer_actual": actual,
         "scorer_requested": settings["scorer"],
-        "rule_hash": scorer.rule_hash(actual),
+        "rule_hash": scorer.live_rule_hash(actual),
         "active_strategy": settings["scorer"],
         "sleeve": cfg["sleeve"],
         "horizon": HORIZON,
@@ -458,6 +463,11 @@ def api_config_get():
         "settings": c["settings"],
         "tunables": explain.enriched_tunables(),
         "goals": strategies.GOALS,
+        "universes": {
+            "research": RESEARCH_UNIVERSE,
+            "new": NEW_SYMBOLS,
+            "live": UNIVERSE,
+        },
         "frozen": c["frozen"],
         "context": c["context"],
     })

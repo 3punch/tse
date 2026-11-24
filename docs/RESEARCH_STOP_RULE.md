@@ -58,3 +58,11 @@ explicitly out of scope.
 - Latest local commits before this file: `fdfbece`, `5e45fdc`.
 - Clone/test instructions: `docs/CLONE_TEST.md`.
 - Detailed experiment log: `docs/KAGGLE_EXPERIMENTS.md`.
+
+
+## 2026-11-24 clarification — expanded live watch universe
+
+Twelve additional symbols were added to the live watch/decision universe only.
+The frozen 20-name research panel, benchmark, trial registry and verdict are
+unchanged. Live rule hashes carry `__expanded32_UNVALIDATED` so a paper
+decision cannot be mistaken for the frozen research rule.

@@ -98,7 +98,20 @@ Live verification after rebuild:
 `/api/advisor`, `/api/trials`, `/api/scripts/audit`, `/api/benchmark` and
 `/api/config` all returned 200; `/api/symbols` returns 20 rows in ~0.16 s.
 
+## Expanded universe drift
+
+The live universe now contains 32 symbols: the frozen 20 plus 12 watch-only
+names. Cross-sectional features and rank pools therefore differ from the
+frozen research rule. Paper decisions carry
+
+```text
+*_expanded32_UNVALIDATED
+```
+
+rule hashes. The benchmark and research verdict remain on the 20-name panel.
+
 ## Important limitation
+
 
 G1 proves process and audit correctness. It does **not** show profitability.
 Gate G2 (net-of-cost performance vs gold) needs a separate pre-registration and

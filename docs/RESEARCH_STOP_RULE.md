@@ -62,7 +62,7 @@ explicitly out of scope.
 
 ## 2026-11-24 clarification — expanded live watch universe
 
-Twelve additional symbols were added to the live watch/decision universe only.
+Fourteen additional symbols were added to the live watch/decision universe only.
 The frozen 20-name research panel, benchmark, trial registry and verdict are
-unchanged. Live rule hashes carry `__expanded32_UNVALIDATED` so a paper
+unchanged. Live rule hashes carry `__expanded34_UNVALIDATED` so a paper
 decision cannot be mistaken for the frozen research rule.

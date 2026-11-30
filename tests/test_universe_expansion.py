@@ -13,8 +13,8 @@ def test_research_universe_is_still_frozen_at_twenty():
 
 
 def test_new_symbols_are_watch_only_and_resolvable():
-    assert len(NEW_SYMBOLS) == 12
-    assert len(set(NEW_SYMBOLS)) == 12
+    assert len(NEW_SYMBOLS) == 14
+    assert len(set(NEW_SYMBOLS)) == 14
     assert not set(NEW_SYMBOLS) & set(RESEARCH_UNIVERSE)
     for s in NEW_SYMBOLS:
         assert INS_CODES[s].isdigit(), s
@@ -22,8 +22,8 @@ def test_new_symbols_are_watch_only_and_resolvable():
 
 
 def test_universe_has_no_duplicates_and_full_ins_codes():
-    assert len(UNIVERSE) == 32
-    assert len(set(UNIVERSE)) == 32
+    assert len(UNIVERSE) == 34
+    assert len(set(UNIVERSE)) == 34
     assert all(s in INS_CODES for s in UNIVERSE)
 
 
@@ -32,7 +32,7 @@ def test_live_rule_hash_marks_expansion_as_unvalidated():
     from live import scorer
     assert scorer.rule_hash("h3") == "h3_triple_barrier_v1"
     assert scorer.live_rule_hash("h3") == \
-        "h3_triple_barrier_v1__expanded32_UNVALIDATED"
+        "h3_triple_barrier_v1__expanded34_UNVALIDATED"
 
 
 

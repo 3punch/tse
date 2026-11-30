@@ -54,7 +54,7 @@ article blockquote{border-right:3px solid var(--accent);margin:10px 0;padding:6p
 <main>
 <div class="cover">
 <h1>ALL DOCUMENTATION — TSE Research</h1>
-<p class="lead">تولیدشده در 2026-11-24 از کامیت <code>9862479</code>. منابع اصلی همان فایلهای داخل مخزناند؛ این نسخه فقط یک بستهٔ خواندنی و قابلجستجو است.</p>
+<p class="lead">تولیدشده در 2026-11-30 از کامیت <code>42faef6</code>. منابع اصلی همان فایلهای داخل مخزناند؛ این نسخه فقط یک بستهٔ خواندنی و قابلجستجو است.</p>
 <div class="kpis">
 <div class="kpi"><b>107</b> سند Markdown یکتا</div>
 <div class="kpi"><b>3</b> سند HTML یکتا</div>
@@ -102,7 +102,7 @@ article blockquote{border-right:3px solid var(--accent);margin:10px 0;padding:6p
 <a href="#doc-010"><code>docs/AI_CONSULTATION_BRIEF.md</code></a> استفاده کنید.</p>
 <p>نسخهٔ یکفایلی و قابلجستجوی <strong>تمام مستندات</strong> (Markdown + HTML) در
 <a href="ALL_DOCUMENTATION.html"><code>ALL_DOCUMENTATION.html</code></a> است.</p>
-<p>دادهٔ ۵ دقیقهای ۱۲ نماد تازه به رصد زنده اضافه شد؛ حکم research روی همان ۲۰ نماد frozen باقی میماند.
+<p>دادهٔ ۵ دقیقهای ۱۴ نماد تازه به رصد زنده اضافه شد؛ حکم research روی همان ۲۰ نماد frozen باقی میماند.
 جزئیات در <a href="#doc-075"><code>docs/UNIVERSE.md</code></a>.</p>
 <p>راهنمای تنظیم هدفمند پارامترها و پیشنمایش بدون ذخیره در
 <a href="#doc-076"><code>docs/UX_GOALS.md</code></a> است.</p>
@@ -10887,10 +10887,10 @@ only when migrating a legacy WAL DB; every connection sets <code>busy_timeout</c
 <code>/api/advisor</code>, <code>/api/trials</code>, <code>/api/scripts/audit</code>, <code>/api/benchmark</code> and
 <code>/api/config</code> all returned 200; <code>/api/symbols</code> returns 20 rows in ~0.16 s.</p>
 <h2>Expanded universe drift</h2>
-<p>The live universe now contains 32 symbols: the frozen 20 plus 12 watch-only
+<p>The live universe now contains 34 symbols: the frozen 20 plus 14 watch-only
 names. Cross-sectional features and rank pools therefore differ from the
 frozen research rule. Paper decisions carry</p>
-<pre><code class="language-text">*_expanded32_UNVALIDATED
+<pre><code class="language-text">*_expanded34_UNVALIDATED
 </code></pre>
 <p>rule hashes. The benchmark and research verdict remain on the 20-name panel.</p>
 <h2>Important limitation</h2>
@@ -20256,7 +20256,7 @@ general users. The research workbench remains available at <code>/workbench</cod
 <p>این محصول فروشندهٔ سیگنال معاملاتی نیست. شواهد فعلی چنین ادعایی را تأیید نمیکنند و عوض کردن برچسب، حقیقت را عوض نمیکند.</p>
 <h2>کاربر چه چیزی میگیرد</h2>
 <ol start="0">
-<li>Live universe: 20 frozen research symbols + 12 expanded watch symbols (32 total).</li>
+<li>Live universe: 20 frozen research symbols + 14 expanded watch symbols (32 total).</li>
 <li>Personal profile: experience, goal, horizon, comfort level.</li>
 <li>Watchlist: user-selected symbols persisted in
 <code>runtime_config/product_profile.json</code>.</li>
@@ -21359,9 +21359,9 @@ explicitly out of scope.</p>
 <li>Detailed experiment log: <code>docs/KAGGLE_EXPERIMENTS.md</code>.</li>
 </ul>
 <h2>2026-11-24 clarification — expanded live watch universe</h2>
-<p>Twelve additional symbols were added to the live watch/decision universe only.
+<p>Fourteen additional symbols were added to the live watch/decision universe only.
 The frozen 20-name research panel, benchmark, trial registry and verdict are
-unchanged. Live rule hashes carry <code>__expanded32_UNVALIDATED</code> so a paper
+unchanged. Live rule hashes carry <code>__expanded34_UNVALIDATED</code> so a paper
 decision cannot be mistaken for the frozen research rule.</p>
 </article></div>
 </details><details class="doc" id="doc-073">
@@ -21880,12 +21880,12 @@ nothing left to arbitrage, and 2026 shows what happens if you keep going.</li>
 </tr>
 <tr>
   <td><code>NEW_SYMBOLS</code></td>
-  <td style="text-align:right">۱۲</td>
+  <td style="text-align:right">۱۴</td>
   <td>نمادهای تازه برای رصد و تصمیم کاغذی زنده</td>
 </tr>
 <tr>
   <td><code>UNIVERSE</code></td>
-  <td style="text-align:right">۳۲</td>
+  <td style="text-align:right">۳۴</td>
   <td>ترکیب این دو، فقط برای موتور زنده و محصول</td>
 </tr>
 </tbody>
@@ -21893,7 +21893,7 @@ nothing left to arbitrage, and 2026 shows what happens if you keep going.</li>
 <p>نمادهای تازه:</p>
 <pre><code class="language-text">دجابر، وبصادر، وتجارت، وزمین، وپارس،
 خساپا، فخوز، کاوه، شبصیر، شمس،
-زنگان، لوتوس
+زنگان، لوتوس، سینرژی، عیار
 </code></pre>
 <h2>چرا research جدا ماند؟</h2>
 <p>حکم نهایی پروژه بر اساس همان ۲۰ سهم و <code>data/processed/panel_v2.parquet</code> گرفته شد.</p>
@@ -21920,7 +21920,7 @@ data/raw/expanded_5min/manifest.json
 <p>اسکریپت:</p>
 <ul>
 <li>سالهای ۱۴۰۰ تا ۱۴۰۵ را با <code>algotik_tse</code> میگیرد؛</li>
-<li>سالهای موجود را رد میکند (قابلِادامه)；</li>
+<li>سالهای موجود را رد میکند (قابل ادامه)；</li>
 <li>DateTime را نرمال میکند؛</li>
 <li>timestampهای تکراری را حذف میکند؛</li>
 <li>yearlyها را به <code>final_5min/&lt;symbol&gt;.parquet</code> merge میکند.</li>
@@ -21939,27 +21939,33 @@ history.backfill_watch()  # expanded symbols — live only
 <p><code>tests/test_universe_expansion.py</code>:</p>
 <ul>
 <li>research universe دقیقاً ۲۰ است؛</li>
-<li>UNIVERSE دقیقاً ۳۲ بدون تکرار است؛</li>
+<li>UNIVERSE دقیقاً ۳۴ بدون تکرار است؛</li>
 <li>تمام نمادها insCode و sector دارند؛</li>
 <li>نمادهای new وارد research panel نشدهاند.</li>
 </ul>
 <h2>هش قانون زنده</h2>
 <p>چون نمادهای تازه وارد محاسبهٔ cross-sectional و رتبهبندی زنده میشوند،
 هش قانون زنده هم عوض شد:</p>
-<pre><code class="language-text">h3_triple_barrier_v1__expanded32_UNVALIDATED
-baseline_momentum_v1__expanded32_UNVALIDATED
+<pre><code class="language-text">h3_triple_barrier_v1__expanded34_UNVALIDATED
+baseline_momentum_v1__expanded34_UNVALIDATED
 </code></pre>
 <p>یعنی حتی اگر همان فایل مدل <code>h3.cbm</code> بارگذاری شود، تصمیم زنده <strong>همان قانون
 frozen ۲۰سهمی نیست</strong>. حکم benchmark و verdict پژوهشی بدون تغییر میمانند.</p>
-<h2>وضعیت فعلی</h2>
+<h2>کش feature</h2>
 <p>بعد از اتمام download:</p>
 <ul>
-<li>موتور زنده ۳۲ نماد را poll میکند؛</li>
-<li>محصول ۳۲ نماد را نشان میدهد؛</li>
+<li>موتور زنده ۳۴ نماد را poll میکند؛</li>
+<li>محصول ۳۴ نماد را نشان میدهد؛</li>
 <li>h3/model scores برای نمادهایی که دادهٔ ۵ دقیقهای کافی دارند در دسترساند؛</li>
 <li>حکم benchmark بدون تغییر باقی میماند.</li>
 <li><code>وزمین</code> فقط ۲۸۵ کندل ۵دقیقهای دارد و چون کمتر از ۲۰ جلسهٔ معاملهای دارد، وارد محاسبات h3 نمیشود؛ ولی در رصد زنده هست.</li>
 </ul>
+<h2>کش feature</h2>
+<p><code>live/features.py</code> daily aggregates را یکبار از ۵دقیقهایها میسازد و در
+<code>data/processed/daily_from_bars_cache.parquet</code> ذخیره میکند.کلید کش، اندازه و
+mtime دقیق هر فایل منبع است؛ هر فایل تازه یا جایگزینشده باعث rebuild خودکار میشود.</p>
+<p>با ۳۴ نماد و ۱٫۵ میلیون کندل،cold build حدود ۱۷ ثانیه وwarm build حدود ۱ ثانیه است.
+بدون کش، <code>/api/symbols</code> رویbind mount داکر تا چند دقیقه طول میکشید.</p>
 </article></div>
 </details><details class="doc" id="doc-076">
 <summary><span class="num">076</span><span class="ptitle">docs/UX_GOALS.md</span><span class="grp">docs</span></summary>

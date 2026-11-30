@@ -22,7 +22,10 @@ Live sessions are appended on top of the 5-minute history:
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import sys
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -52,25 +55,81 @@ def _load_macro() -> tuple[pd.Series, pd.Series]:
 
 
 MIN_HISTORY_SESSIONS = 20
+DAILY_CACHE = ROOT / "data" / "processed" / "daily_from_bars_cache.parquet"
+_DAILY_CACHE_LOCK = threading.Lock()
 
 
-def _daily_history(symbols: list[str]) -> dict[str, pd.DataFrame]:
-    """Per-symbol daily aggregates from the 5-minute history.
-
-    A newly listed symbol can have a parquet file with only pre-open/zero-volume
-    bars. `daily_from_bars` correctly returns no sessions for it; including an
-    empty frame here broke the cross-sectional sector mapping. Require the
-    same 20 sessions the 20-day momentum feature itself needs.
-    """
+def _bar_signatures(symbols: list[str]) -> dict[str, dict]:
     out = {}
     for s in symbols:
         f = ROOT / "final_5min" / f"{s}.parquet"
-        if not f.exists():
-            continue
-        daily = p1.daily_from_bars(str(f))
-        if len(daily) >= MIN_HISTORY_SESSIONS:
-            out[s] = daily
+        if f.exists():
+            st = f.stat()
+            out[s] = {"size": st.st_size, "mtime_ns": st.st_mtime_ns}
     return out
+
+
+def _read_daily_cache(symbols: list[str], sigs: dict[str, dict]) -> dict[str, pd.DataFrame] | None:
+    manifest = DAILY_CACHE.with_suffix(".json")
+    if not DAILY_CACHE.exists() or not manifest.exists():
+        return None
+    try:
+        meta = json.loads(manifest.read_text(encoding="utf-8"))
+        if meta.get("version") != 1 or meta.get("files") != sigs:
+            return None
+        df = pd.read_parquet(DAILY_CACHE)
+        df["date"] = pd.to_datetime(df["date"])
+        return {s: g.set_index("date").sort_index().drop(columns="symbol")
+                for s, g in df[df["symbol"].isin(symbols)].groupby("symbol")}
+    except Exception:                                            # noqa: BLE001
+        return None
+
+
+def _write_daily_cache(out: dict[str, pd.DataFrame], sigs: dict[str, dict]) -> None:
+    if not out:
+        return
+    DAILY_CACHE.parent.mkdir(parents=True, exist_ok=True)
+    frames = []
+    for sym, d in out.items():
+        tmp = d.reset_index().rename(columns={"index": "date"})
+        tmp["symbol"] = sym
+        frames.append(tmp)
+    df = pd.concat(frames, ignore_index=True)
+    tmp = DAILY_CACHE.with_suffix(".parquet.tmp")
+    df.to_parquet(tmp, engine="pyarrow", compression="zstd", index=False)
+    os.replace(tmp, DAILY_CACHE)
+    DAILY_CACHE.with_suffix(".json").write_text(
+        json.dumps({"version": 1, "files": sigs}, ensure_ascii=False),
+        encoding="utf-8")
+
+
+def _daily_history(symbols: list[str]) -> dict[str, pd.DataFrame]:
+    """Per-symbol daily aggregates, cached on the exact 5-minute file versions.
+
+    Re-reading 1.5M bars from the bind-mounted `final_5min` directory on every
+    score call made the 34-symbol endpoint take minutes. The cache is invalidated
+    by (size, mtime_ns) of every source file, so a new/replaced parquet forces a
+    clean rebuild. Sparse new symbols with fewer than 20 traded sessions are
+    skipped, as the 20-day momentum feature needs that much history.
+    """
+    sigs = _bar_signatures(symbols)
+    cached = _read_daily_cache(symbols, sigs)
+    if cached is not None:
+        return cached
+    with _DAILY_CACHE_LOCK:
+        cached = _read_daily_cache(symbols, sigs)
+        if cached is not None:
+            return cached
+        out = {}
+        for s in symbols:
+            if s not in sigs:
+                continue
+            f = ROOT / "final_5min" / f"{s}.parquet"
+            daily = p1.daily_from_bars(str(f))
+            if len(daily) >= MIN_HISTORY_SESSIONS:
+                out[s] = daily
+        _write_daily_cache(out, sigs)
+        return out
 
 
 def _append_live(per_symbol: dict[str, pd.DataFrame]) -> None:

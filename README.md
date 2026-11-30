@@ -52,7 +52,7 @@ docker compose up --build -d
 نسخهٔ یکفایلی و قابلجستجوی **تمام مستندات** (Markdown + HTML) در
 [`ALL_DOCUMENTATION.html`](ALL_DOCUMENTATION.html) است.
 
-دادهٔ ۵ دقیقهای ۱۲ نماد تازه به رصد زنده اضافه شد؛ حکم research روی همان ۲۰ نماد frozen باقی میماند.
+دادهٔ ۵ دقیقهای ۱۴ نماد تازه به رصد زنده اضافه شد؛ حکم research روی همان ۲۰ نماد frozen باقی میماند.
 جزئیات در [`docs/UNIVERSE.md`](docs/UNIVERSE.md).
 
 راهنمای تنظیم هدفمند پارامترها و پیشنمایش بدون ذخیره در

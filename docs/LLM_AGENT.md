@@ -100,12 +100,12 @@ Live verification after rebuild:
 
 ## Expanded universe drift
 
-The live universe now contains 32 symbols: the frozen 20 plus 12 watch-only
+The live universe now contains 34 symbols: the frozen 20 plus 14 watch-only
 names. Cross-sectional features and rank pools therefore differ from the
 frozen research rule. Paper decisions carry
 
 ```text
-*_expanded32_UNVALIDATED
+*_expanded34_UNVALIDATED
 ```
 
 rule hashes. The benchmark and research verdict remain on the 20-name panel.

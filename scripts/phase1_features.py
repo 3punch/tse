@@ -36,6 +36,7 @@ SECTOR = {
     "دجابر": "Drug", "وبصادر": "Bank", "وتجارت": "Bank", "وزمین": "Bank",
     "وپارس": "Bank", "خساپا": "Khodro", "فخوز": "Felez", "کاوه": "Felez",
     "شبصیر": "Petrochemic", "شمس": "Energy", "زنگان": "Felez", "لوتوس": "Other",
+    "سینرژی": "Other", "عیار": "GoldFund",
 }
 
 

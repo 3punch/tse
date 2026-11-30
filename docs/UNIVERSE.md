@@ -5,15 +5,15 @@
 | universe | تعداد | کار |
 |---|---:|---|
 | `RESEARCH_UNIVERSE` | ۲۰ | همان پنل ۲۰سهمی که تمام حکمهای پژوهشی روی آن ثبت شدهاند |
-| `NEW_SYMBOLS` | ۱۲ | نمادهای تازه برای رصد و تصمیم کاغذی زنده |
-| `UNIVERSE` | ۳۲ | ترکیب این دو، فقط برای موتور زنده و محصول |
+| `NEW_SYMBOLS` | ۱۴ | نمادهای تازه برای رصد و تصمیم کاغذی زنده |
+| `UNIVERSE` | ۳۴ | ترکیب این دو، فقط برای موتور زنده و محصول |
 
 نمادهای تازه:
 
 ```text
 دجابر، وبصادر، وتجارت، وزمین، وپارس،
 خساپا، فخوز، کاوه، شبصیر، شمس،
-زنگان، لوتوس
+زنگان، لوتوس، سینرژی، عیار
 ```
 
 ## چرا research جدا ماند؟
@@ -50,7 +50,7 @@ data/raw/expanded_5min/manifest.json
 اسکریپت:
 
 - سالهای ۱۴۰۰ تا ۱۴۰۵ را با `algotik_tse` میگیرد؛
-- سالهای موجود را رد میکند (قابلِادامه)；
+- سالهای موجود را رد میکند (قابل ادامه)；
 - DateTime را نرمال میکند؛
 - timestampهای تکراری را حذف میکند؛
 - yearlyها را به `final_5min/<symbol>.parquet` merge میکند.
@@ -78,7 +78,7 @@ history.backfill_watch()  # expanded symbols — live only
 `tests/test_universe_expansion.py`:
 
 - research universe دقیقاً ۲۰ است؛
-- UNIVERSE دقیقاً ۳۲ بدون تکرار است؛
+- UNIVERSE دقیقاً ۳۴ بدون تکرار است؛
 - تمام نمادها insCode و sector دارند؛
 - نمادهای new وارد research panel نشدهاند.
 
@@ -88,19 +88,28 @@ history.backfill_watch()  # expanded symbols — live only
 هش قانون زنده هم عوض شد:
 
 ```text
-h3_triple_barrier_v1__expanded32_UNVALIDATED
-baseline_momentum_v1__expanded32_UNVALIDATED
+h3_triple_barrier_v1__expanded34_UNVALIDATED
+baseline_momentum_v1__expanded34_UNVALIDATED
 ```
 
 یعنی حتی اگر همان فایل مدل `h3.cbm` بارگذاری شود، تصمیم زنده **همان قانون
 frozen ۲۰سهمی نیست**. حکم benchmark و verdict پژوهشی بدون تغییر میمانند.
 
-## وضعیت فعلی
+## کش feature
 
 بعد از اتمام download:
 
-- موتور زنده ۳۲ نماد را poll میکند؛
-- محصول ۳۲ نماد را نشان میدهد؛
+- موتور زنده ۳۴ نماد را poll میکند؛
+- محصول ۳۴ نماد را نشان میدهد؛
 - h3/model scores برای نمادهایی که دادهٔ ۵ دقیقهای کافی دارند در دسترساند؛
 - حکم benchmark بدون تغییر باقی میماند.
 - `وزمین` فقط ۲۸۵ کندل ۵دقیقهای دارد و چون کمتر از ۲۰ جلسهٔ معاملهای دارد، وارد محاسبات h3 نمیشود؛ ولی در رصد زنده هست.
+
+## کش feature
+
+`live/features.py` daily aggregates را یکبار از ۵دقیقهایها میسازد و در
+`data/processed/daily_from_bars_cache.parquet` ذخیره میکند.کلید کش، اندازه و
+mtime دقیق هر فایل منبع است؛ هر فایل تازه یا جایگزینشده باعث rebuild خودکار میشود.
+
+با ۳۴ نماد و ۱٫۵ میلیون کندل،cold build حدود ۱۷ ثانیه وwarm build حدود ۱ ثانیه است.
+بدون کش، `/api/symbols` رویbind mount داکر تا چند دقیقه طول میکشید.

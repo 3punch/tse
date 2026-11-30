@@ -21,12 +21,31 @@ def _write(path, sessions):
     pd.DataFrame(rows).to_parquet(path, index=False)
 
 
-def test_sparse_symbol_is_skipped(tmp_path, monkeypatch):
+def _setup(tmp_path, monkeypatch):
     monkeypatch.setattr(features, "ROOT", tmp_path)
-    (tmp_path / "final_5min").mkdir()
+    monkeypatch.setattr(features, "DAILY_CACHE",
+                        tmp_path / "data" / "processed" / "cache.parquet")
+    (tmp_path / "final_5min").mkdir(exist_ok=True)
     _write(tmp_path / "final_5min" / "good.parquet", 25)
     _write(tmp_path / "final_5min" / "sparse.parquet", 3)
 
+
+def test_sparse_symbol_is_skipped(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch)
     out = features._daily_history(["good", "sparse"])
     assert list(out) == ["good"]
     assert len(out["good"]) >= features.MIN_HISTORY_SESSIONS
+
+
+def test_daily_cache_reuses_file_versions(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch)
+    first = features._daily_history(["good"])
+    assert features.DAILY_CACHE.exists()
+    second = features._daily_history(["good"])
+    pd.testing.assert_frame_equal(first["good"], second["good"])
+
+    # Touching a source file invalidates the cache.
+    p = tmp_path / "final_5min" / "good.parquet"
+    p.write_bytes(p.read_bytes())
+    third = features._daily_history(["good"])
+    pd.testing.assert_frame_equal(first["good"], third["good"])

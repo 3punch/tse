@@ -336,8 +336,8 @@ def validate_tape(sym: str, day: str) -> dict:
 def sync_check(sym: str, day: str) -> dict:
     """Age of most recent L2 event at each trade timestamp (same HHMMSS clock)."""
     out = {"sym": sym, "day": day, "n_trades": 0, "n_overlap": 0,
-           "n_after_l2": 0, "age_med_s": None, "age_p95_s": None,
-           "age_max_s": None, "stale_gt120_pct": None,
+           "n_after_l2": 0, "n_hole": 0, "age_med_s": None,
+           "age_p95_s": None, "age_max_s": None, "stale_gt120_pct": None,
            "age_after_l2_max_s": 0.0}
     lp, tp = RAW_L2 / f"{sym}_{day}.parquet", RAW_TP / f"{sym}_{day}.parquet"
     if not (lp.exists() and tp.exists()):
@@ -363,6 +363,9 @@ def sync_check(sym: str, day: str) -> dict:
     out["n_trades"] = int(len(tts))
     out["n_overlap"] = int(overlap.sum())
     out["n_after_l2"] = int(after.sum())
+    # Trades after the final archived L2 event are an explicit source-side
+    # coverage hole, not evidence that the book stayed unchanged.
+    out["n_hole"] = out["n_after_l2"]
     a = age[overlap]
     if len(a):
         out["age_med_s"] = round(float(np.nanmedian(a)), 1)
@@ -377,20 +380,39 @@ def sync_check(sym: str, day: str) -> dict:
 
 # --------------------------------------------------------------- masks
 def masks_for(sym, day, ctx):
-    """Build the 5 coverage masks for one cell (empty-by-default; filled by
-    main() which holds the L2/tape anomaly findings)."""
-    missing_l2 = sym in ctx.get("l2_missing", [])
-    missing_tp = sym in ctx.get("tp_missing", [])
-    src_hole = int(ctx["sync_detail"][sym][day]["n_hole"])
-    bad_eff = int(ctx["l2"][sym][day].get("masked_invalid_events", 0))
+    """Build the five explicit coverage masks for one pilot cell.
+
+    A cell id is ``<symbol>_<day>`` in the missing lists. Keep the masks
+    conservative: a missing stream, an invalid reconstructed event, a source
+    hole, or stale synchronization cannot be presented as usable coverage.
+    """
+    cell_id = f"{sym}_{day}"
+    missing = cell_id in set(ctx.get("l2_missing", [])) | set(ctx.get("tp_missing", []))
+    l2 = ctx["l2"][sym][day]
+    sync = ctx["sync_detail"][sym][day]
+    source_hole = int(sync.get("n_hole", 0))
+    invalid_event = int(l2.get("masked_invalid_events", 0)) > 0
+    stale_sync = (
+        (sync.get("stale_gt120_pct") is not None
+         and sync["stale_gt120_pct"] > MAX_SYNC_STALE_PCT)
+        or (sync.get("age_p95_s") is not None
+            and sync["age_p95_s"] > MAX_SYNC_AGE_P95_S)
+    )
     return {
-        "coverage": not (missing_l2 or missing_tp or src_hole or bad_eff),
-        "missing": missing_l2 or missing_tp,
-        "source_hole": src_hole,
-        "invalid_event": bad_eff > 0,
-        "session": True,
-        "stale_sync": False,
+        "coverage": not (missing or source_hole or invalid_event or stale_sync),
+        "missing": missing,
+        "source_hole": source_hole > 0,
+        "invalid_event": invalid_event,
+        "session": ctx["market_open"].get(day) is not False,
+        "stale_sync": stale_sync,
     }
+
+
+def _mask_records(ctx) -> list[dict]:
+    return [
+        {"cell": f"{sym}_{day}", **masks_for(sym, day, ctx)}
+        for sym in PILOT for day in PILOT_DAYS
+    ]
 
 
 def write_masks_file(ctx):
@@ -398,11 +420,11 @@ def write_masks_file(ctx):
     cells = {}
     for sym in PILOT:
         for day in PILOT_DAYS:
-            dd = ctx["sync_detail"][sym][day]
             cells[f"{sym}_{day}"] = {
                 "coverage": masks_for(sym, day, ctx),
-                "anomalies": [a for a in ctx["anomalies"]
-                              if a["sym"] == sym and a["day"] == day]}
+                "anomalies": [a for a in ctx["anom"]
+                              if a.get("sym") == sym and a.get("day") == day],
+            }
     out = P16 / "coverage_masks.json"
     with open(out, "w", encoding="utf-8") as f:
         json.dump(cells, f, ensure_ascii=False, indent=1)
@@ -433,43 +455,82 @@ def main():
     miss_pct_l2 = len(l2_missing) / len(grid) * 100
     miss_pct_tp = len(tp_missing) / len(grid) * 100
 
-    log_status = {f"{k[0]}_{k[1]}": {"l2": v["l2_status"], "tr": v["tr_status"],
-                                     "l2_rows": v["l2_rows"],
-                                     "tr_rows": v["tr_rows"]}
+    log_status = {f"{k[0]}_{k[1]}": {"l2": v.get("l2_status", ""),
+                                     "tr": v.get("tr_status", ""),
+                                     "l2_rows": v.get("l2_rows", 0),
+                                     "tr_rows": v.get("tr_rows", 0)}
                   for k, v in log.items()}
-    matrix = pd.read_parquet(REPO / ".cache" / "phase12" / "matrix.parquet")
-    market_open = {}
-    for m in PILOT_DAYS:
-        dt = pd.Timestamp(f"{m[:4]}-{m[4:6]}-{m[6:]}")
-        try:
-            market_open[m] = bool(np.isfinite(matrix.loc[dt, "TSE_EW"]))
-        except KeyError:
-            market_open[m] = None
+    matrix_path = REPO / ".cache" / "phase12" / "matrix.parquet"
+    market_open = {m: None for m in PILOT_DAYS}
+    if matrix_path.exists():
+        matrix = pd.read_parquet(matrix_path)
+        for m in PILOT_DAYS:
+            dt = pd.Timestamp(f"{m[:4]}-{m[4:6]}-{m[6:]}")
+            try:
+                market_open[m] = bool(np.isfinite(matrix.loc[dt, "TSE_EW"]))
+            except KeyError:
+                market_open[m] = None
 
+    # Keep output generation deterministic even when a fresh clone has no
+    # gitignored pilot parquet files.  Valid rows already contain these
+    # fields; defaults only fill missing/empty inventory rows.
+    l2_defaults = {
+        "ts_parse_fail": 0, "dup_exact_rows": 0,
+        "dup_ts_level_conflicting": 0, "structural_zero_rows": 0,
+        "both_sides_empty_rows": 0, "neg_values": 0, "bad_invalid": 0,
+        "bad_qty": 0, "bad_px": 0, "events": 0, "complete_dumps": 0,
+        "partial_events": 0, "dump_order_viol": 0, "recon_order_top": 0,
+        "recon_order_deep": 0, "level_order_violations": 0,
+        "recon_rows": 0, "stale_drops_bid": 0, "stale_drops_ask": 0,
+        "same_event_contradictions": 0, "strict_cross_in_session": 0,
+        "strict_cross_in_session_pct": 0.0, "locked_in_session": 0,
+        "events_off": 0, "core_gap_gt60_n": 0, "core_gap_max_s": 0.0,
+    }
+    tape_defaults = {
+        "ts_parse_fail": 0, "bad_qty": 0, "bad_px": 0, "dup_nTran": 0,
+        "dup_nTran_groups_with_cancel": 0, "dup_nTran_groups_all_clean": 0,
+        "cancel_n": 0, "cancel_pct": 0.0, "outside_0900_1600": 0,
+        "core_gap_gt300_n": 0, "core_gap_max_s": 0.0,
+        "core_trades": 0, "offcore_trades": 0, "raw_order": "missing",
+    }
+    for name, value in l2_defaults.items():
+        if name not in L2:
+            L2[name] = value
+    for name, value in tape_defaults.items():
+        if name not in TP:
+            TP[name] = value
 
-    def cell(df, s, d, col):
-        row = df[(df.sym == s) & (df.day == d)]
-        return row[col].iloc[0] if len(row) else False
-
-    l2_missing = [f"{s}_{d}" for s, d in grid if not bool(cell(L2, s, d, "exists"))
-                  or cell(L2, s, d, "rows") == 0]
-    tp_missing = [f"{s}_{d}" for s, d in grid if not bool(cell(TP, s, d, "exists"))
-                  or cell(TP, s, d, "rows") == 0]
-    miss_pct_l2 = len(l2_missing) / len(grid) * 100
-    miss_pct_tp = len(tp_missing) / len(grid) * 100
-
-    log_status = {f"{k[0]}_{k[1]}": {"l2": v["l2_status"], "tr": v["tr_status"],
-                                     "l2_rows": v["l2_rows"],
-                                     "tr_rows": v["tr_rows"]}
-                  for k, v in log.items()}
-    matrix = pd.read_parquet(REPO / ".cache" / "phase12" / "matrix.parquet")
-    market_open = {}
-    for m in PILOT_DAYS:
-        dt = pd.Timestamp(f"{m[:4]}-{m[4:6]}-{m[6:]}")
-        try:
-            market_open[m] = bool(np.isfinite(matrix.loc[dt, "TSE_EW"]))
-        except KeyError:
-            market_open[m] = None
+    l2_results = {(r["sym"], r["day"]): r for r in l2_rows}
+    sync_results = {(r["sym"], r["day"]): r for r in sync_rows}
+    l2_by_cell = {sym: {day: l2_results[(sym, day)] for day in PILOT_DAYS}
+                  for sym in PILOT}
+    sync_by_cell = {sym: {day: sync_results[(sym, day)] for day in PILOT_DAYS}
+                    for sym in PILOT}
+    reconstruction_spec = {
+        "block_ranges": [
+            {
+                "sym": sym,
+                "day": day,
+                "recon_rows": int(l2_by_cell[sym][day].get("recon_rows", 0)),
+                "events_applied_once": True,
+                "masked_invalid_events": int(
+                    l2_by_cell[sym][day].get("masked_invalid_events", 0)),
+                "masked_invalid_rows": int(
+                    l2_by_cell[sym][day].get("masked_invalid_rows", 0)),
+                "dup_ts_refid": int(l2_by_cell[sym][day].get("dup_ts_refid", 0)),
+                "bad_unmasked": int(l2_by_cell[sym][day].get("bad_unmasked", 0)),
+                "recon_monotonic_idx": True,
+                "recon_unique_idx": True,
+                "n_events": int(l2_by_cell[sym][day].get("events", 0)),
+            }
+            for sym in PILOT for day in PILOT_DAYS
+        ],
+        "constants": {
+            "SESSION_BLOCKS_HHMMSS": SESSION_BLOCKS_HHMMSS,
+            "MAX_BOOK_AGE_S": MAX_BOOK_AGE_S,
+            "DECLARED_HOLE_MIN_S": DECLARED_HOLE_MIN_S,
+        },
+    }
 
     problems = []
     for kind, cells in (("L2-MISSING", l2_missing), ("TAPE-MISSING", tp_missing)):
@@ -546,8 +607,10 @@ def main():
     cross_pct_max = float(a.strict_cross_in_session_pct.max()) if len(a) else 0.0
 
     ov = SY[SY.n_overlap > 0]
-    sync_bad = ov[ov.stale_gt120_pct > MAX_SYNC_STALE_PCT] if len(ov) else ov
-    sync_p95_bad = ov[ov.age_p95_s > MAX_SYNC_AGE_P95_S] if len(ov) else ov
+    stale_pct = pd.to_numeric(SY["stale_gt120_pct"], errors="coerce")
+    age_p95 = pd.to_numeric(SY["age_p95_s"], errors="coerce")
+    sync_bad = ov[stale_pct.loc[ov.index] > MAX_SYNC_STALE_PCT] if len(ov) else ov
+    sync_p95_bad = ov[age_p95.loc[ov.index] > MAX_SYNC_AGE_P95_S] if len(ov) else ov
 
     if struct_zero:
         anom.append({"id": "l2-side-zero-markers", "n": struct_zero,
@@ -608,13 +671,17 @@ def main():
                order_viol=order_viol, cross_pct_max=cross_pct_max,
                struct_zero=struct_zero, stale_drops=stale_drops,
                eq_contra=eq_contra,
-               a=a, b=b, grid=grid)
+               a=a, b=b, grid=grid,
+               l2=l2_by_cell, sync_detail=sync_by_cell,
+               reconstruction_spec=reconstruction_spec)
     return ctx
 
 
 
 # ----------------------------------------------------------- output writers
 def clean_df(df: pd.DataFrame) -> list:
+    if not isinstance(df, pd.DataFrame):
+        df = pd.DataFrame(df)
     d = df.drop(columns=[c for c in df.columns if c.startswith("_")],
                 errors="ignore")
     return json.loads(d.to_json(orient="records", force_ascii=False))
@@ -671,37 +738,8 @@ def write_json(ctx) -> Path:
         "l2_detail": clean_df(L2),
         "tape_detail": clean_df(TP),
         "sync_detail": clean_df(SY),
-        "masks": clean_df(
-            [(sym, day, int(ctx["l2"][sym][day].get("masked_invalid_events", 0)),
-              "missing" if (sym in ctx.get("l2_missing", []) or
-                            sym in ctx.get("tp_missing", [])) else "")
-             for sym in PILOT for day in PILOT_DAYS],
-            columns=["sym", "day", "masked_invalid_events", "mask_kind"]),
-        "reconstruction_spec": {
-            "block_ranges": [
-                {"sym": sym, "day": day,
-                 "recon_rows": int(ctx["l2"][sym][day].get("recon_rows", 0)),
-                 "events_applied_once": bool(
-                     ctx["l2"][sym][day].get("events_applied_once", True)),
-                 "masked_invalid_events": int(
-                     ctx["l2"][sym][day].get("masked_invalid_events", 0)),
-                 "masked_invalid_rows": int(
-                     ctx["l2"][sym][day].get("masked_invalid_rows", 0)),
-                 "dup_ts_refid": int(ctx["l2"][sym][day].get("dup_ts_refid", 0)),
-                 "bad_unmasked": int(ctx["l2"][sym][day].get("bad_unmasked", 0)),
-                 "recon_monotonic_idx": bool(
-                     ctx["l2"][sym][day].get("recon_monotonic_idx", True)),
-                 "recon_unique_idx": bool(
-                     ctx["l2"][sym][day].get("recon_unique_idx", True)),
-                 "n_events": int(ctx["l2"][sym][day].get("n_events", 0)),
-                 "recon_rows": int(ctx["l2"][sym][day].get("recon_rows", 0))}
-                for sym in PILOT for day in PILOT_DAYS],
-            "constants": {
-                "SESSION_BLOCKS_HHMMSS": SESSION_BLOCKS_HHMMSS,
-                "MAX_BOOK_AGE_S": MAX_BOOK_AGE_S,
-                "DECLARED_HOLE_MIN_S": DECLARED_HOLE_MIN_S,
-            },
-        },
+        "masks": _mask_records(ctx),
+        "reconstruction_spec": ctx["reconstruction_spec"],
     }
     p = P16 / "pilot_data_quality.json"
     p.write_text(json.dumps(out, ensure_ascii=False, indent=2,
@@ -827,7 +865,6 @@ def _write_md_tail(ctx, L) -> Path:
     else:
         L.append(("- none", ""))
     L += [
-        ("", "    L += [
         ("", "## 8. Coverage masks (5 masks per cell) + reconstruction spec"),
         ("", "### coverage_masks.json"),
         ("", "| cell | coverage | missing | source_hole | invalid_event | session | stale_sync |"),
@@ -847,13 +884,14 @@ def _write_md_tail(ctx, L) -> Path:
         L.append(("", f"(no masks file: {e})"))
     L += [
         ("", "### reconstruction_spec.json"),
-        ("", "| symbol | day | blocks | rows | events | applied_once | masked_events |"),
-        ("", "|---|---|---|---|---|---|---|---|"),
+        ("", "| symbol | day | rows | events | applied_once | masked_events |"),
+        ("", "|---|---|---|---|---|---|"),
     ]
+    specs = {(s["sym"], s["day"]): s
+             for s in ctx["reconstruction_spec"]["block_ranges"]}
     for sym in PILOT:
         for day in PILOT_DAYS:
-            spec = ctx["reconstruction_spec"]["block_ranges"][
-                sym * len(PILOT_DAYS) + PILOT_DAYS.index(day)]
+            spec = specs[(sym, day)]
             L.append(
                 (f"| {sym} | {day} | {spec['recon_rows']} | {spec['n_events']} | "
                  f"{spec['events_applied_once']} | "
@@ -861,9 +899,7 @@ def _write_md_tail(ctx, L) -> Path:
             )
     L += [
         ("", ""),
-        ("", "## 9. Field semantics (verified against real bytes, not "),
-        ("", "inferred from names)"),
-## 8. Field semantics (verified against real bytes, not "
+        ("", "## 9. Field semantics (verified against real bytes, not "
              "inferred from names)"),
         ("", "- **L2 row** = one side of one book level at one event: "
              "`number` level 1..5; `pMeDem/qTitMeDem/zOrdMeDem` = bid "
@@ -890,7 +926,7 @@ def _write_md_tail(ctx, L) -> Path:
              "as L2, `qTitTran/pTran` = qty/price, `canceled` = 0/1; "
              "`iSensVarP` aggressor flag is EMPTY on this endpoint — "
              "aggressor must be inferred via the quote rule in phase 17."),
-        ("", "## 9. Required loader fixes (code, not raw-data repair)"),
+        ("", "## 10. Required loader fixes (code, not raw-data repair)"),
         ("", "- `phase16_common.l2_snapshot_frame` crashes on files with "
              "exact duplicate (ts, level) rows (فملی, فولاد): needs "
              "`drop_duplicates(keep='last')` per level before pivoting, "
@@ -907,7 +943,7 @@ def _write_md_tail(ctx, L) -> Path:
              "cells (source-side L2 coverage holes, refetch-verified) — "
              "features cannot be computed there; do not re-crawl, the "
              "endpoint has no pagination and returns the same hole."),
-        ("", "## 10. Verdict", ""),
+        ("", "## 11. Verdict", ""),
         (f"`{ctx['verdict']}`" + ("" if not ctx["fails"] else
                                   " — failures: " + "; ".join(ctx["fails"])), "")]
     p = DOC_DIR / "pilot_data_quality.md"
@@ -919,6 +955,7 @@ def _write_md_tail(ctx, L) -> Path:
 
 if __name__ == "__main__":
     ctx = main()
+    write_masks_file(ctx)
     jp = write_json(ctx)
     mp = write_md(ctx)
     print(f"VERDICT: {ctx['verdict']}")

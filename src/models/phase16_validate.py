@@ -398,12 +398,15 @@ def masks_for(sym, day, ctx):
         or (sync.get("age_p95_s") is not None
             and sync["age_p95_s"] > MAX_SYNC_AGE_P95_S)
     )
+    # Unknown calendar status is not evidence of an open trading session.
+    session = ctx["market_open"].get(day) is True
     return {
-        "coverage": not (missing or source_hole or invalid_event or stale_sync),
+        "coverage": not (missing or source_hole or invalid_event
+                          or stale_sync or not session),
         "missing": missing,
         "source_hole": source_hole > 0,
         "invalid_event": invalid_event,
-        "session": ctx["market_open"].get(day) is not False,
+        "session": session,
         "stale_sync": stale_sync,
     }
 
@@ -429,6 +432,15 @@ def write_masks_file(ctx):
     with open(out, "w", encoding="utf-8") as f:
         json.dump(cells, f, ensure_ascii=False, indent=1)
     return out
+
+
+def _cell_anomaly(sym, day, **fields) -> dict:
+    """Attach stable cell coordinates to an anomaly record.
+
+    The human-readable id is useful in reports, but machine-readable
+    coordinates are required by ``coverage_masks.json`` consumers.
+    """
+    return {"sym": str(sym), "day": str(day), **fields}
 
 
 # ------------------------------------------------------------------- main
@@ -550,47 +562,58 @@ def main():
     for _, x in a.iterrows():
         c = f"{x.sym}_{x.day}"
         if x.dup_exact_rows:
-            anom.append({"id": f"l2-dup-rows {c}", "n": int(x.dup_exact_rows),
-                         "severity": "low",
-                         "note": "exact duplicate rows; dedup loses nothing"})
+            anom.append(_cell_anomaly(
+                x.sym, x.day, id=f"l2-dup-rows {c}", n=int(x.dup_exact_rows),
+                severity="low", note="exact duplicate rows; dedup loses nothing"))
         if x.dup_ts_level_conflicting:
-            anom.append({"id": f"l2-dup-ts-level-conflict {c}",
-                         "n": int(x.dup_ts_level_conflicting), "severity": "medium",
-                         "note": "same second+level, different values"})
+            anom.append(_cell_anomaly(
+                x.sym, x.day, id=f"l2-dup-ts-level-conflict {c}",
+                n=int(x.dup_ts_level_conflicting), severity="medium",
+                note="same second+level, different values"))
         if x.level_order_violations:
-            anom.append({"id": f"l2-level-order {c}",
-                         "n": int(x.level_order_violations), "severity": "high"})
+            anom.append(_cell_anomaly(
+                x.sym, x.day, id=f"l2-level-order {c}",
+                n=int(x.level_order_violations), severity="high"))
         if x.strict_cross_in_session:
-            anom.append({"id": f"l2-strict-cross-session {c}",
-                         "n": int(x.strict_cross_in_session),
-                         "pct": float(x.strict_cross_in_session_pct),
-                         "severity": "medium", "note": "bp1>ap1 in-session"})
+            anom.append(_cell_anomaly(
+                x.sym, x.day, id=f"l2-strict-cross-session {c}",
+                n=int(x.strict_cross_in_session),
+                pct=float(x.strict_cross_in_session_pct),
+                severity="medium", note="bp1>ap1 in-session"))
         if x.locked_in_session:
-            anom.append({"id": f"l2-locked-session {c}",
-                         "n": int(x.locked_in_session), "severity": "low"})
+            anom.append(_cell_anomaly(
+                x.sym, x.day, id=f"l2-locked-session {c}",
+                n=int(x.locked_in_session), severity="low"))
         if x.core_gap_gt60_n:
-            anom.append({"id": f"l2-core-gap {c}", "n": int(x.core_gap_gt60_n),
-                         "max_s": float(x.core_gap_max_s), "severity": "low"})
+            anom.append(_cell_anomaly(
+                x.sym, x.day, id=f"l2-core-gap {c}", n=int(x.core_gap_gt60_n),
+                max_s=float(x.core_gap_max_s), severity="low"))
         if x.events_off:
-            anom.append({"id": f"l2-offhours-events {c}",
-                         "n": int(x.events_off), "severity": "low",
-                         "note": "pre-08:00 stray snapshot events"})
+            anom.append(_cell_anomaly(
+                x.sym, x.day, id=f"l2-offhours-events {c}",
+                n=int(x.events_off), severity="low",
+                note="pre-08:00 stray snapshot events"))
     for _, x in b.iterrows():
         c = f"{x.sym}_{x.day}"
         if x.dup_nTran:
-            anom.append({"id": f"tape-dup-nTran {c}", "n": int(x.dup_nTran),
-                         "groups_with_cancel": int(x.dup_nTran_groups_with_cancel),
-                         "groups_all_clean": int(x.dup_nTran_groups_all_clean),
-                         "severity": "medium"})
+            anom.append(_cell_anomaly(
+                x.sym, x.day, id=f"tape-dup-nTran {c}", n=int(x.dup_nTran),
+                groups_with_cancel=int(x.dup_nTran_groups_with_cancel),
+                groups_all_clean=int(x.dup_nTran_groups_all_clean),
+                severity="medium"))
         if x.cancel_n:
-            anom.append({"id": f"tape-cancels {c}", "n": int(x.cancel_n),
-                         "pct": float(x.cancel_pct), "severity": "info"})
+            anom.append(_cell_anomaly(
+                x.sym, x.day, id=f"tape-cancels {c}", n=int(x.cancel_n),
+                pct=float(x.cancel_pct), severity="info"))
         if x.outside_0900_1600:
-            anom.append({"id": f"tape-outside-session {c}",
-                         "n": int(x.outside_0900_1600), "severity": "medium"})
+            anom.append(_cell_anomaly(
+                x.sym, x.day, id=f"tape-outside-session {c}",
+                n=int(x.outside_0900_1600), severity="medium"))
         if x.core_gap_gt300_n:
-            anom.append({"id": f"tape-core-gap {c}", "n": int(x.core_gap_gt300_n),
-                         "max_s": float(x.core_gap_max_s), "severity": "medium"})
+            anom.append(_cell_anomaly(
+                x.sym, x.day, id=f"tape-core-gap {c}",
+                n=int(x.core_gap_gt300_n), max_s=float(x.core_gap_max_s),
+                severity="medium"))
 
 
     # ---- aggregate totals

@@ -130,12 +130,31 @@ def test_lab_panel_renders_and_reports_unvalidated(tmp_path):
 def test_lab_markup_and_ids_are_present():
     html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
     js = APP.read_text(encoding="utf-8")
-    assert html.count('data-panel="') == 7
+    assert html.count('data-panel="') == 8
     assert 'id="panel-lab"' in html
     for ident in ("lab-kind", "lab-fmt", "lab-id", "lab-name", "lab-editor",
                   "lab-validate", "lab-save", "lab-run", "lab-errors",
                   "lab-result", "lab-list", "lab-audit", "lab-help"):
         assert f'id="{ident}"' in html
     for fn in ("loadLab", "renderLabList", "renderLabAudit", "renderLabHelp",
-               "validateLab", "saveLab", "runLab"):
+               "validateLab", "saveLab", "runLab", "loadAdvisorCore",
+               "renderAdvisorCore", "previewAdvisorCore", "saveAdvisorCore"):
         assert f"function {fn}" in js or f"async function {fn}" in js
+
+
+
+def test_advisor_ui_parameter_sensitivity_contract():
+    html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
+    js = APP.read_text(encoding="utf-8")
+    for ident in ("ac-universe", "ac-horizon", "ac-scorer", "ac-max",
+                  "ac-w-primary", "ac-w-liq", "ac-w-quality", "ac-risk",
+                  "ac-min-liq", "ac-allow-halted", "ac-asof", "ac-preview",
+                  "ac-candidates", "ac-preview-result"):
+        assert f'id="{ident}"' in html
+    assert "risk_tolerance: $('ac-risk').value" in js
+    assert "min_liquidity: Number($('ac-min-liq').value)" in js
+    assert "allow_halted: $('ac-allow-halted').value === 'true'" in js
+    assert "postJson('/api/advisor/core/preview'" in js
+    assert "postJson('/api/advisor/core/save'" in js
+    assert "Qwen (shadow)" in js
+    assert "Primary advisor score" in js

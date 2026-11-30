@@ -38,6 +38,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from live import (
+    advisor,
     benchmark,
     broker,
     db,
@@ -45,6 +46,7 @@ from live import (
     events,
     explain,
     history,
+    llm_agent,
     product,
     runtime,
     scorer,
@@ -543,6 +545,123 @@ def api_explain():
 @app.get("/api/advisor")
 def api_advisor():
     return JSONResponse(explain.advisor())
+
+
+# ---------------------------------------------------------------------------
+# Deterministic Advisor Core — paper review only, separate from static advisor
+# ---------------------------------------------------------------------------
+def _advisor_shadow(context: dict) -> dict:
+    """Optional Qwen shadow proposal. Never affects ranking."""
+    try:
+        result = llm_agent.propose(context)
+        proposal = result.proposal or {}
+        return {
+            "status": result.audit.get("status", "unavailable"),
+            "proposals": [{
+                "symbol": proposal.get("symbol"),
+                "action": proposal.get("action"),
+                "reason": proposal.get("reason", ""),
+            }],
+        }
+    except Exception as e:                                        # noqa: BLE001
+        return {"status": "unavailable",
+                "reason": f"{type(e).__name__}: {e}"}
+
+
+def _advisor_params(payload: dict | None) -> tuple[dict, list[str]]:
+    payload = payload or {}
+    patch = payload.get("params") or {}
+    for key in ("universe", "horizon", "max_candidates", "scorer",
+                "cost_scenario", "min_score", "allow_halted",
+                "exclude_stale", "risk_tolerance", "min_liquidity",
+                "as_of", "weights"):
+        if key in payload:
+            patch[key] = payload[key]
+    if "universe" in patch:
+        patch["universe_mode"] = patch.pop("universe")
+    if "horizon" in patch:
+        patch["horizon_sessions"] = patch.pop("horizon")
+    return advisor.validate_params(patch)
+
+
+@app.get("/api/advisor/core")
+def api_advisor_core(
+    universe: str | None = None, horizon: int | None = None,
+    scorer_name: str | None = None, max_candidates: int | None = None,
+    as_of: str | None = None, shadow: bool = False,
+):
+    patch = {}
+    if universe is not None:
+        patch["universe_mode"] = universe
+    if horizon is not None:
+        patch["horizon_sessions"] = horizon
+    if scorer_name is not None:
+        patch["scorer"] = scorer_name
+    if max_candidates is not None:
+        patch["max_candidates"] = max_candidates
+    if as_of is not None:
+        patch["as_of"] = as_of
+    params, errors = advisor.validate_params(patch)
+    if errors:
+        raise HTTPException(status_code=422, detail="; ".join(errors))
+    with db.connect() as con:
+        report = advisor.build_report(
+            con, params, shadow_fn=_advisor_shadow if shadow else None)
+    return JSONResponse(report)
+
+
+@app.post("/api/advisor/core/preview")
+async def api_advisor_core_preview(payload: dict):
+    base_patch = payload.get("base") or {}
+    patch = payload.get("patch") or {}
+    base_params, b_errors = _advisor_params({"params": base_patch})
+    new_params, n_errors = _advisor_params({"params": {**base_patch, **patch}})
+    errors = b_errors + n_errors
+    if errors:
+        return JSONResponse({"ok": False, "errors": errors}, status_code=422)
+    with db.connect() as con:
+        before = advisor.build_report(con, base_params)
+        after = advisor.build_report(con, new_params)
+    before_symbols = [c["symbol"] for c in before["candidates"]]
+    after_symbols = [c["symbol"] for c in after["candidates"]]
+    return JSONResponse({
+        "ok": True,
+        "same_ranking": before_symbols == after_symbols,
+        "before": {
+            "report_hash": before["report_hash"],
+            "explanation_hash": before["explanation_hash"],
+            "candidates": before_symbols,
+            "scores": {c["symbol"]: c["primary_score"] for c in before["candidates"]},
+        },
+        "after": {
+            "report_hash": after["report_hash"],
+            "explanation_hash": after["explanation_hash"],
+            "candidates": after_symbols,
+            "scores": {c["symbol"]: c["primary_score"] for c in after["candidates"]},
+        },
+        "note": "Same data, only parameters changed. Not a profitability claim.",
+    })
+
+
+@app.post("/api/advisor/core/save")
+async def api_advisor_core_save(payload: dict):
+    params, errors = _advisor_params(payload)
+    if errors:
+        return JSONResponse({"ok": False, "errors": errors}, status_code=422)
+    with db.connect() as con:
+        report = advisor.build_report(
+            con, params, shadow_fn=_advisor_shadow if payload.get("shadow") else None)
+        saved = advisor.save_report(con, report)
+    return JSONResponse({"ok": True, **saved, "report": report})
+
+
+@app.get("/api/advisor/core/reports/{report_hash}")
+def api_advisor_core_report(report_hash: str):
+    with db.connect() as con:
+        report = advisor.load_report(con, report_hash)
+    if report is None:
+        raise HTTPException(status_code=404, detail="advisor report not found")
+    return JSONResponse(report)
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,23 @@
+polars>=1.0
+pyarrow
+duckdb
+numpy
+scipy
+numba
+scikit-learn
+lightgbm
+cvxpy
+clarabel
+statsmodels
+optuna
+pydantic>=2
+pyyaml
+typer
+tzdata
+jdatetime
+matplotlib
+datasketch
+psutil
+pytest
+ruff
+# torch: install per platform (CPU or CUDA build), see README

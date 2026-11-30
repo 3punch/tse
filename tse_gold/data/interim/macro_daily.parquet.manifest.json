@@ -1,0 +1,18 @@
+{
+  "config_hash": "4c2486ce9a47ad880b1b9ae621e5890137bf0b467df3a55d215e1c10867c7e7c",
+  "git_commit": "e596e185e43ea06da960d555949e70f7a1440ed0",
+  "input_hashes": {
+    "..\\data\\raw\\iran_market_daily.parquet": "3ba72f15e26838ab233bf00e66a505f32d75b49e92f727eae46b03378d9edaec"
+  },
+  "key": [
+    "date"
+  ],
+  "key_bounds": {
+    "date": {
+      "max": "2026-10-18",
+      "min": "2021-10-21"
+    }
+  },
+  "row_count": 1397,
+  "table": "macro_daily.parquet"
+}

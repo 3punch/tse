@@ -99,3 +99,58 @@ ollama_models/
 # ---- local meta-files: not part of the research record ----
 UPLOAD_INSTRUCTIONS.md
 _gen_manifest.py
+
+# ---------------------------------------------------------------------------
+# GitHub mirror: include reproducible research data, exclude only heavy
+# Telegram archives/derived event dumps and local runtime/cache state.
+# ---------------------------------------------------------------------------
+!data/
+!data/interim/
+!data/raw/
+!data/processed/
+!data/raw/gold_daily.csv
+!data/raw/usd_daily.csv
+!data/raw/iran_market_daily.parquet
+!data/raw/gold_usd_5m.parquet
+!data/raw/gold_dollar_5m.parquet
+!data/raw/tgju/
+!data/raw/expanded_5min/
+!data/processed/*.parquet
+!data/processed/*.json
+data/processed/tg_events.parquet
+telegram-history/
+telegram-history.tar.zst
+data/raw/news_en/
+!final_5min/
+!models/
+!*.cbm
+!runs/
+!fund_premium/
+!fund_premium/*.csv
+!fund_premium/**/*.csv
+!configs/user_settings.json
+!configs/user_artifacts/*
+!reports/user_scripts/
+!reports/trial_registry.jsonl
+!reports/trial_registry_m10.jsonl
+!reports/m12_extraction_results.jsonl
+!reports/m14_extraction_results.jsonl
+!runtime_db/
+!runtime_db/*
+!runtime_config/
+!runtime_config/*
+!UPLOAD_INSTRUCTIONS.md
+!_gen_manifest.py
+
+# Accidental nested git metadata inside data directory.
+final_5min/.git/
+
+# GitHub mirror: lightweight derived research outputs are part of the record.
+!runs/**/*.parquet
+!tse_gold/data/**/*.parquet
+
+# GitHub mirror: include small derived datasets omitted by the broad parquet rule.
+!data/interim/*.parquet
+!data/raw/tgju/*.parquet
+!merged_stock_news_5m.parquet
+!reports/tg_sentiment_month.parquet

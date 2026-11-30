@@ -1,0 +1,11 @@
+{
+  "decision_mode": "llm",
+  "scorer": "h3",
+  "quantile": 0.9,
+  "rebalance_sessions": 20,
+  "sleeve": 0.25,
+  "cost_scenario": "main",
+  "news_backend": "auto",
+  "news_min_confidence": 0.35,
+  "trading_enabled": false
+}

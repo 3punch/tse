@@ -1,0 +1,13 @@
+polars>=1.0
+pyarrow
+duckdb
+numpy
+scipy
+pydantic>=2
+pyyaml
+typer
+tzdata
+
+[dev]
+pytest
+ruff

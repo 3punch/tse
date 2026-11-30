@@ -1,0 +1,27 @@
+# Universe. Symbols below are the Persian short names taken from the parquet
+# filenames in final_5min/. CONFIRM with the owner before M0 sign-off (§13 item 7).
+# tick: null means infer it (gcd of price differences), then confirm by hand.
+stocks:
+  - {symbol: بپاس, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+  - {symbol: تاپیکو, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+  - {symbol: خودرو, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+  - {symbol: شبندر, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+  - {symbol: شتران, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+  - {symbol: شستا, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+  - {symbol: شپنا, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+  - {symbol: فارس, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+  - {symbol: فملی, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+  - {symbol: فولاد, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+  - {symbol: مارون, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+  - {symbol: میدکو, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+  - {symbol: وامید, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+  - {symbol: وبملت, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+  - {symbol: وغدیر, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+  - {symbol: پارس, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+  - {symbol: پارسان, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+  - {symbol: کچاد, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+  - {symbol: کگل, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+  - {symbol: کگهر, name_fa: "", sector: "", segment: bourse_main, tick: null, listing_date: null}
+indices:
+  total: INDEX_TOTAL          # SET: real index symbol in the data
+  equal_weight: INDEX_EQW     # SET: real index symbol in the data

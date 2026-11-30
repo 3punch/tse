@@ -1,0 +1,124 @@
+{
+  "generated_at": "2026-11-24 19:44:34",
+  "elapsed_s": 1087.8,
+  "downloads": [
+    {
+      "symbol": "سینرژی",
+      "year": 1401,
+      "status": "empty"
+    },
+    {
+      "symbol": "سینرژی",
+      "year": 1403,
+      "status": "ok",
+      "rows": 3515,
+      "first": "2024-10-16 06:10:00",
+      "last": "2025-03-18 15:45:00",
+      "path": "data\\raw\\expanded_5min\\سینرژی\\1403.parquet"
+    },
+    {
+      "symbol": "سینرژی",
+      "year": 1402,
+      "status": "empty"
+    },
+    {
+      "symbol": "سینرژی",
+      "year": 1400,
+      "status": "empty"
+    },
+    {
+      "symbol": "سینرژی",
+      "year": 1404,
+      "status": "ok",
+      "rows": 12973,
+      "first": "2025-03-25 06:10:00",
+      "last": "2026-03-18 12:15:00",
+      "path": "data\\raw\\expanded_5min\\سینرژی\\1404.parquet"
+    },
+    {
+      "symbol": "سینرژی",
+      "year": 1405,
+      "status": "ok",
+      "rows": 11602,
+      "first": "2026-03-25 06:10:00",
+      "last": "2026-11-24 15:00:00",
+      "path": "data\\raw\\expanded_5min\\سینرژی\\1405.parquet"
+    },
+    {
+      "symbol": "عیار",
+      "year": 1400,
+      "status": "ok",
+      "rows": 8659,
+      "first": "2021-03-27 06:35:00",
+      "last": "2022-03-19 14:55:00",
+      "path": "data\\raw\\expanded_5min\\عیار\\1400.parquet"
+    },
+    {
+      "symbol": "عیار",
+      "year": 1401,
+      "status": "ok",
+      "rows": 9138,
+      "first": "2022-03-26 06:35:00",
+      "last": "2023-03-19 14:55:00",
+      "path": "data\\raw\\expanded_5min\\عیار\\1401.parquet"
+    },
+    {
+      "symbol": "عیار",
+      "year": 1402,
+      "status": "ok",
+      "rows": 8935,
+      "first": "2023-03-25 06:10:00",
+      "last": "2024-03-18 14:55:00",
+      "path": "data\\raw\\expanded_5min\\عیار\\1402.parquet"
+    },
+    {
+      "symbol": "عیار",
+      "year": 1403,
+      "status": "ok",
+      "rows": 8766,
+      "first": "2024-03-24 06:10:00",
+      "last": "2025-03-18 14:55:00",
+      "path": "data\\raw\\expanded_5min\\عیار\\1403.parquet"
+    },
+    {
+      "symbol": "عیار",
+      "year": 1404,
+      "status": "ok",
+      "rows": 15883,
+      "first": "2025-03-25 06:10:00",
+      "last": "2026-03-18 13:30:00",
+      "path": "data\\raw\\expanded_5min\\عیار\\1404.parquet"
+    },
+    {
+      "symbol": "عیار",
+      "year": 1405,
+      "status": "ok",
+      "rows": 8927,
+      "first": "2026-03-25 06:10:00",
+      "last": "2026-11-24 06:10:00",
+      "path": "data\\raw\\expanded_5min\\عیار\\1405.parquet"
+    }
+  ],
+  "merged": [
+    {
+      "symbol": "سینرژی",
+      "status": "ok",
+      "years": 3,
+      "rows": 28090,
+      "duplicates": 0,
+      "first": "2024-10-16 06:10:00",
+      "last": "2026-11-24 15:00:00",
+      "path": "final_5min\\سینرژی.parquet"
+    },
+    {
+      "symbol": "عیار",
+      "status": "ok",
+      "years": 6,
+      "rows": 60308,
+      "duplicates": 0,
+      "first": "2021-03-27 06:35:00",
+      "last": "2026-11-24 06:10:00",
+      "path": "final_5min\\عیار.parquet"
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+# Logged assumptions for the TSE gold-numeraire system (P0.3 and P0.4).
+# A1-A7: owner-approved. A8-A9: implementation conventions chosen in the data stage.
+# A10-A14: approved in the P0.3 review. Band fallback and withdrawn claims are notes,
+# not assumption numbers. Nothing in this file is executed.
+
+A1_corporate_actions:
+  decision: "no corporate-action calendar or adjusted series. adj_factor = 1.0 everywhere."
+  published_price_columns: "none in the bar files (only DateTime/OHLC/Volume/TradeCount/Symbol), so reference cannot be recovered from the source"
+  extreme_gap_rule_strict: "open/prior_session_close < 0.6 or > 1.6; flag is_extreme_gap; 0 rows on real data (prior session is null after a suspension)"
+  corporate_action_suspect_rule: "open/forward_filled_last_traded_close < 0.6 or > 1.6; flag corporate_action_suspect; 22 rows on real data"
+  handling: "suspect gaps left UNCLASSIFIED; adj_factor=1 (no adjustment); corporate_action_suspect=true; label_excluded=true on the suspect session and the next (44 rows)"
+  downstream: "P1.2 excludes suspect days from RV/return features; P1.3 nulls any label whose entry/exit window contains one"
+  classification_on_real_data: "22 suspect, all downward (ratio 0.016-0.579); 0 inside band / 22 band-unavailable (strict ref null); all 22 follow a 7-89 day trading suspension"
+  reconciles: "withdrawn claim W1 (the 22 gaps are real; the strict rule simply cannot see them because the previous session did not trade)"
+
+A2_gold_benchmark:
+  decision: "assets.gold_vehicle=coin; numeraire G = coin_emami_irr_close from iran_market_daily.parquet (owner Q2, by provenance)"
+  configurable: "assets.gold_series_id (G) and assets.gold_series_id_alt (second numeraire, gold_18k_irr_close) for the sensitivity run"
+  usd_series: "usd_irr_close from the same file"
+  coin_half_spread: "0.5% placeholder (tse.fees.gold_coin_or_gram.half_spread=0.005); sweeps 0.25% and 1%; NO bid/ask data exists"
+  never_use: "Ayar_etf.csv (synthetic, flat ~100)"
+  intraday_gold_dollar_5m: "features only, not the benchmark"
+  correlation_note: "coin vs old gold_daily.csv is daily 0.57 / weekly 0.83 -> clock/definition difference, not an error"
+
+A3_total_index:
+  decision: "equal-weight index used as proxy; no value-weighted (total) index needed for M0"
+  flag: index_is_equal_weight=true
+  marked_proxy_in: "data_audit.md and baselines"
+  optional_later: cap-weighted index as a future feature
+
+A4_traded_value:
+  decision: "value = volume x typical price, typical price = (high+low+close)/3"
+  flag: value_is_approx=true on every bar row
+
+A5_band_limits:
+  decision: "limits reconstructed from prior close x (1 +/- band); band from configs/band_overrides.csv"
+  default_band: 0.05
+  default_band_applies: "when no override row matches"
+  flags: limit_is_reconstructed=true, limit_price_min, limit_price_max
+
+A6_universe:
+  decision: "20 symbols from configs/universe.yaml; bars before listing date dropped"
+  in_universe_rule: "listed for at least universe.min_listing_age_days (60) sessions; liquidity filter DEFERRED (BLUEPRINT section 12)"
+
+A7_telegram_sentiment:
+  finding_1:
+    sentiment_legacy_leaky: not_present
+    note: "no sentiment column exists in raw telegram parquet; no legacy score to correlate; sentiment column not created"
+  finding_2:
+    telegram_embedding_deferred: true
+    reason: "empty_text + GPU/licence"
+    deferred_to: M3
+  text_handling: "clean and normalise text, filter empty text (BLUEPRINT section 8.1)"
+  m3_ticket: "M3-Telegram-Sentiment-Pipeline: open - no ticket tool, logged here"
+
+A8_bar_convention:
+  decision: "raw DateTime is the bar START (naive Tehran local); ts_utc is the bar END (start + 5 min)"
+  basis: "BLUEPRINT section 7.1 bar end semantics; not yet confirmed by owner"
+
+A9_reference_and_sessions:
+  reference_price: "previous TRADING session last traded close (raw rial); null if that session had no traded bars"
+  zero_volume_prints: "excluded from sessions, reference prices, limits and locks"
+  continuous_window: "bars starting in [open, TAL end) = [09:00, 13:00) Tehran; traded bars outside this window are counted and dropped, not guessed"
+  trading_days: "derived from data; weekday gaps reported as missing_or_closed"
+
+A10_closed_weekdays:
+  decision: "179 Saturday-Wednesday dates with no traded bars are status=missing_or_closed, closure_reason=unclassified"
+  note: "closed_weekday_unclassified: 179 dates, needs owner calendar to distinguish market closure vs data gap. No bars imputed."
+  long_closed_interval: "closed_market_intervals contains one interval of about 2,039 hours; NOT classified (closure_reason=unclassified)"
+
+A11_tick_values:
+  decision: "tick inferred as gcd of traded closes; tick_is_inferred=true for all 20 symbols"
+  values: "tick 10 for تاپیکو, فارس, وغدیر, پارسان; tick 1 for the other 16"
+  note: "tick_values_inferred_needs_confirmation"
+
+A12_listing_dates:
+  decision: "listing_date proxied by first traded session; listing_date_is_proxied=true for all 20 symbols"
+
+A13_limits_missing_reference:
+  decision: "limits left null where no reference price exists; limit_missing_no_ref_price=true; excluded from limit-dependent features and labels"
+  counts:
+    total_symbol_days_with_null_limits: 1773
+    of_which_tradable: 366
+
+A14_thin_trading_days:
+  decision: "trading day requires at least min_symbols_for_trading_day (0.5) of the universe with traded bars"
+  result: "9 dates, 2,821 bars dropped, is_trading_day=false, status=ok"
+  dates: [2026-05-19, 2026-05-20, 2026-05-23, 2026-09-15, 2026-09-19, 2026-09-20, 2026-09-21, 2026-09-22, 2026-09-23]
+  appendix: "reports/data_audit.md Appendix A; data/interim/thin_trading_dates.csv"
+
+# Notes (not assumption numbers)
+
+band_fallback_0.05_unused: true
+band_applied: "0.03 from single wildcard row in band_overrides.csv (1900-01-01, *, 0.03)"
+band_note: "expected behaviour, no code change"
+
+withdrawn_claims:
+  - id: W1
+    claim: "22 extreme opening gaps"
+    status: WITHDRAWN
+    evidence: "A1 rule gives 0 rows on real data (gap ratios 0.83 to 1.15); definition not reproducible; A1 code kept"
+  - id: W2
+    claim: "six consecutive identical gold values"
+    status: WITHDRAWN
+    evidence: "no run >= 6 found in gold_daily.csv"

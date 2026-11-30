@@ -1,0 +1,13 @@
+{
+  "config_hash": "c53c84a00c148593",
+  "created_at": "2026-10-19T16:58:37.568171+00:00",
+  "git_commit": null,
+  "input_hashes": {
+    "merged_stock_news_5m.parquet": "4c7516f763af51603d73c658f247a87ade863d4bc48e23bea793ed216b5bea5d"
+  },
+  "key_max": "2025-12-31",
+  "key_min": "2025-01-01",
+  "path": "data\\interim\\sessions.parquet",
+  "row_count": 365,
+  "table": "sessions"
+}

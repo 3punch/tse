@@ -130,12 +130,13 @@ def test_lab_panel_renders_and_reports_unvalidated(tmp_path):
 def test_lab_markup_and_ids_are_present():
     html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
     js = APP.read_text(encoding="utf-8")
-    assert html.count('data-panel="') == 7
+    assert html.count('data-panel="') == 8
     assert 'id="panel-lab"' in html
     for ident in ("lab-kind", "lab-fmt", "lab-id", "lab-name", "lab-editor",
                   "lab-validate", "lab-save", "lab-run", "lab-errors",
                   "lab-result", "lab-list", "lab-audit", "lab-help"):
         assert f'id="{ident}"' in html
     for fn in ("loadLab", "renderLabList", "renderLabAudit", "renderLabHelp",
-               "validateLab", "saveLab", "runLab"):
+               "validateLab", "saveLab", "runLab", "loadAdvisorCore",
+               "renderAdvisorCore", "previewAdvisorCore"):
         assert f"function {fn}" in js or f"async function {fn}" in js

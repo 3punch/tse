@@ -39,6 +39,7 @@
     <nav class="tabs">
       <button class="tab active" data-panel="assistant">دستیار و استراتژی</button>
       <button class="tab" data-panel="advisor">مشاور من</button>
+      <button class="tab" data-panel="advisor-core">Advisor Core</button>
       <button class="tab" data-panel="league">محک استراتژیها</button>
       <button class="tab" data-panel="lab">قواعد و اسکریپت</button>
       <button class="tab" data-panel="symbol">نماد</button>
@@ -94,6 +95,52 @@
           <div class="card-body frozen" id="frozen-box"></div>
         </div>
       </div>
+    </section>
+
+    <!-- ============ advisor core (deterministic paper review) ============ -->
+    <section class="panel" id="panel-advisor-core">
+      <div class="advisor-head" id="ac-head">
+        <div class="loading">در حال بارگذاری Advisor Core…</div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>پارامترهای قابل تغییر</h2>
+          <span class="note">همهٔ خروجیها قابل replayاند؛ هیچ سفارش واقعی وجود ندارد</span></div>
+        <div class="card-body">
+          <div class="controls">
+            <label>محدوده
+              <select id="ac-universe">
+                <option value="live">زنده / ۳۴ نماد</option>
+                <option value="research">پژوهشی frozen / ۲۰ نماد</option>
+              </select></label>
+            <label>افق (جلسه)
+              <select id="ac-horizon">
+                <option>1</option><option>2</option><option selected>3</option>
+                <option>5</option><option>10</option>
+              </select></label>
+            <label>امتیازدهنده
+              <select id="ac-scorer">
+                <option value="h3">h3</option>
+                <option value="momentum">momentum</option>
+              </select></label>
+            <label>حداکثر کاندید
+              <select id="ac-max">
+                <option>3</option><option selected>5</option><option>10</option>
+              </select></label>
+            <label>وزن امتیاز اصلی
+              <input id="ac-w-primary" type="number" min="0" max="1" step="0.05" value="0.65"></label>
+            <label>وزن نقدینگی
+              <input id="ac-w-liq" type="number" min="0" max="1" step="0.05" value="0.20"></label>
+            <label>وزن کیفیت داده
+              <input id="ac-w-quality" type="number" min="0" max="1" step="0.05" value="0.15"></label>
+            <button class="btn" id="ac-load">محاسبه</button>
+            <button class="btn" id="ac-preview">پیشنمایش تغییر پارامتر</button>
+            <button class="btn" id="ac-save">ذخیرهٔ audit</button>
+          </div>
+          <div id="ac-msg" class="note"></div>
+        </div>
+      </div>
+      <div id="ac-preview-result"></div>
+      <div id="ac-candidates"></div>
     </section>
 
     <!-- ============ advisor (plain language) ============ -->

@@ -39,6 +39,7 @@ const S = {
   selected: null, detail: null, range: 120, theme: 'light',
   panel: 'assistant', state: null,
   explain: null, advisor: null, league: null, sens: null, goal: null, preview: null,
+  advisorCore: null, advisorPreview: null,
   leagueLog: false, glossGroup: 'همه',
   lab: { items: null, audit: null, result: null },
 };
@@ -81,6 +82,7 @@ function showPanel(name) {
     if (!S.advisor) loadAdvisor();
     if (!S.sens) loadSensitivity();
   }
+  if (name === 'advisor-core' && !S.advisorCore) loadAdvisorCore();
 }
 
 /* ---------------- overview ---------------- */
@@ -1203,3 +1205,94 @@ $('lab-kind').onchange = () => {
   setInterval(loadSymbols, 30000);
   setInterval(() => { if (S.panel === 'portfolio' || S.panel === 'news') loadLegacy(); }, 10000);
 })();
+
+/* ---------------- deterministic Advisor Core ---------------- */
+function acParams() {
+  return {
+    universe: $('ac-universe').value,
+    horizon: Number($('ac-horizon').value),
+    scorer: $('ac-scorer').value,
+    max_candidates: Number($('ac-max').value),
+    weights: {
+      primary: Number($('ac-w-primary').value),
+      liquidity: Number($('ac-w-liq').value),
+      quality: Number($('ac-w-quality').value),
+    },
+  };
+}
+
+async function loadAdvisorCore() {
+  const msg = $('ac-msg');
+  msg.textContent = 'در حال محاسبه…';
+  try {
+    const p = acParams();
+    S.advisorCore = await get('/api/advisor/core?' + new URLSearchParams({
+      universe: p.universe, horizon: p.horizon,
+      scorer_name: p.scorer, max_candidates: p.max_candidates,
+    }));
+    renderAdvisorCore(S.advisorCore);
+    msg.textContent = 'hash: ' + S.advisorCore.explanation_hash.slice(0, 16);
+  } catch (e) {
+    $('ac-head').innerHTML = `<div class="err">${esc(e.message)}</div>`;
+    msg.textContent = '';
+  }
+}
+
+function renderAdvisorCore(d) {
+  $('ac-head').innerHTML =
+    `<div class="big">Advisor Core — ${esc(d.contract.version)}</div>
+     <div class="small">as_of: ${esc(d.as_of || '—')} · session: ${esc(d.session)} ·
+     universe: ${fa(d.universe_size)} · scorer: ${esc(d.actual_scorer)} ·
+     ${fa(d.candidates.length)} کاندید قابل بررسی کاغذی</div>`;
+  $('ac-candidates').innerHTML = d.candidates.map((c, i) => `<div class="card adv-section">
+    <div class="card-head"><h2>${fa(i + 1)}) ${esc(c.symbol)} — ${fa(c.primary_score)}</h2>
+      <span class="note">${esc(c.entry_context.status)}</span></div>
+    <div class="card-body">
+      <p><b>شواهد:</b> price ${esc(c.evidence.last_price ?? '—')} ·
+        ref ${esc(c.evidence.reference_price ?? '—')} ·
+        sessions ${fa(c.evidence.sessions)}</p>
+      <p><b>سهم رتبه:</b> ${c.ranking_contributions.map(x =>
+        esc(x.name) + '=' + fa(x.value) + '×' + fa(x.weight)).join(' · ')}</p>
+      <p><b>کیفیت داده:</b> ${c.data_quality_flags.map(esc).join(' · ') || '—'}</p>
+      <p><b>ریسک:</b> ${c.risk_flags.map(esc).join(' · ') || '—'}</p>
+      <p><b>ورود:</b> ${esc(c.entry_context.execution || '—')} ·
+        <b>خروج:</b> ${fa(c.exit_context.horizon_sessions)} جلسه · ${esc(c.exit_context.note)}</p>
+      <p><b>پرتفو:</b> وزن نمایشی ${esc(c.portfolio_suggestion.illustrative_weight ?? '—')} ·
+        ${esc(c.portfolio_suggestion.note)}</p>
+      <p><b>Qwen (shadow):</b> ${esc(c.shadow_qwen_proposal.status)} —
+        ${esc(c.shadow_qwen_proposal.excluded_from_ranking ? 'never ranked' : 'check contract')}</p>
+      <div class="src-line">explanation: ${esc(d.explanation_hash.slice(0, 16))}</div>
+    </div></div>`).join('') || '<div class="card"><div class="card-body">هیچ کاندید قابلاستفادهای با این تنظیمات وجود ندارد.</div></div>';
+}
+
+async function previewAdvisorCore() {
+  const base = acParams(), patch = {};
+  const other = base.universe === 'live' ? 'research' : 'live';
+  patch.universe = other;
+  $('ac-msg').textContent = 'در حال پیشنمایش…';
+  try {
+    S.advisorPreview = await postJson('/api/advisor/core/preview', { base, patch });
+    const d = S.advisorPreview;
+    $('ac-preview-result').innerHTML = `<div class="card adv-section">
+      <div class="card-head"><h2>تغییر پارامتر: ${esc(base.universe)} ← ${esc(other)}</h2>
+        <span class="note">همان داده، فقط پارامتر عوض شد</span></div>
+      <div class="card-body">
+        <p>لیست قبل: ${d.before.candidates.map(esc).join(' · ') || '—'}</p>
+        <p>لیست بعد: ${d.after.candidates.map(esc).join(' · ') || '—'}</p>
+        <p>نتیجه: ${d.same_ranking ? 'بدون تغییر رتبه' : 'رتبه تغییر کرد'} · ${esc(d.note)}</p>
+      </div></div>`;
+    $('ac-msg').textContent = '';
+  } catch (e) { $('ac-msg').textContent = 'خطا: ' + e.message; }
+}
+
+async function saveAdvisorCore() {
+  $('ac-msg').textContent = 'در حال ذخیره…';
+  try {
+    const d = await postJson('/api/advisor/core/save', acParams());
+    $('ac-msg').textContent = 'ذخیره شد: ' + d.report_hash.slice(0, 16);
+  } catch (e) { $('ac-msg').textContent = 'خطا: ' + e.message; }
+}
+
+$('ac-load').onclick = loadAdvisorCore;
+$('ac-preview').onclick = previewAdvisorCore;
+$('ac-save').onclick = saveAdvisorCore;

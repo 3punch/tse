@@ -210,6 +210,28 @@ CREATE TABLE IF NOT EXISTS news_symbols (
     PRIMARY KEY (channel, message_id, symbol)
 );
 CREATE INDEX IF NOT EXISTS ix_news_symbols_symbol ON news_symbols(symbol);
+
+-- Deterministic Advisor Core reports. Append-only: a report hash identifies a
+-- replayable candidate set/explanation; shadow proposals live separately.
+CREATE TABLE IF NOT EXISTS advisor_reports (
+    report_hash       TEXT PRIMARY KEY,
+    explanation_hash  TEXT NOT NULL,
+    created_at        TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    as_of             TEXT,
+    universe_mode     TEXT NOT NULL,
+    params_json       TEXT NOT NULL,
+    report_json       TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS advisor_shadow_proposals (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_hash  TEXT NOT NULL,
+    symbol       TEXT,
+    action       TEXT,
+    proposal_json TEXT NOT NULL,
+    created_at   TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_advisor_shadow_report
+    ON advisor_shadow_proposals(report_hash);
 """
 
 

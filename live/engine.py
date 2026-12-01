@@ -193,16 +193,18 @@ def _execute_entry(con, *, today: str, action: str, symbol: str,
         result["entered"].append({"symbol": symbol, "order": o})
 
 
-def cycle(verbose: bool = True, llm_client=None) -> dict:
+def cycle(verbose: bool = True, llm_client=None, at=None) -> dict:
     """One full evaluation. Safe to call repeatedly.
 
     ``llm_client`` is injectable for hermetic tests; production uses the
-    Ollama-backed default in llm_agent.propose().
+    Ollama-backed default in llm_agent.propose(). ``at`` is an optional aware
+    datetime for deterministic freshness checks in tests.
     """
     with _lock:
         db.init()
         t0 = time.time()
-        result = {"entered": [], "exited": [], "rejected": 0, "scorer": None}
+        result = {"entered": [], "exited": [], "rejected": 0, "scorer": None,
+                  "freshness": None}
         cfg = runtime.resolve()
         result["config"] = {
             "decision_mode": cfg["decision_mode"],
@@ -239,9 +241,21 @@ def cycle(verbose: bool = True, llm_client=None) -> dict:
                         "VALUES (datetime('now','localtime'),?,?,?)",
                         (round(time.time() - t0, 2), len(ok), len(rows) - len(ok)))
 
-        # 2. score — honour the user's scorer choice, but record what actually ran
+        # 2. freshness gate — never score or decide on yesterday's data.
         with db.connect() as con:
-            scores, scorer_name = scorer.score(con, prefer=cfg["scorer"])
+            freshness = scorer.price_freshness(con, at=at)
+        _state["freshness"] = freshness
+        result["freshness"] = freshness
+        if not freshness["ok"]:
+            _state["last_error"] = f"stale market data: {freshness['reason']}"
+            result["halted"] = "STALE_DATA"
+            return result
+
+        # 3. score — honour the user's scorer choice, but record what actually ran
+        with db.connect() as con:
+            scores, scorer_name = scorer.score(
+                con, prefer=cfg["scorer"],
+                as_of=freshness["expected_session"])
         result["scorer"] = scorer_name
         # The audit trail must record the rule that RAN, not the one that was
         # merely available. score() falls back to momentum when the model cannot

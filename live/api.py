@@ -32,6 +32,7 @@ import time
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
@@ -122,9 +123,16 @@ def api_health():
     return {"ok": True, "service": "web", "trading_enabled": False}
 
 
-def _market_status() -> str:
-    """Tehran session window, Sat–Wed. Approximate; the UI says so."""
-    now = datetime.now()
+TEHRAN_TZ = ZoneInfo("Asia/Tehran")
+
+
+def _market_status(at: datetime | None = None) -> str:
+    """Tehran session window, Sat–Wed. Approximate; the UI says so.
+
+    Never use the host clock directly: inside Docker it is usually UTC, which
+    made the UI report the wrong market state for several hours every day.
+    """
+    now = (at or datetime.now(TEHRAN_TZ)).astimezone(TEHRAN_TZ)
     if now.weekday() in (3, 4):          # Thu, Fri — weekend
         return "closed"
     hm = now.hour * 60 + now.minute
@@ -164,10 +172,11 @@ def _meta(con) -> dict:
         "news_backend": cfg["news_backend"],
         "poll_seconds": POLL_SECONDS,
         "market": _market_status(),
+        "data_freshness": scorer.price_freshness(con),
         "startup": dict(_startup),
         "trading_enabled": cfg["trading_enabled"],
         "engine": st,
-        "server_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "server_time": datetime.now(TEHRAN_TZ).strftime("%Y-%m-%d %H:%M:%S"),
         "counts": _counts(con),
         "universe_size": len(UNIVERSE),
         "context": strategies.RESEARCH_CONTEXT,
@@ -425,6 +434,7 @@ def api_product_brief():
         with db.connect() as con:
             meta = {
                 "market": _market_status(),
+        "data_freshness": scorer.price_freshness(con),
                 "decision_mode": cfg["decision_mode"],
                 "cost_scenario": cfg["cost_scenario"],
                 "counts": _counts(con),

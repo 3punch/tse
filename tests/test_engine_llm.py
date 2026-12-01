@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -11,6 +13,9 @@ from live import db, engine, strategies
 from live.sources import tsetmc
 
 SYMBOL = "فولاد"
+
+
+FRESH_AT = datetime(2026, 1, 7, 12, 0, tzinfo=ZoneInfo("Asia/Tehran"))
 
 
 @pytest.fixture
@@ -58,7 +63,7 @@ def test_engine_records_llm_proposal_and_paper_veto(llm_db):
                            "reason": "safe test reason", "confidence": 0.7},
                           ensure_ascii=False)
 
-    result = engine.cycle(verbose=False, llm_client=fake_client)
+    result = engine.cycle(verbose=False, llm_client=fake_client, at=FRESH_AT)
     assert result["llm"]["status"] in {"responded", "accepted", "vetoed"}
     assert result["llm"]["vetoed"] is True
     assert result["llm"]["final_action"] == "OBSERVE"
@@ -95,7 +100,7 @@ def test_llm_client_can_write_while_cycle_is_running(llm_db):
                            "reason": "test hold", "confidence": 0.5},
                           ensure_ascii=False)
 
-    result = engine.cycle(verbose=False, llm_client=fake_client)
+    result = engine.cycle(verbose=False, llm_client=fake_client, at=FRESH_AT)
     assert result["llm"]["final_action"] == "HOLD"
     with db.connect() as con:
         assert con.execute("SELECT COUNT(*) n FROM collect_log").fetchone()["n"] >= 2
@@ -105,7 +110,7 @@ def test_engine_falls_back_when_llm_client_fails(llm_db):
     def boom(_):
         raise RuntimeError("down")
 
-    result = engine.cycle(verbose=False, llm_client=boom)
+    result = engine.cycle(verbose=False, llm_client=boom, at=FRESH_AT)
     assert result["llm"]["status"] == "unavailable"
     with db.connect() as con:
         row = con.execute(

@@ -16,7 +16,8 @@ services:
       target: web
     image: tse-workbench:latest
     ports:
-      - "${PORT:-8000}:8000"
+      # Localhost by default. Set BIND_HOST=0.0.0.0 only with auth/reverse proxy.
+      - "${BIND_HOST:-127.0.0.1}:${PORT:-8000}:8000"
     environment:
       HOST: 0.0.0.0
       PORT: "8000"

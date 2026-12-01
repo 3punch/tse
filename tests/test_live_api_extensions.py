@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC
 
 import pytest
 from fastapi.testclient import TestClient
@@ -120,3 +121,16 @@ def test_explain_exposes_dsl_help_and_overview_stays_honest(client):
     assert m["decision_mode"] in {"llm", "heuristic"}
     assert m["llm_model"] and m["llm_rule_hash"]
     assert m["llm_available"] in {True, False, None}
+
+
+def test_market_status_uses_tehran_clock():
+    from datetime import datetime
+
+    from live.api import _market_status
+
+    # 06:30 UTC = 10:00 Tehran on a Tuesday: session is open.
+    assert _market_status(datetime(2026, 12, 1, 6, 30, tzinfo=UTC)) == "open"
+    # 04:30 UTC = 08:00 Tehran: closed.
+    assert _market_status(datetime(2026, 12, 1, 4, 30, tzinfo=UTC)) == "closed"
+    # 06:30 UTC on Thursday = 10:00 Tehran, still weekend.
+    assert _market_status(datetime(2026, 12, 3, 6, 30, tzinfo=UTC)) == "closed"

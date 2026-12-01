@@ -102,6 +102,13 @@ function renderOverview(o) {
     dm.className = 'badge ' + (m.decision_mode === 'llm' ? 'live' : 'observe');
   }
   $('clock').textContent = 'تهران ' + fa((m.server_time || '').slice(11));
+  const fresh = m.data_freshness || {};
+  const fb = $('freshness-badge');
+  if (fb) {
+    fb.textContent = 'داده: ' + (fresh.ok ? 'تازه' : 'کهنه');
+    fb.className = 'badge ' + (fresh.ok ? 'live' : 'closed');
+    fb.title = fresh.reason || '';
+  }
   $('side-foot').textContent = fa(m.counts.bars_daily) + ' کندل · ' +
     fa(m.counts.news_symbols) + ' پیوند خبر · ' + fa(m.counts.events) + ' رویداد';
 }

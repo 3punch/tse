@@ -9,13 +9,17 @@ Run: pytest tests/test_live_workbench.py -q
 
 from __future__ import annotations
 
+import json
 import sqlite3
+from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
 
-from live import (db, events, history, runtime, scorer, strategies,
-                  symbols)
+from live import db, events, history, runtime, scorer, strategies, symbols
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 # ---------------------------------------------------------------------------
@@ -36,7 +40,7 @@ def test_score_reports_the_scorer_that_actually_ran(tmp_path, monkeypatch):
     monkeypatch.setattr(scorer, "usable", lambda: "momentum")
     db.init(dbfile)
     with db.connect(dbfile) as con:
-        scores, name = scorer.score(con, prefer="h3")
+        _, name = scorer.score(con, prefer="h3")
     assert name == "momentum"
     assert scorer.rule_hash(name) == "baseline_momentum_v1"
 
@@ -129,10 +133,10 @@ def test_ambiguous_ticker_without_market_context_is_weak():
 
 
 def test_ticker_inside_a_longer_word_does_not_match():
-    # "خودروهای" must not become the ticker خودرو: this is the boundary rule
+    # "خودرو‌های" must not become the ticker خودرو: this is the boundary rule
     # that stopped 12 false شتران dateline events in the original extractor.
     assert all(h["symbol"] != "خودرو"
-               for h in symbols.link("خودروهای برقی در تهران عرضه شد"))
+               for h in symbols.link("خودرو‌های برقی در تهران عرضه شد"))
 
 
 def test_ambiguous_ticker_with_market_context_is_strict():
@@ -265,7 +269,6 @@ def test_news_symbols_rebuild(tmp_path):
             "('c','m1','2026-01-01','فولاد مبارکه اصفهان افزایش سرمایه داد'),"
             "('c','m2','2026-01-02','فارس امروز بارانی بود'),"
             "('c','m3','2026-01-03','دلار بالا رفت')")
-    import sqlite3 as _sqlite
     # symbols.rebuild() uses db.connect() with its bound default; point the
     # schema-level state at our temp file by patching the connect wrapper.
     orig = symbols.db.connect
@@ -291,20 +294,27 @@ def test_events_run_symbol_source_and_safe_ollama(tmp_path, monkeypatch):
         con.execute(
             "INSERT INTO news_raw (channel,message_id,posted_at,text) VALUES "
             "('c','m1','2026-01-01','نماد فولاد مبارکه در بورس متوقف شد')")
-    orig = events.db.connect
-    orig_sess = events.db.session
-    events.db.connect = lambda *a, **k: orig(p)
-    events.db.session = lambda *a, **k: orig_sess(p)
-    try:
-        events.run("lexicon", limit=10)
-        with db.connect(p) as con:
-            rows = con.execute(
-                "SELECT model, symbol_source FROM events").fetchall()
-            assert rows and all(r["model"] == "lexicon" for r in rows)
-            assert all(r["symbol_source"] == "lexicon" for r in rows)
-    finally:
-        events.db.connect = orig
-        events.db.session = orig_sess
+    # events.run() calls db.init() with no argument, and db.init's default is
+    # bound at import time, so that call lands on the production live/paper.db
+    # and appends to it. _temp_db() already built the schema here, so the call
+    # must be a no-op. It is recorded rather than ignored: if events.run() ever
+    # stops initialising, the guard below fails instead of rotting silently.
+    init_calls: list[tuple] = []
+    monkeypatch.setattr(db, "init", lambda *a, **k: init_calls.append((a, k)))
+    # events.db IS live.db, so patching `db` covers both call sites, and
+    # monkeypatch restores them even when an assertion fails — which the
+    # previous manual try/finally did not.
+    real_connect, real_session = db.connect, db.session
+    monkeypatch.setattr(db, "connect", lambda *a, **k: real_connect(p))
+    monkeypatch.setattr(db, "session", lambda *a, **k: real_session(p))
+
+    events.run("lexicon", limit=10)
+    with db.connect(p) as con:
+        rows = con.execute(
+            "SELECT model, symbol_source FROM events").fetchall()
+        assert rows and all(r["model"] == "lexicon" for r in rows)
+        assert all(r["symbol_source"] == "lexicon" for r in rows)
+    assert init_calls, "events.run() no longer calls db.init(); drop this guard"
 
     # Forcing ollama while it is down must degrade, not raise.
     monkeypatch.setattr(events, "ollama_available", lambda *a, **k: False)
@@ -337,13 +347,170 @@ def test_headlines_for_deduplicates_events(tmp_path):
 
 # ---------------------------------------------------------------------------
 # 6. HTTP surface
+#
+# The old fixture was `with TestClient(app)`, which runs the real `lifespan`:
+# db.init() on live/paper.db, history.backfill(), symbols.rebuild(), and a
+# daemon thread running engine.loop -> tsetmc.snapshot(). A read-only endpoint
+# test must do none of that. Starlette only runs lifespan inside `__enter__`
+# (it schedules the lifespan task on the portal that `__enter__` creates), so a
+# TestClient built *without* `with` still serves requests through the real app
+# but performs no startup work. Everything the requests could still reach —
+# the DB path, the settings file, the market feed, the engine — is patched.
 # ---------------------------------------------------------------------------
+HERMETIC_SESSIONS = (20260103, 20260104, 20260105, 20260106, 20260107)
+HERMETIC_INSTRUMENTS = (
+    ("IRO1FOLD0001", "فولاد", "فولاد مبارکه اصفهان"),
+    ("IRO1KEGL0001", "کگل", "گل گهر"),
+)
+REAL_SETTINGS = ROOT / "configs" / "user_settings.json"
+HERMETIC_SETTINGS = {"scorer": "momentum", "quantile": 0.90}
+
+
+def _seed_hermetic_db(con) -> None:
+    """Smallest dataset that still exercises the joins, the scorer and freshness."""
+    for ins, sym, name in HERMETIC_INSTRUMENTS:
+        con.execute(
+            "INSERT INTO instruments (ins_code, symbol, name) VALUES (?,?,?)",
+            (ins, sym, name))
+        for i, d_even in enumerate(HERMETIC_SESSIONS):
+            px = 1000.0 + 10.0 * i
+            con.execute(
+                "INSERT INTO bars_daily (ins_code, d_even, open, high, low,"
+                " close, ref, last_price, volume, value, trade_count)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (ins, d_even, px, px + 5.0, px - 5.0, px, px, px,
+                 1000.0, px * 1000.0, 100.0))
+        last = 1000.0 + 10.0 * (len(HERMETIC_SESSIONS) - 1)
+        con.execute(
+            "INSERT INTO quotes (ins_code, d_even, h_even, open, high, low,"
+            " close, last, ref, volume, value, trade_count, state)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (ins, HERMETIC_SESSIONS[-1], 123000, last, last + 5.0, last - 5.0,
+             last, last, last, 1000.0, last * 1000.0, 100.0, "A"))
+    con.execute("INSERT INTO account (id, cash, start_cash) VALUES (1,?,?)",
+                (1e9, 1e9))
+
+
+def _guard_market(mp, market_calls: list, engine_calls: list) -> None:
+    """Turn a market call or an engine start into a loud, recorded failure.
+
+    `tsetmc` lives at live/sources/tsetmc.py and `live/__init__.py` is empty, so
+    this is the only import path; it is the same module object engine.py holds,
+    which is what makes patching `snapshot` reach engine.cycle().
+    """
+    from live import engine
+    from live.sources import tsetmc
+
+    def _no_market(*a, **k):
+        market_calls.append((a, k))
+        raise AssertionError("test isolation breached: live market access")
+
+    mp.setattr(tsetmc, "snapshot", _no_market)
+    mp.setattr(engine, "loop", lambda *a, **k: engine_calls.append((a, k)))
+
+
+def _reset_score_cache() -> None:
+    """api._score_cache is process-global, so two clients must not share it."""
+    from live import api
+
+    api._score_cache.update(ts=0.0, df=None, name=None, threshold=None,
+                            key=None)
+
+
 @pytest.fixture(scope="module")
-def client():
+def workbench(tmp_path_factory):
+    """Isolated HTTP client: temp DB, temp settings, no lifespan, no network.
+
+    Module-scoped, so the patches are installed with an explicit MonkeyPatch()
+    rather than the function-scoped `monkeypatch` fixture.
+    """
     from fastapi.testclient import TestClient
+
+    from live import api
     from live.api import app
-    with TestClient(app) as c:
-        yield c
+
+    tmp = tmp_path_factory.mktemp("workbench")
+    db_path = tmp / "paper.db"
+    settings_path = tmp / "user_settings.json"
+    # 'momentum' keeps score_h3() out of the HTTP tests: the h3 path rebuilds 22
+    # features from final_5min/*.parquet and rewrites
+    # data/processed/daily_from_bars_cache.parquet.
+    settings_path.write_text(json.dumps(HERMETIC_SETTINGS), encoding="utf-8")
+    db.init(db_path)
+    with db.connect(db_path) as con:
+        _seed_hermetic_db(con)
+
+    mp = pytest.MonkeyPatch()
+    real_init, real_connect, real_session = db.init, db.connect, db.session
+    # db.connect/init/session bind their DB_PATH default at import time, so
+    # patching the constant alone redirects nothing; the functions must go too.
+    mp.setattr(db, "DB_PATH", db_path)
+    mp.setattr(db, "init", lambda *a, **k: real_init(db_path))
+    mp.setattr(db, "connect", lambda *a, **k: real_connect(db_path))
+    mp.setattr(db, "session", lambda *a, **k: real_session(db_path))
+    mp.setattr(strategies, "SETTINGS_PATH", settings_path)
+
+    market_calls: list[tuple] = []
+    engine_calls: list[tuple] = []
+    _guard_market(mp, market_calls, engine_calls)
+
+    _reset_score_cache()
+    worker_before = api._worker
+    # _startup is written only inside lifespan(), so this is a direct record of
+    # whether the real startup path ran.
+    startup_before = dict(api._startup)
+    client = TestClient(app)        # no `with`: the real lifespan must not run
+    try:
+        yield SimpleNamespace(client=client, db_path=db_path,
+                              settings_path=settings_path,
+                              market_calls=market_calls,
+                              engine_calls=engine_calls)
+    finally:
+        mp.undo()
+
+    assert engine_calls == [], "engine.loop was started by the test suite"
+    assert market_calls == [], "a live market-data call was attempted"
+    assert api._worker is worker_before, "a worker thread was registered"
+    assert api._startup == startup_before, "lifespan ran and populated _startup"
+
+
+@pytest.fixture(scope="module")
+def client(workbench):
+    return workbench.client
+
+
+@pytest.fixture
+def real_client(workbench, monkeypatch):
+    """Read-only client over the real paper book, for @pytest.mark.realdata.
+
+    The module-level isolation (no lifespan, no engine, no market feed, temp
+    settings) comes from `workbench`; this fixture only re-points `db.connect`
+    at the real book, opened with `mode=ro` so these tests cannot append a
+    quote, decision or collect_log row even by accident. It is deliberately
+    function-scoped: a second module-scoped MonkeyPatch stack would fight the
+    first one over the same globals, and the loser would silently decide which
+    database the following tests used.
+    """
+    from fastapi.testclient import TestClient
+
+    from live.api import app
+    from live.config import DB_PATH as REAL_DB
+
+    uri = REAL_DB.resolve().as_uri() + "?mode=ro"
+
+    def _ro_connect(*a, **k):
+        con = sqlite3.connect(uri, uri=True)
+        con.row_factory = sqlite3.Row
+        return con
+
+    monkeypatch.setattr(db, "connect", _ro_connect)
+    _reset_score_cache()
+    try:
+        yield TestClient(app)       # no `with`: the real lifespan must not run
+    finally:
+        # Scores are cached process-wide on (scorer, quantile); a real-book
+        # score must not be served to the temp-DB tests that follow.
+        _reset_score_cache()
 
 
 def test_endpoints_ok(client):
@@ -361,16 +528,16 @@ def test_overview_reports_actual_scorer(client):
 
 
 @pytest.mark.realdata
-def test_symbols_have_scores_and_history(client):
-    s = client.get("/api/symbols").json()["symbols"]
+def test_symbols_have_scores_and_history(real_client):
+    s = real_client.get("/api/symbols").json()["symbols"]
     assert len(s) >= 20
     assert all("n_bars" in x for x in s)
     assert any(x["score"] for x in s)
 
 
 @pytest.mark.realdata
-def test_symbol_detail_shape(client):
-    d = client.get("/api/symbols/فولاد?candles=1500").json()
+def test_symbol_detail_shape(real_client):
+    d = real_client.get("/api/symbols/فولاد?candles=1500").json()
     assert d["symbol"] == "فولاد"
     assert len(d["candles"]) > 1000
     assert d["candles"][0]["date"] < d["candles"][-1]["date"]
@@ -381,11 +548,28 @@ def test_symbol_detail_shape(client):
 
 def test_unknown_symbol_404(client):
     assert client.get("/api/symbols/ناشناس").status_code == 404
+    # Positive control: the 404 is a lookup miss, not an empty database.
+    assert client.get("/api/symbols/فولاد").status_code == 200
 
 
-def test_config_put_validation(client):
+def test_config_put_validation(client, workbench):
+    """A PUT must write the temp settings file and never the real one."""
+    real_before = REAL_SETTINGS.read_bytes() if REAL_SETTINGS.exists() else None
+    assert strategies.SETTINGS_PATH == workbench.settings_path
+
     r = client.put("/api/config", json={"quantile": 0.88})
     assert r.status_code == 200 and r.json()["ok"] is True
+    saved = json.loads(workbench.settings_path.read_text(encoding="utf-8"))
+    assert saved["quantile"] == 0.88
+
     r = client.put("/api/config", json={"quantile": 9})
     assert r.status_code == 422 and r.json()["ok"] is False
-    client.put("/api/config", json={"quantile": 0.90})   # restore
+    # A rejected value must not be persisted and must not disturb the last
+    # accepted one. (save_settings() rewrites the file even when it rejects, so
+    # this asserts the value, which is the contract, not the write.)
+    after = json.loads(workbench.settings_path.read_text(encoding="utf-8"))
+    assert after["quantile"] == 0.88
+    assert after["scorer"] == "momentum"
+
+    real_after = REAL_SETTINGS.read_bytes() if REAL_SETTINGS.exists() else None
+    assert real_after == real_before, "the real configs/user_settings.json changed"

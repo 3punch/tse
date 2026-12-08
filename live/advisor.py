@@ -26,6 +26,7 @@ import hashlib
 import json
 import sqlite3
 from collections.abc import Callable
+from datetime import datetime
 
 from live.config import COST_RT_MAIN, COST_RT_STRESS, RESEARCH_UNIVERSE, UNIVERSE
 
@@ -124,10 +125,14 @@ def validate_params(patch: dict | None = None) -> tuple[dict, list[str]]:
             else:
                 out[key] = float(value)
         elif key == "as_of":
-            if value is not None and not str(value).isdigit():
-                errors.append("as_of: must be YYYYMMDD or null")
+            # Query strings and empty form inputs send "" for "no date". Treat
+            # that as null instead of rejecting the whole request with 422.
+            if value is None or (isinstance(value, str) and not value.strip()):
+                out[key] = None
+            elif str(value).isdigit():
+                out[key] = int(value)
             else:
-                out[key] = int(value) if value is not None else None
+                errors.append("as_of: must be YYYYMMDD or null")
         else:
             errors.append(f"{key}: unknown parameter")
     w = out["weights"]
@@ -184,21 +189,12 @@ def _daily_stats(con: sqlite3.Connection, symbols: list[str],
 
 def _halted_state(con: sqlite3.Connection, sym: str,
                   as_of: int | None) -> tuple[bool, str]:
-    """Halt check bounded by as_of; no broker import, no future event."""
-    rows = con.execute(
-        "SELECT gregorian, title FROM symbol_events"
-        " WHERE symbol = ?"
-        " AND (title LIKE '%توقف%' OR title LIKE '%بازگشایی%')"
-        " AND (? IS NULL OR gregorian IS NULL OR gregorian <= ?)"
-        " ORDER BY gregorian DESC, event_id DESC LIMIT 2",
-        (sym, str(as_of) if as_of else None, str(as_of) if as_of else None)
-    ).fetchall()
-    if not rows:
-        return False, ""
-    latest = rows[0]
-    if "توقف" in (latest["title"] or ""):
-        return True, f"halted: {latest['title'][:60]}"
-    return False, ""
+    """Halt check using the same tradability source as engine/broker/API."""
+    from live import broker
+
+    state, why = broker.tradability(
+        con, sym, expected_session=int(as_of) if as_of else None)
+    return state != broker.TRADABILITY_ALLOWED, why
 
 
 def _source_holes(con: sqlite3.Connection, symbols: list[str],
@@ -217,6 +213,26 @@ def _source_holes(con: sqlite3.Connection, symbols: list[str],
         if row:
             out.add(sym)
     return out
+
+
+_MAX_BAR_AGE_DAYS = 21
+
+
+def _stale_bars(last_session: int | None, as_of: int | None) -> bool:
+    """True when the bars behind a score are materially older than the report.
+
+    The advisor's baseline return is computed from `bars_daily`, which can stop
+    updating for a symbol while its quote tape stays current. Without this
+    check a September momentum value was published under a December `as_of`.
+    """
+    if not last_session or not as_of:
+        return False
+    try:
+        bar_day = datetime.strptime(str(last_session), "%Y%m%d").date()
+        report_day = datetime.strptime(str(as_of), "%Y%m%d").date()
+    except ValueError:
+        return False
+    return (report_day - bar_day).days > _MAX_BAR_AGE_DAYS
 
 
 def _pct_ranks(values: dict[str, float | None]) -> dict[str, float]:
@@ -293,6 +309,8 @@ def build_report(con: sqlite3.Connection, params: dict, *,
             risk.append("price_limit_state")
         if d["value_median_20"] is None:
             risk.append("unknown_liquidity")
+        if _stale_bars(d["last_session"], as_of):
+            risk.append("stale_bars")
         if cost_rt >= COST_RT_STRESS:
             risk.append("stress_cost_scenario")
         if not session_known and "unknown_session" not in dq:
@@ -340,6 +358,7 @@ def build_report(con: sqlite3.Connection, params: dict, *,
                 "last_price": last, "reference_price": ref,
                 "change_pct": round(change, 6) if change is not None else None,
                 "sessions": d["sessions"],
+                "last_bar_session": d["last_session"],
                 "value_median_20": d["value_median_20"],
                 "base_rank": round(base_score, 6),
                 "source": "quotes + bars_daily",
@@ -408,9 +427,13 @@ def build_report(con: sqlite3.Connection, params: dict, *,
                 "reason": item.get("reason", ""),
                 "excluded_from_ranking": True,
             })
+        # Only a proposal that names this symbol may be attached to it. A
+        # status-only / unavailable response carries symbol=None; attaching it
+        # to every candidate made each row look individually reviewed by Qwen
+        # when in fact no proposal existed.
         for c in candidates:
             match = next((s for s in shadow_proposals
-                          if s["symbol"] in (None, c["symbol"])), None)
+                          if s["symbol"] == c["symbol"]), None)
             c["shadow_qwen_proposal"] = match or {"status": "not_requested"}
 
     replay = {
@@ -451,7 +474,9 @@ def build_report(con: sqlite3.Connection, params: dict, *,
             "Candidate review only; no order is placed.",
             "Historical and paper observations do not prove future profitability.",
             "Shadow Qwen proposals are audit-only and never affect ranking.",
-        ],
+        ] + (["Some candidates' momentum uses daily bars older than the report"
+              " session; see stale_bars risk flags."]
+             if any("stale_bars" in r["risk_flags"] for r in raw) else []),
     }
     return report
 
@@ -510,11 +535,16 @@ def save_report(con: sqlite3.Connection, report: dict) -> dict:
         "UPDATE advisor_reports SET updated_at = datetime('now','localtime')"
         " WHERE report_hash = ?", (report["report_hash"],))
     for shadow in report.get("shadow_proposals", []):
+        payload = _canon(shadow)
+        # Re-saving the same deterministic report must not duplicate audit rows.
         con.execute(
             "INSERT INTO advisor_shadow_proposals"
-            " (report_hash, symbol, action, proposal_json) VALUES (?,?,?,?)",
+            " (report_hash, symbol, action, proposal_json)"
+            " SELECT ?,?,?,? WHERE NOT EXISTS"
+            " (SELECT 1 FROM advisor_shadow_proposals"
+            "  WHERE report_hash = ? AND proposal_json = ?)",
             (report["report_hash"], shadow.get("symbol"), shadow.get("action"),
-             _canon(shadow)))
+             payload, report["report_hash"], payload))
     con.commit()
     return {"ok": True, "report_hash": report["report_hash"],
             "explanation_hash": report["explanation_hash"]}

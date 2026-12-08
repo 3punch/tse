@@ -3,7 +3,7 @@ sweep_5m.py — Grid Search / بهینه‌سازی سیستم ۵-دقیقه‌�
 =======================================================================
 سه مرحله walk-forward:
   مرحلهٔ A — وزن‌های skor ترکیبی روی سال‌های «انتخاب» (پیش‌فرض 2022–2023)
-  مرحلهٔ B — پارامترهای allocator (rebalance_bars × threshold) با بهترین وزن‌ها
+  مرحلهٔ B — پارامتر‌های allocator (rebalance_bars × threshold) با بهترین وزن‌ها
   مرحلهٔ C — اعتبارسنجی بهترین پیکربندی‌ها روی سال‌های hold-out (2024–2025)
 
 انتخاب نهایی بر اساس Sharpe مرحلهٔ C (سال‌های دیده‌نشده) تا از overfitting
@@ -54,13 +54,13 @@ SENS_GRID: List[float] = [0.35, 0.50]   # فاز ۲: حساسیت ریسک-آف 
 def build_context(years: List[int]):
     """
     لود داده، ویژگی‌سازی و احتمالات رژیم — فقط یک بار (گران‌ترین بخش).
-    برای همهٔ کامبوهای sweep مشترک است.
+    برای همهٔ کامبو‌های sweep مشترک است.
     """
     data = dp.load_all()
     syms = data["meta"]["symbols"]
     X, y, fmeta = fe.build_features(data, syms)
     regime_probs = mt.walkforward_regime_probs(X, test_years=years)
-    # فاز ۲: امتیاز Triple Barrier فقط یک بار (مستقل از پارامترهای sweep)
+    # فاز ۲: امتیاز Triple Barrier فقط یک بار (مستقل از پارامتر‌های sweep)
     scores_base = None
     if getattr(C, "TARGET_MODE", "forward_return") == "triple_barrier":
         scores_base = mt.walkforward_barrier_scores(X, y, syms, test_years=years)
@@ -146,7 +146,7 @@ def _rank(rows: List[Dict], key: str = "radj") -> List[Dict]:
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description="Sweep پارامترهای سیستم ۵-دقیقه‌ای")
+    p = argparse.ArgumentParser(description="Sweep پارامتر‌های سیستم ۵-دقیقه‌ای")
     p.add_argument("--train-years", type=int, nargs="+", default=[2023],
                    help="سال‌های انتخاب (مرحلهٔ A/B). پیش‌فرض [2023]: دادهٔ مشترک "
                         "۲۰ سهم از ۲۰۲۱-۰۷ شروع می‌شود و walk-forward برای ۲۰۲۲ "
@@ -180,7 +180,7 @@ def main(argv=None) -> int:
 
     common = dict(mode=args.mode, use_risk=not args.no_risk)
 
-    # ---- مرحلهٔ A: پارامترهای امتیاز روی سال‌های انتخاب ----
+    # ---- مرحلهٔ A: پارامتر‌های امتیاز روی سال‌های انتخاب ----
     # فاز ۲ (barrier): grid وزن skor جایگزین می‌شود با grid تعداد سهم برتر (top_k)
     stage_a: List[Dict] = []
     if scores_base is not None:
@@ -204,7 +204,7 @@ def main(argv=None) -> int:
     best_params = [{"score_weights": r["weights"], "top_k": r["top_k"]}
                    for r in stage_a[:n_keep_b]]
 
-    # ---- مرحلهٔ B: پارامترهای allocator (rb × threshold × حساسیت ریسک-آف) ----
+    # ---- مرحلهٔ B: پارامتر‌های allocator (rb × threshold × حساسیت ریسک-آف) ----
     stage_b: List[Dict] = []
     combos = list(itertools.product(rebal_grid, thresh_grid, sens_grid))
     logger.info("مرحلهٔ B: %d پیکربندی × %d کامبو = %d بک‌تست",

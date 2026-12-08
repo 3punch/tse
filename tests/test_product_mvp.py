@@ -1,0 +1,149 @@
+"""MVP delivery surface: four tabs, no research endpoints, product branding."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from live import api, auth, db
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_mvp_branding_and_four_tabs():
+    html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
+    tabs = re.findall(r'<button data-view="([^"]+)"', html)
+    assert tabs == ["analysis", "charts", "market", "sandbox", "news"]
+    assert "TSE Research Workbench" not in html
+    analysis = html[html.index('id="section-analysis"'):html.index('id="section-charts"')]
+    sandbox = html[html.index('id="section-sandbox"'):html.index('id="section-news"')]
+    assert 'id="vis-goal"' in analysis and 'id="vis-result"' in analysis
+    assert 'id="vis-goal"' not in sandbox and 'id="vis-result"' not in sandbox
+    assert 'id="lab-editor"' in sandbox and 'id="lab-run"' in sandbox
+    assert "همراه سرمایه" in html
+    assert api.app.title.startswith("همراه سرمایه")
+    assert "v=20261208mvp8" in html
+
+
+def test_mvp_visual_controls_live_in_analysis():
+    html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
+    section = html[html.index('id="section-analysis"'):html.index('id="section-charts"')]
+    main = section[:section.index('<details class="advanced">')]
+    ids = re.findall(r'<(?:select|input)[^>]*id="([^"]+)"', main)
+    assert ids == ["vis-goal", "vis-risk", "vis-score", "vis-limit",
+                   "vis-liquidity", "vis-min-liquidity", "vis-cost", "watchlist"]
+
+
+def test_research_endpoints_are_closed_when_disabled(monkeypatch, tmp_path):
+    monkeypatch.setattr(api, "RESEARCH_ENABLED", False)
+    real_connect = db.connect
+    monkeypatch.setattr(api.db, "connect", lambda: real_connect(":memory:"))
+    client = TestClient(api.app)
+    for route in ("/api/benchmark", "/api/sensitivity",
+                  "/api/forward/status", "/api/trials",
+                  "/api/export/corporate_actions.csv"):
+        assert client.get(route).status_code == 404, route
+    assert client.get("/api/health").status_code == 200
+
+
+def test_research_endpoints_are_open_by_default():
+    assert api.RESEARCH_ENABLED is True
+
+
+def test_delivery_docs_exist_without_secret():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    handover = (ROOT / "HANDOVER.md").read_text(encoding="utf-8")
+    example = (ROOT / ".env.example").read_text(encoding="utf-8")
+    assert "TSE_ENABLE_RESEARCH=0" in example
+    assert "CHANGE_THIS_PASSWORD" in example
+    assert "دستیار شخصی بورس تهران" not in readme
+    assert "همراه سرمایه" in readme and "همراه سرمایه" in handover
+    assert "moTu2" not in readme and "FdN3" not in handover
+
+
+def test_delivery_archive_has_no_secrets():
+    import zipfile
+    archive = ROOT / "همراه_سرمایه_MVP_2026-12-08.zip"
+    assert archive.exists()
+    names = zipfile.ZipFile(archive).namelist()
+    assert "START.txt" in names and "HANDOVER.md" in names
+    assert not any("session_secret" in n or n.endswith(".env") for n in names)
+
+
+def test_visual_lab_is_read_only_preview(monkeypatch, tmp_path):
+    path = tmp_path / "paper.db"
+    db.init(path)
+    real_connect = db.connect
+    monkeypatch.setattr(api.db, "connect", lambda: real_connect(path))
+    client = TestClient(api.app)
+    r = client.get("/api/lab/visual", params={"goal": "calm", "limit": 3})
+    assert r.status_code == 200
+    d = r.json()
+    assert d["ok"] and d["view"] == "visual_lab"
+    assert isinstance(d["items"], list) and len(d["items"]) <= 3
+    for item in d["items"]:
+        assert set(("symbol", "score", "base", "liquidity", "quality", "reason")) <= set(item)
+
+
+def test_sandbox_has_json_and_python_examples():
+    html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
+    js = (ROOT / "live" / "static" / "app.js").read_text(encoding="utf-8")
+    sandbox = html[html.index('id="section-sandbox"'):html.index('id="section-news"')]
+    assert 'id="lab-example-json"' in sandbox
+    assert 'id="lab-example-python"' in sandbox
+    assert "function loadExample(kind)" in js
+    assert "const PYTHON_EXAMPLE" in js
+
+
+def test_history_refresh_refreshes_recent_bars(monkeypatch, tmp_path):
+    from live import db, history
+    path = tmp_path / "paper.db"
+    db.init(path)
+    real_connect = db.connect
+    monkeypatch.setattr(history.db, "connect", lambda _p=None: real_connect(path))
+    from live.config import INS_CODES
+    fake = [{"d_even": 20261201 + i, "open": 100 + i, "high": 102 + i,
+             "low": 99 + i, "close": 101 + i, "ref": 100 + i,
+             "last_price": 101 + i, "volume": 10, "value": 1000,
+             "trade_count": 2} for i in range(3)]
+    monkeypatch.setattr(history.tsetmc, "daily", lambda ins, n: fake)
+    with real_connect(path) as con:
+        con.execute("INSERT INTO instruments (ins_code,symbol) VALUES (?,?)",
+                    (INS_CODES["فولاد"], "فولاد"))
+        con.execute("INSERT INTO quotes (ins_code,d_even,h_even,last) VALUES (?,?,?,?)",
+                    (INS_CODES["فولاد"], 20261208, 1, 108.0))
+    out = history.refresh_recent(days=30, verbose=False)
+    assert out["ok"] and out["symbols"] == 1 and out["today_bars"] == 1
+    with real_connect(path) as con:
+        rows = con.execute("SELECT d_even, close FROM bars_daily ORDER BY d_even").fetchall()
+    assert rows[-1]["d_even"] == 20261208 and rows[-1]["close"] == 108.0
+    assert len(rows) == 4
+
+
+def test_analysis_disclaimer_has_no_research_verdict():
+    from live import analysis
+    assert "پژوهش روی داده" not in analysis.DISCLAIMER
+    assert "هیچ استراتژی" not in analysis.DISCLAIMER
+    assert "مشاهدهٔ کاغذی" in analysis.DISCLAIMER
+
+
+def test_script_writing_compound_has_half_space():
+    html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
+    assert "اسکریپتنویسی" not in html
+    assert "اسکریپت\u200cنویسی" in html
+
+
+def test_chart_rows_are_sorted_ascending():
+    js = (ROOT / "live" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "function _chartRows(rows)" in js
+    assert "_lwcLine($('indicators-chart'), d.items || [], [" in js
+    assert "_lwcLine($('index-chart'), d.items || [], [" in js
+    assert "slice().reverse()" not in js
+
+
+def test_traded_symbols_label_has_half_space():
+    js = (ROOT / "live" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "معاملهشده" not in js
+    assert "معامله\u200cشده" in js

@@ -21,10 +21,14 @@ matched back to the evidence entry that authorised it.
 from __future__ import annotations
 
 import json
+import logging
 import os
+import threading
 from pathlib import Path
 
 from live.config import ROOT
+
+logger = logging.getLogger(__name__)
 
 # Env override for Compose: runtime settings live outside the read-only image.
 SETTINGS_PATH = Path(
@@ -52,7 +56,7 @@ RESEARCH_CONTEXT = {
 TUNABLES: dict[str, dict] = {
     "decision_mode": {
         "type": "enum", "options": ["llm", "heuristic"], "default": "llm",
-        "label": "تصمیمگیرنده", "hint": "llm پیشنهاد میدهد؛ قواعد ایمنی veto میکنند",
+        "label": "تصمیمگیرنده", "hint": "llm پیشنهاد می‌دهد؛ قواعد ایمنی veto می‌کنند",
     },
     "scorer": {
         "type": "enum", "options": ["h3", "momentum"], "default": "h3",
@@ -68,7 +72,7 @@ TUNABLES: dict[str, dict] = {
     },
     "sleeve": {
         "type": "float", "min": 0.0, "max": 1.0, "default": 0.30,
-        "label": "سهم سهام از پرتفو", "hint": "بقیه در طلا نگه داشته میشود",
+        "label": "سهم سهام از پرتفو", "hint": "بقیه در طلا نگه داشته می‌شود",
     },
     "cost_scenario": {
         "type": "enum", "options": ["main", "stress"], "default": "main",
@@ -80,13 +84,32 @@ TUNABLES: dict[str, dict] = {
     },
     "news_min_confidence": {
         "type": "float", "min": 0.0, "max": 0.95, "default": 0.25,
-        "label": "حداقل اطمینان اتصال خبر", "hint": "فقط نمایش؛ مسیر معامله سختگیرانه میماند",
-    },
-    "trading_enabled": {
-        "type": "bool", "default": False,
-        "label": "ثبت سفارش کاغذی", "hint": "پیشفرض خاموش: هیچ استراتژی سود اثباتشده ندارد",
+        "label": "حداقل اطمینان اتصال خبر", "hint": "فقط نمایش؛ مسیر معامله سختگیرانه می‌ماند",
     },
 }
+
+# ---------------------------------------------------------------------------
+# Paper-trading state is NOT a tunable
+# ---------------------------------------------------------------------------
+# It used to live in TUNABLES, which meant every ordinary "save" from the
+# settings form submitted it along with the cosmetic knobs. One checkbox plus
+# one Save was enough to start booking paper orders, and nothing recorded it
+# (Phase 2D-3C). The value still lives in the same settings file -- so the
+# on-disk shape and the Docker bind mount are unchanged -- but it has its own
+# write path: only PUT /api/config/trading may move it, and only after an
+# explicit confirmation.
+TRADING_KEY = "trading_enabled"
+TRADING_DEFAULT = False
+# An accidental-activation control, NOT authentication: GET /api/config returns
+# this phrase, so any local client can read and replay it. Real access control
+# is a separate, unimplemented concern.
+TRADING_CONFIRM_PHRASE = "PAPER TRADING"
+
+# One lock for every read-modify-write of the settings file. uvicorn runs a
+# single process, so this serialises concurrent requests; it is NOT cross
+# process locking. A second writer (another uvicorn worker, a CLI, a bind-mount
+# editor) can still race with us.
+_SETTINGS_LOCK = threading.RLock()
 
 # Goal-oriented starting points. These are EXPERIENCE presets, not strategies:
 # they only change paper-run behaviour, never the frozen research verdict.
@@ -94,16 +117,16 @@ GOALS: list[dict] = [
     {
         "id": "quiet",
         "label": "کمترین معامله و هزینه",
-        "plain": "دیربهدیر نگاه میکند و سهم کمتری وارد میکند. مناسب وقتی میخواهی "
+        "plain": "دیربه‌دیر نگاه می‌کند و سهم کمتری وارد می‌کند. مناسب وقتی میخواهی "
                  "کمتر جابهجا شوی و اثر کارمزد را ببینی.",
         "patch": {"rebalance_sessions": 40, "sleeve": 0.25,
                   "cost_scenario": "main"},
-        "honest_note": "کم شدن معامله الزاماً سود نمیشود؛ فقط هزینه و گردش کمتر میشود.",
+        "honest_note": "کم شدن معامله الزاماً سود نمی‌شود؛ فقط هزینه و گردش کمتر می‌شود.",
     },
     {
         "id": "balanced",
         "label": "تعادل پژوهشی",
-        "plain": "هر حدود ماهانه یک بار ارزیابی میکند و نیمی از پول را روی سهم میگذارد. "
+        "plain": "هر حدود ماهانه یک بار ارزیابی می‌کند و نیمی از پول را روی سهم میگذارد. "
                  "نقطهٔ میانه برای مقایسه است.",
         "patch": {"rebalance_sessions": 20, "sleeve": 0.50,
                   "cost_scenario": "main"},
@@ -112,8 +135,8 @@ GOALS: list[dict] = [
     {
         "id": "responsive",
         "label": "واکنش سریعتر",
-        "plain": "هر چند جلسه یک بار تصمیم میگیرد. تغییرات را زودتر میبینی، "
-                 "ولی کارمزد هم زودتر جمع میشود.",
+        "plain": "هر چند جلسه یک بار تصمیم می‌گیرد. تغییرات را زودتر میبینی، "
+                 "ولی کارمزد هم زودتر جمع می‌شود.",
         "patch": {"rebalance_sessions": 5, "sleeve": 0.50,
                   "cost_scenario": "stress"},
         "honest_note": "در این بازار فرکانس بالا معمولاً دشمن سود است.",
@@ -121,8 +144,8 @@ GOALS: list[dict] = [
     {
         "id": "llm_research",
         "label": "پژوهش عامل LLM",
-        "plain": "تصمیمگیرندهٔ LLM را روشن میکند و h3 را بهعنوان ورودی نگه میدارد. "
-                 "همهٔ پیشنهادها در audit ثبت و veto میشوند.",
+        "plain": "تصمیمگیرندهٔ LLM را روشن می‌کند و h3 را به‌عنوان ورودی نگه می‌دارد. "
+                 "همهٔ پیشنهاد‌ها در audit ثبت و veto می‌شوند.",
         "patch": {"decision_mode": "llm", "scorer": "h3",
                   "quantile": 0.90, "rebalance_sessions": 20,
                   "sleeve": 0.25, "cost_scenario": "main"},
@@ -158,8 +181,8 @@ STRATEGIES: list[dict] = [
         "status": "research",
         "scorer": "any",
         "rule_hash": "llm-agent-v1",
-        "description": "یک LLM محلی پیشنهاد BUY/SELL/HOLD میدهد؛ قواعد سخت ایمنی "
-                       "veto میکنند. هیچ توصیهای به معنای سودآوری نیست و معامله کاغذی است.",
+        "description": "یک LLM محلی پیشنهاد BUY/SELL/HOLD می‌دهد؛ قواعد سخت ایمنی "
+                       "veto می‌کنند. هیچ توصی‌های به معنای سودآوری نیست و معامله کاغذی است.",
         "evidence": {
             "verdict": "UNVALIDATED",
             "source": "configs/preregistration_llm.md",
@@ -209,8 +232,8 @@ STRATEGIES: list[dict] = [
         "status": "live",
         "scorer": None,
         "rule_hash": "gold_hold_v0",
-        "description": "معیار (numeraire). تمام نتایج پروژه بر حسب این سنجیده میشوند. "
-                       "تنها گزینهای است که عدد مثبت دارد.",
+        "description": "معیار (numeraire). تمام نتایج پروژه بر حسب این سنجیده می‌شوند. "
+                       "تنها گزین‌های است که عدد مثبت دارد.",
         "evidence": {
             "verdict": "BEST MEASURED",
             "total": 21.369, "cagr": 0.766, "sharpe": 2.09, "maxdd": -0.281,
@@ -309,19 +332,45 @@ STRATEGIES: list[dict] = [
 # User settings
 # ---------------------------------------------------------------------------
 def default_settings() -> dict:
-    return {k: v["default"] for k, v in TUNABLES.items()}
+    """Defaults for every persisted key, including the non-tunable trading flag.
+
+    `TRADING_KEY` is added explicitly so the settings dict keeps exactly the
+    shape it had when the flag lived in TUNABLES: `runtime.resolve()` and
+    `api._meta()` read `settings["trading_enabled"]` and need no change.
+    """
+    s = {k: v["default"] for k, v in TUNABLES.items()}
+    s[TRADING_KEY] = TRADING_DEFAULT
+    return s
+
+
+def _strict_bool(value) -> bool:
+    """Only a real JSON boolean counts. Everything else is OFF.
+
+    `bool()` is the wrong tool here: `bool("false")` is True, so a malformed
+    file containing `"trading_enabled": "false"` would have enabled paper
+    order booking. Identity comparison against True cannot be fooled by
+    strings, numbers, lists or null.
+    """
+    return value is True
 
 
 def load_settings() -> dict:
+    """Current settings. Side-effect free: it never rewrites the file."""
     s = default_settings()
     if SETTINGS_PATH.exists():
         try:
             saved = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
-            for k, v in saved.items():
-                if k in s:
-                    s[k] = v
+            if isinstance(saved, dict):
+                for k, v in saved.items():
+                    if k in s:
+                        s[k] = v
         except (json.JSONDecodeError, OSError):
             pass
+    raw = s[TRADING_KEY]
+    s[TRADING_KEY] = _strict_bool(raw)
+    if raw is not None and not isinstance(raw, bool):
+        logger.warning("settings: %s=%r is not a boolean; treating it as disabled",
+                       TRADING_KEY, raw)
     return s
 
 
@@ -346,20 +395,111 @@ def validate(key: str, value) -> tuple[bool, str]:
     return False, "unsupported type"
 
 
-def save_settings(patch: dict) -> tuple[dict, list[str]]:
-    """Validate a partial patch, persist it, return (settings, errors)."""
-    cur = load_settings()
-    errors = []
-    for k, v in patch.items():
-        ok, why = validate(k, v)
-        if ok:
-            cur[k] = v
-        else:
-            errors.append(f"{k}: {why}")
+def validate_trading(value) -> tuple[bool, str]:
+    """Trading state must be a strict JSON boolean."""
+    if not isinstance(value, bool):
+        return False, "must be true or false"
+    return True, ""
+
+
+def trading_enabled() -> bool:
+    """Current persisted paper-trading state, strictly interpreted."""
+    return load_settings()[TRADING_KEY]
+
+
+def _write_settings(settings: dict) -> None:
+    """Serialise completely, then replace the target atomically (D3).
+
+    The original file is never truncated: the payload is fully written to a
+    sibling temp file, flushed and fsynced, and only then swapped in with
+    `os.replace`. A crash before the swap leaves the previous file intact, and
+    a reader never observes a half-written JSON document. On Windows the temp
+    file must live in the same directory for `os.replace` to be atomic.
+    """
     SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    SETTINGS_PATH.write_text(
-        json.dumps(cur, indent=2, ensure_ascii=False), encoding="utf-8")
-    return cur, errors
+    payload = json.dumps(settings, indent=2, ensure_ascii=False)
+    tmp = SETTINGS_PATH.with_name(f".{SETTINGS_PATH.name}.{os.getpid()}.tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(payload)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, SETTINGS_PATH)
+    except BaseException:
+        # Remove only the temp file this call created; never touch anything else.
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def apply_settings_patch(patch: dict) -> tuple[dict, list[str], list[str]]:
+    """Validate the whole patch, then persist it. Returns (settings, errors, ignored).
+
+    Validation completes before anything is written: a rejected payload leaves
+    the file byte-identical (D2). Previously the file was rewritten even when
+    the request returned 422.
+
+    `TRADING_KEY` is not a tunable. A stale client may still send it; that is
+    tolerated only when it repeats the stored value (a genuine no-op) and
+    rejected when it would change the state, because silently discarding a
+    requested state change is exactly how the original incident went unnoticed.
+    """
+    with _SETTINGS_LOCK:
+        cur = load_settings()
+        errors: list[str] = []
+        ignored: list[str] = []
+        for k, v in patch.items():
+            if k == TRADING_KEY:
+                ok, why = validate_trading(v)
+                if not ok:
+                    errors.append(f"{k}: {why}")
+                elif v != cur[TRADING_KEY]:
+                    errors.append(
+                        f"{k}: paper trading state is not part of /api/config; "
+                        f"use PUT /api/config/trading")
+                else:
+                    ignored.append(k)
+                continue
+            ok, why = validate(k, v)
+            if ok:
+                cur[k] = v
+            else:
+                errors.append(f"{k}: {why}")
+        if errors:
+            return load_settings(), errors, ignored
+        _write_settings(cur)
+        return cur, errors, ignored
+
+
+def save_settings(patch: dict) -> tuple[dict, list[str]]:
+    """Backward-compatible wrapper: (settings, errors).
+
+    `apply_settings_patch` is the real implementation; it also reports which
+    keys were tolerated as legacy no-ops, which the API surfaces as `ignored`.
+    """
+    settings, errors, _ignored = apply_settings_patch(patch)
+    return settings, errors
+
+
+def set_trading_enabled(enabled: bool) -> dict:
+    """Change paper-trading state. Only PUT /api/config/trading may call this.
+
+    A real JSON boolean is required: `bool("false")` is True, so truthiness
+    coercion here could enable trading from a malformed caller.
+    """
+    if not isinstance(enabled, bool):
+        raise TypeError("enabled must be true or false")
+    with _SETTINGS_LOCK:
+        cur = load_settings()
+        previous = cur[TRADING_KEY]
+        if previous == enabled:
+            return {"previous": previous, "current": previous, "changed": False}
+        cur[TRADING_KEY] = enabled
+        _write_settings(cur)
+        return {"previous": previous, "current": cur[TRADING_KEY],
+                "changed": True}
 
 
 def catalogue() -> dict:

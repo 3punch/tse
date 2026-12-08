@@ -177,6 +177,53 @@ CREATE INDEX IF NOT EXISTS ix_sysev_type ON symbol_events(event_type);
 -- Which headlines the extractor has already judged, including the ones it
 -- rejected. Without this, "irrelevant" is never persisted, so every cycle
 -- re-labels the same rows: 227 items cost ~2.5 min of GPU per cycle forever.
+CREATE TABLE IF NOT EXISTS forward_journal (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    protocol        TEXT NOT NULL,
+    decided_at      TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    signal_session  INTEGER NOT NULL,
+    action          TEXT NOT NULL,
+    symbol          TEXT,
+    score           REAL,
+    actual_scorer   TEXT,
+    rule_hash       TEXT,
+    signal_close    REAL,
+    entry_session   INTEGER,
+    entry_open      REAL,
+    exit_session    INTEGER,
+    exit_close      REAL,
+    gold_entry      REAL,
+    gold_exit       REAL,
+    gross           REAL,
+    cost_main       REAL,
+    cost_stress     REAL,
+    net_main        REAL,
+    net_stress      REAL,
+    gold_return     REAL,
+    excess_main     REAL,
+    book_excess_main REAL,
+    status          TEXT NOT NULL,
+    note            TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ix_forward_once
+    ON forward_journal(protocol, signal_session, COALESCE(symbol, ''));
+
+CREATE TABLE IF NOT EXISTS corporate_actions (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    ins_code           TEXT NOT NULL,
+    symbol             TEXT,
+    d_even             INTEGER NOT NULL,
+    kind               TEXT NOT NULL DEFAULT 'price_adjust',
+    ratio              REAL,
+    close_adjusted     REAL,
+    close_unadjusted   REAL,
+    corporate_type_code TEXT,
+    raw_json           TEXT,
+    fetched_at         TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    UNIQUE (ins_code, d_even, kind)
+);
+CREATE INDEX IF NOT EXISTS ix_corp_actions_symbol ON corporate_actions(symbol, d_even);
+
 CREATE TABLE IF NOT EXISTS news_seen (
     channel     TEXT NOT NULL,
     message_id  TEXT NOT NULL,

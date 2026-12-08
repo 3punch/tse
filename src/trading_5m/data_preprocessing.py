@@ -5,7 +5,7 @@ data_preprocessing.py — لایه دادهٔ ۵-دقیقه‌ای چند-دار
   ۱. بارگذاری ۲۰ فایل سهمی ۵-دقیقه‌ای (final_5min) و تمیزسازی.
   ۲. هم‌ترازی روی تقویم ۵-دقیقه‌ای مشترک.
   ۳. بارگذاری طلا/دلار روزانه و forward-fill spilled به ۵ دقیقه (فقط عقب‌گرد/causal).
-  ۴. ادغام احساسی خبر (Telegram/news) با joinِ as-of فقط از خبرهای قبل یا برابر t
+  ۴. ادغام احساسی خبر (Telegram/news) با joinِ as-of فقط از خبر‌های قبل یا برابر t
      (بدون لو-ره).
   ۵. خروجی: 매تریس قیمت، بازده، متا‌دیتای sentire، و تقویم معتبر.
 
@@ -89,7 +89,7 @@ def load_all_stocks(symbols: List[str] | None = None) -> Dict[str, pd.DataFrame]
 def build_common_calendar(stock_dfs: Dict[str, pd.DataFrame]) -> pd.DatetimeIndex:
     """فاز ۳ — تقویم outer-join: اجتماع (union) نوبت‌های همهٔ سهم‌ها.
     (قبلاً تقاطع دقیق بود: فقط ۵۷۴۹ نوبت — هر سهمی که در یک نوبت معامله
-    نمی‌شد کل نوبت را حذف می‌کرد. با union ≈ ۶۰هزار نوبت؛ خلاها در
+    نمی‌شد کل نوبت را حذف می‌کرد. با union ≈ ۶۰هزار نوبت؛ خلا‌ها در
     reindex_to_calendar با ffill قیمت / حجم صفر پر می‌شوند.)"""
     union = None
     for sym, df in stock_dfs.items():
@@ -105,7 +105,7 @@ def reindex_to_calendar(df: pd.DataFrame, cal: pd.DatetimeIndex) -> pd.DataFrame
     """فاز ۳ — ری-ایندکس سهم روی تقویم union:
        - قیمت‌ها ffill حداکثر CAL_GAP_LIMIT_BARS (۲ ساعت)؛ عمیق‌تر → NaN
          (پیش از پذیرش سهم در بورس یا توقف طولانی)
-       - حجم/تعداد معاملهٔ بارهای بدون معامله = صفر (نه ffill — معامله‌ای رخ نداده)
+       - حجم/تعداد معاملهٔ بار‌های بدون معامله = صفر (نه ffill — معامله‌ای رخ نداده)
        - تگ سقف/کف: بارِ خالی = False
     """
     df = df.set_index("DateTime").reindex(cal)

@@ -37,6 +37,24 @@ def test_sparse_symbol_is_skipped(tmp_path, monkeypatch):
     assert len(out["good"]) >= features.MIN_HISTORY_SESSIONS
 
 
+def test_cache_write_failure_does_not_break_features(tmp_path, monkeypatch):
+    """A read-only cache must degrade to recomputation, not to no features.
+
+    The h3 path used to let an OSError from the cache write escape into
+    scorer.score(), which then silently fell back to momentum even though the
+    verified model and all history were present.
+    """
+    _setup(tmp_path, monkeypatch)
+
+    def _readonly(*args, **kwargs):
+        raise OSError(30, "Read-only file system")
+
+    monkeypatch.setattr(features, "_write_daily_cache", _readonly)
+    out = features._daily_history(["good"])
+    assert "good" in out
+    assert len(out["good"]) >= features.MIN_HISTORY_SESSIONS
+
+
 def test_daily_cache_reuses_file_versions(tmp_path, monkeypatch):
     _setup(tmp_path, monkeypatch)
     first = features._daily_history(["good"])

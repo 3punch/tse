@@ -14,10 +14,56 @@ from live.rules import example
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
+    """Isolated client: no lifespan, temp DB, temp artifacts/audit, no network.
+
+    `with TestClient(app)` used to run the real lifespan (db.init on
+    live/paper.db, backfill, symbols.rebuild, engine.loop -> tsetmc.snapshot).
+    Starlette runs lifespan only inside `TestClient.__enter__`, so building the
+    client without `with` serves requests through the real app with no startup.
+
+    The artifact and audit paths are resolved from the environment on every
+    call (live/artifacts.py `_root()` / `_audit_path()`), so setenv is enough to
+    keep writes out of reports/user_scripts/.
+    """
+    from live import api, db, engine, strategies
+    from live.sources import tsetmc
+
     monkeypatch.setenv("TSE_ARTIFACTS_DIR", str(tmp_path / "artifacts"))
     monkeypatch.setenv("TSE_AUDIT_LOG", str(tmp_path / "audit" / "audit.jsonl"))
-    with TestClient(app) as c:
-        yield c
+    # run() prefers a remote sandbox whenever SANDBOX_URL is set; pin it empty
+    # so this test always exercises the local restricted subprocess and can
+    # never turn into an HTTP call because of the ambient environment.
+    monkeypatch.setenv("SANDBOX_URL", "")
+
+    db_path = tmp_path / "paper.db"
+    db.init(db_path)
+    real_connect, real_session = db.connect, db.session
+    # db.init/connect/session bind their DB_PATH default at import time, so the
+    # module functions must be patched; changing the constant alone does nothing.
+    monkeypatch.setattr(db, "init", lambda *a, **k: None)
+    monkeypatch.setattr(db, "connect", lambda *a, **k: real_connect(db_path))
+    monkeypatch.setattr(db, "session", lambda *a, **k: real_session(db_path))
+    # 'momentum' keeps score_h3() out of /api/overview: that path rebuilds 22
+    # features from final_5min/*.parquet and rewrites data/processed/.
+    settings_path = tmp_path / "user_settings.json"
+    settings_path.write_text(
+        json.dumps({"scorer": "momentum", "quantile": 0.90}), encoding="utf-8")
+    monkeypatch.setattr(strategies, "SETTINGS_PATH", settings_path)
+
+    def _no_market(*a, **k):
+        raise AssertionError("test isolation breached: live market access")
+
+    monkeypatch.setattr(tsetmc, "snapshot", _no_market)
+    engine_calls: list[tuple] = []
+    monkeypatch.setattr(engine, "loop",
+                        lambda *a, **k: engine_calls.append((a, k)))
+
+    # api._score_cache is process-global; a score from another test's DB must
+    # not be served here.
+    api._score_cache.update(ts=0.0, df=None, name=None, threshold=None,
+                            key=None)
+    yield TestClient(app)          # no `with`: the real lifespan must not run
+    assert engine_calls == [], "engine.loop was started by the test suite"
 
 
 def dsl_payload(aid="r1", spec=None, **extra):

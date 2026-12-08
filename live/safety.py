@@ -32,6 +32,7 @@ def _veto_result(action: str, reason: str, checks: list[dict], proposal: dict,
 
 def enforce(proposal: dict | None, context: dict, cfg: dict, *,
             halted_fn: Callable | None = None,
+            tradability_fn: Callable | None = None,
             audit_in: dict | None = None) -> dict:
     """Validate an LLM proposal and return the action the engine may execute.
 
@@ -111,12 +112,21 @@ def enforce(proposal: dict | None, context: dict, cfg: dict, *,
     checks.append(_check("cost_sleeve_consistency", True))
 
     # 6. Tradability check stays in the broker path as defence in depth.
+    # BUY is fail-closed for HALTED and UNKNOWN. SELL preserves the existing
+    # clear-halt veto so missing quote state cannot create a permanent exit lock.
+    if action == "BUY" and tradability_fn is not None:
+        state, why = tradability_fn(symbol)
+        if state != broker.TRADABILITY_ALLOWED:
+            checks.append(_check("tradability", False, f"{state}: {why}"))
+            return _veto_result("REJECT", f"tradability {state}", checks,
+                                proposal, audit)
+        checks.append(_check("tradability", True, state))
     if action in {"BUY", "SELL"} and halted_fn is not None:
         halted, why = halted_fn(symbol)
         if halted:
             checks.append(_check("halted", False, why))
             return _veto_result("REJECT", why, checks, proposal, audit)
-    checks.append(_check("halted", True))
+        checks.append(_check("halted", True))
 
     # 7. Paper-only: preserve the proposal in the audit but never call broker.
     if not cfg.get("trading_enabled") and action in {"BUY", "SELL"}:

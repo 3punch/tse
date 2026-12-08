@@ -44,7 +44,7 @@ def run_rotation_only(data: dict, years: list,
       3. لایه risk (vol-target + dd-guard) روی وزن نهایی.
       4. اجرا با تأخیر open T+1 + هزینه + فریز نقدشوندگی.
 
-    use_ml=True امتیازهای ML را هم می‌گیرد (کندتر). پیش‌فرض False = سریع،
+    use_ml=True امتیاز‌های ML را هم می‌گیرد (کندتر). پیش‌فرض False = سریع،
     مبتنی بر MA200 + momentum.
     """
     from risk import RiskOverlay
@@ -53,7 +53,7 @@ def run_rotation_only(data: dict, years: list,
     test_idx = px.index[px.index.year.isin(years)]
     rng = np.random.default_rng(C.RANDOM_SEED)
 
-    # ---- امتیازهای ML (اختیاری، walk-forward) ----
+    # ---- امتیاز‌های ML (اختیاری، walk-forward) ----
     ml_scores = None
     if use_ml:
         from ml_models import walkforward_scores

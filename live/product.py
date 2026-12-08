@@ -18,27 +18,27 @@ PROFILE_PATH = Path(os.environ.get(
 
 BRAND = "همراه سرمایه"
 SHORT_BRAND = "همراه"
-TAGLINE = "دستیار شخصی برای نگه داشتن نظم و دیدن هزینهها"
+TAGLINE = "دستیار شخصی برای نگه داشتن نظم و دیدن هزینه‌ها"
 PUBLIC_MODE = "public-assistant"
 
 DISCLAIMER = (
     "این محصول ابزار رصد و نظم شخصی است، نه سرویس توصیهٔ خرید یا فروش. "
-    "هیچ سفارش واقعی ثبت نمیشود و نتایج گذشته تضمینی برای آینده نیست."
+    "هیچ سفارش واقعی ثبت نمی‌شود و نتایج گذشته تضمینی برای آینده نیست."
 )
 
 ONBOARDING = [
     {"id": "experience", "label": "تجربهٔ شما", "options": ["تازه", "متوسط", "پیشرفته"]},
-    {"id": "goal", "label": "هدف اصلی", "options": ["آگاهی", "کم هزینه", "پیگیری فرصتها"]},
+    {"id": "goal", "label": "هدف اصلی", "options": ["آگاهی", "کم هزینه", "پیگیری فرصت‌ها"]},
     {"id": "horizon", "label": "افق زمانی", "options": ["کوتاه", "متوسط", "بلند"]},
     {"id": "risk", "label": "سطح راحتی", "options": ["محافظهکار", "متعادل", "جسور"]},
 ]
 
 PLANS = [
     {"id": "demo", "name": "نسخهٔ رصد", "price": "رایگان",
-     "features": ["دیدن ۲۰ نماد", "خلاصهٔ رویدادها", "یادداشت شخصی"],
+     "features": ["دیدن ۲۰ نماد", "خلاصهٔ رویداد‌ها", "یادداشت شخصی"],
      "cta": "شروع"},
     {"id": "plus", "name": "همراه Plus", "price": "قراردادی",
-     "features": ["تنظیم هدف شخصی", "گزارش هزینهها", "پیشنمایش تغییر تنظیمات"],
+     "features": ["تنظیم هدف شخصی", "گزارش هزینه‌ها", "پیشنمایش تغییر تنظیمات"],
      "cta": "درخواست دسترسی"},
     {"id": "team", "name": "نسخهٔ تیمی", "price": "سازمانی",
      "features": ["audit کامل", "trial registry", "اجرای ایزوله"],
@@ -55,7 +55,7 @@ DEFAULT_PROFILE = {
 
 _ALLOWED = {
     "experience": {"تازه", "متوسط", "پیشرفته"},
-    "goal": {"آگاهی", "کم هزینه", "پیگیری فرصتها"},
+    "goal": {"آگاهی", "کم هزینه", "پیگیری فرصت‌ها"},
     "horizon": {"کوتاه", "متوسط", "بلند"},
     "risk": {"محافظهکار", "متعادل", "جسور"},
 }
@@ -128,7 +128,10 @@ def light_symbols(con) -> list[dict]:
         d = dict(r)
         last, ref = d.get("last"), d.get("ref")
         d["change_pct"] = (last / ref - 1) if last and ref else None
-        d["halted"], d["halt_note"] = broker._halted(con, d["symbol"])
+        tradability, why = broker.tradability(con, d["symbol"])
+        d["tradability"] = tradability
+        d["halted"] = tradability != broker.TRADABILITY_ALLOWED
+        d["halt_note"] = why
         out.append(d)
     return out
 
@@ -153,15 +156,15 @@ def brief(meta: dict, symbols: list[dict], decisions: list[dict],
     } for s in ranked[:5]]
     watch = [s for s in symbols if s.get("symbol") in p.get("watchlist", [])]
     messages = [
-        "هیچ سفارش واقعی ثبت نمیشود؛ محصول فقط رصد و نظم شخصی است.",
+        "هیچ سفارش واقعی ثبت نمی‌شود؛ محصول فقط رصد و نظم شخصی است.",
         "هزینهٔ رفتوبرگشت فعلی " +
         ("۲٫۶٠٪ در سناریوی تنش" if meta.get("cost_scenario") == "stress"
          else "۱٫۲۵٪ در سناریوی اصلی") + " است.",
     ]
     if meta.get("decision_mode") == "llm":
-        messages.append("پیشنهادهای LLM فقط پیشنهاداند و قواعد سخت آنها را بررسی میکند.")
+        messages.append("پیشنهاد‌های LLM فقط پیشنهاداند و قواعد سخت آن‌ها را بررسی می‌کند.")
     if any(d.get("llm_veto") for d in decisions):
-        messages.append("برخی پیشنهادها توسط قواعد ایمنی رد شدهاند؛ رد شدن بخشی از کار است.")
+        messages.append("برخی پیشنهاد‌ها توسط قواعد ایمنی رد شدهاند؛ رد شدن بخشی از کار است.")
     return {
         "market": meta.get("market"),
         "last_cycle": (meta.get("engine") or {}).get("last_cycle") or meta.get("last_cycle"),

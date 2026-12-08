@@ -32,15 +32,15 @@
 <div class="wrap">
 
 <h1>الهام از مسابقات Kaggle در حوزه بورس و finance</h1>
-<div class="meta">گام فعلی: فقط پیدا کردن و دستهبندی ایدهها — هیچ تغییری در کد پروژه انجام نشده. تاریخ جستجو: ۲۰۲۶-۱۱-۱۸.</div>
+<div class="meta">گام فعلی: فقط پیدا کردن و دستهبندی ایده‌ها — هیچ تغییری در کد پروژه انجام نشده. تاریخ جستجو: ۲۰۲۶-۱۱-۱۸.</div>
 
 <div class="card tldr">
   <h3 style="margin-top:0">خلاصه پیش از جزئیات</h3>
   <p>الگوی تکرارشونده در تمام مسابقات جدی مالی: <b>طراحی validation و feature engineering مهمتر از انتخاب مدل است</b>. G-Research رسماً نوشته هر سه تیم برتر از LightGBM استفاده کردند، ولی برنده را «مهندسی feature» تعیین کرد، نه مدل. تیم دوم Two Sigma هم گفته ۸۰٪ تلاش صرف feature و درک داده شده است.</p>
-  <p>برای پروژهٔ ما سه ایدهٔ کمهزینهتر از بقیه قابل اجراست: (۱) feature های تجمعی مقطعی بازار، (۲) Purged/embargo walk-forward همراستا با متریک ما، (۳) بازآموزی دورهای / regime switching. سه ایدهٔ پرریسکتر: target engineering، شبکههای سریزمانی و الگوبرداری ازنشت اطلاعاتهای مسابقهای.</p>
+  <p>برای پروژهٔ ما سه ایدهٔ کمهزینهتر از بقیه قابل اجراست: (۱) feature های تجمعی مقطعی بازار، (۲) Purged/embargo walk-forward همراستا با متریک ما، (۳) بازآموزی دوره‌ای / regime switching. سه ایدهٔ پرریسکتر: target engineering، شبکه‌های سریزمانی و الگوبرداری ازنشت اطلاعات‌های مسابق‌های.</p>
 </div>
 
-<h2>۱. مسابقات وراهحلهای برتر</h2>
+<h2>۱. مسابقات وراهحل‌های برتر</h2>
 <table>
 <thead><tr><th>مسابقه</th><th>وظیفه / متریک</th><th>روش برتر</th><th>ارتباط با پروژهٔ ما</th><th>احتیاط</th></tr></thead>
 <tbody>
@@ -48,8 +48,8 @@
   <td>Jane Street Market Prediction (2021)</td>
   <td>129 feature ناشناس، تصمیم بگیر/نگیر؛ Utility score</td>
   <td>Supervised autoencoder + MLP، داخل foldها آموزش دادهشده، با XGBoost ترکیب ساده؛ 5-fold purged group split با 31-gap، وزندهی با میانگین |resp|، حذف ۸۵ روز نخست.</td>
-  <td>الگوی «denoise قبل از تصمیم» و وزندهی نمونهها بر اساس میزان نوسان.</td>
-  <td>خود نویسنده نویسنده میگوید CV نادرست باعث label leakage میشود؛ باید داخل fold train شود.</td>
+  <td>الگوی «denoise قبل از تصمیم» و وزندهی نمونه‌ها بر اساس میزان نوسان.</td>
+  <td>خود نویسنده نویسنده می‌گوید CV نادرست باعث label leakage می‌شود؛ باید داخل fold train شود.</td>
 </tr>
 <tr>
   <td>Optiver Realized Volatility (2021–22)</td>
@@ -68,8 +68,8 @@
 <tr>
   <td>G-Research Crypto Forecasting (2021–22)</td>
   <td>بازده ۱۴ ارز؛ weighted Pearson</td>
-  <td>تنها ۱۷ feature، binning continuousها به ۵۰۰–۱۰۰۰ مقدار، جداکردن دو target مخفی و سوئیچ بین آنها، ترکیب LGBM + NN.</td>
-  <td>دو درس: کم feature ولی معنادار؛ و «target ممکن است همان چیزی نباشد که فکر میکنیم».</td>
+  <td>تنها ۱۷ feature، binning continuousها به ۵۰۰–۱۰۰۰ مقدار، جداکردن دو target مخفی و سوئیچ بین آن‌ها، ترکیب LGBM + NN.</td>
+  <td>دو درس: کم feature ولی معنادار؛ و «target ممکن است همان چیزی نباشد که فکر می‌کنیم».</td>
   <td>target switching مخصوص همان مسابقه است، الگوبرداری مستقیم اشتباه است.</td>
 </tr>
 <tr>
@@ -77,13 +77,13 @@
   <td>رتبهبندی ~۲۰۰۰ سهم؛ Sharpeٔ پرتفوی لانگ-شورت</td>
   <td>رتبهٔ اول از رگرسیون خطی ساده + Z-score + Daily_Range و Mean OHLC؛ منابع بعدی leakage جدی را نشان دادند.</td>
   <td>ما هم مسئلهٔ ranking داریم؛ متریک ما البته gold-relative است نه long-short.</td>
-  <td>نتایج این مسابقه را نباید بهعنوان سند سودآوریواقعی پذیرفت.</td>
+  <td>نتایج این مسابقه را نباید به‌عنوان سند سودآوریواقعی پذیرفت.</td>
 </tr>
 <tr>
   <td>Optiver Trading at the Close (2023–24)</td>
   <td>تغییرات قیمت در ۱۰ دقیقهٔ پایانی؛ MAE</td>
   <td>CatBoost 0.5 + GRU 0.3 + Transformer 0.2 بر روی ۳۰۰ feature مشترک؛بازآموزی هر ۱۲ روز؛ zero-sum adjustment.</td>
-  <td>وزندهی مدلها و بازآموزی دورهای، الگوی خوبی برای موتور زنده ماست.</td>
+  <td>وزندهی مدل‌ها و بازآموزی دوره‌ای، الگوی خوبی برای موتور زنده ماست.</td>
   <td>داده microstructure.hasد reversals کوتاهمدت که در دادهٔ روزانهٔ ما وجود ندارد.</td>
 </tr>
 <tr>
@@ -91,52 +91,52 @@
   <td>News + Intrinio market data؛ پیشبینیبازده آینده</td>
   <td>مسابقه کاملاً مرتبط با لایهٔ news ما، ولی <b>writeup دست اول معتبری پیدا نشد</b>.</td>
   <td>فقط ساختار کلی مسابقه قابل استناد است؛ لایهٔ news ما از قبل entity attribution و confidence دارد.</td>
-  <td>منابع فارسی موجود ثانویهاند؛ نباید بهعنوان «راهحل نفر برتر» معرفی شوند.</td>
+  <td>منابع فارسی موجود ثانویهاند؛ نباید به‌عنوان «راهحل نفر برتر» معرفی شوند.</td>
 </tr>
 </tbody>
 </table>
 
-<h2>۲. ایدههای قابل انتقال، مرتبشده بر اساس ارزان بودن</h2>
+<h2>۲. ایده‌های قابل انتقال، مرتبشده بر اساس ارزان بودن</h2>
 
 <div class="card good">
   <h3 style="margin-top:0">الف) اجرای آسان، اثر بالا</h3>
   <ol>
-    <li><b>Feature مقطعی بازار:</b> همانند Ubiquant، برای هر روز میانگین/رتبهٔ امتیاز مومنتوم، excess، حجم و نوسان ۲۰ نماد را حساب و به هر نماد اضافه کن. این «حالت بازار» را بدون مدل جدید وارد تصمیم میکند.</li>
-    <li><b>Purge + embargo در walk-forward:</b> فعلاً خیلی شبیه نسخهٔ ساده است. اضافهکردن فاصلهٔ نگهداری (مثلاً ۳ جلسه متناظر با HORIZON) بین train و test جلوی نشت ناشی از همپوشانی labelها را میگیرد.</li>
-    <li><b>متریکمحور کردن آموزش:</b> همانطور which scaomath گفته «روی همان چیزی.train بده که پولت را میدهد». خروجی ما CAGR/Sharpe نسبت به طلاست؛ لزوماً نباید با MSE ساده آموزش دید.</li>
+    <li><b>Feature مقطعی بازار:</b> همانند Ubiquant، برای هر روز میانگین/رتبهٔ امتیاز مومنتوم، excess، حجم و نوسان ۲۰ نماد را حساب و به هر نماد اضافه کن. این «حالت بازار» را بدون مدل جدید وارد تصمیم می‌کند.</li>
+    <li><b>Purge + embargo در walk-forward:</b> فعلاً خیلی شبیه نسخهٔ ساده است. اضافهکردن فاصلهٔ نگهداری (مثلاً ۳ جلسه متناظر با HORIZON) بین train و test جلوی نشت ناشی از همپوشانی labelها را می‌گیرد.</li>
+    <li><b>متریکمحور کردن آموزش:</b> همانطور which scaomath گفته «روی همان چیزی.train بده که پولت را می‌دهد». خروجی ما CAGR/Sharpe نسبت به طلاست؛ لزوماً نباید با MSE ساده آموزش دید.</li>
   </ol>
 </div>
 
 <div class="card">
   <h3 style="margin-top:0">ب) اجرای متوسط</h3>
   <ol>
-    <li><b>بازآموزی دورهای:</b> الگوی Jane Street 2024 و Optiver Close. در آنجا adaptation حدود ۰٫۰۰۸ در مقابل ۰٫۰۰۰۷ برای افزایش ensemble داشت — یعنی تقریباً ۱۰ برابر. موتور زنده ما از قبل چرخهٔ ۵ دقیقهای دارد؛ بازآموزی هفتگی جایگزین مناسبی است.</li>
-    <li><b>دو یا چند target:</b> target فعلی ۳ جلسه excess است. اضافهکردن نسخهٔ volatility-scaled و نسخهٔ triple-barrier (با دقت به lookahead) میتواند پایداری را بالا ببرد.</li>
+    <li><b>بازآموزی دوره‌ای:</b> الگوی Jane Street 2024 و Optiver Close. در آنجا adaptation حدود ۰٫۰۰۸ در مقابل ۰٫۰۰۰۷ برای افزایش ensemble داشت — یعنی تقریباً ۱۰ برابر. موتور زنده ما از قبل چرخهٔ ۵ دقیقه‌ای دارد؛ بازآموزی هفتگی جایگزین مناسبی است.</li>
+    <li><b>دو یا چند target:</b> target فعلی ۳ جلسه excess است. اضافهکردن نسخهٔ volatility-scaled و نسخهٔ triple-barrier (با دقت به lookahead) می‌تواند پایداری را بالا ببرد.</li>
     <li><b>ترکیب ناهمگن:</b> GBDT + NN در اکثر مسابقات برتر بوده، نه دو مدل مشابه. ولی اضافهکردن catboost/lightgbm به ایمیج slim نیاز به ارزیابی فضای دیسک دارد.</li>
   </ol>
 </div>
 
 <div class="card warn">
-  <h3 style="margin-top:0">ج) چیزهایی که نباید کپی کنیم</h3>
+  <h3 style="margin-top:0">ج) چیز‌هایی که نباید کپی کنیم</h3>
   <ul>
     <li>بازسازی ترتیب زمانی Optiver و سوئیچ target گ-Research، هرچند جالباند،نشت اطلاعات مخصوص مسابقهاند.</li>
-    <li>نتایج JPX بهدلیلlookahead نمیتواند سند سودآوری واقعی باشد.</li>
+    <li>نتایج JPX بهدلیلlookahead نمی‌تواند سند سودآوری واقعی باشد.</li>
     <li>هیچکدام از این مسابقات هزینهٔ معاملاتی، لغزش و محدودیت نقدینگی بورس تهران را مدل نکردهاند؛ پروژهٔ ما دقیقاً به همین دلیل «هیچ استراتژی برتر از طلا نیست» است.</li>
   </ul>
 </div>
 
 <h2>۳. نقشهٔ پیشنهادی برای گام بعدی (عملی شدن)</h2>
 <table>
-<thead><tr><th>اولویت</th><th>تغییر پیشنهادی</th><th>جایی که لمس میکند</th><th>معیار قبول</th></tr></thead>
+<thead><tr><th>اولویت</th><th>تغییر پیشنهادی</th><th>جایی که لمس می‌کند</th><th>معیار قبول</th></tr></thead>
 <tbody>
-<tr><td>۱</td><td>feature تجمعی مقطعی</td><td><code>live/features.py</code> / <code>live/benchmark.py</code></td><td> بدون نشت و بدون NaN؛ CV همان پنجرهها</td></tr>
+<tr><td>۱</td><td>feature تجمعی مقطعی</td><td><code>live/features.py</code> / <code>live/benchmark.py</code></td><td> بدون نشت و بدون NaN؛ CV همان پنجره‌ها</td></tr>
 <tr><td>۲</td><td>purge و embargo در CV</td><td>اسکریپت ارزیابی / benchmark</td><td> کاهش فاصله CV–LB معادلی نداریم، ولی کاهش همپوشانی قابل اندازهگیری است</td></tr>
 <tr><td>۳</td><td>آموزش همراستا با متریک + وزندهی نمونه</td><td><code>live/scorer.py</code></td><td> حداقل حفظ نتیجهٔ منفی صادقانه؛ بدون وعده سود</td></tr>
 <tr><td>۴</td><td>بازآموزی هفتگی / regime switch</td><td><code>live/engine.py</code></td><td> بدون تغییر paper-only و audit</td></tr>
 </tbody>
 </table>
 
-<p class="small">یادآوری: طبق پروتکل پروژه، هر تغییری که منجر به «پیدا شدن برنده» شود باید با هشدار انتخاب برنده و cost model واقعی همراه باشد. هدف از این ایدهها بهبود کیفیت تحقیق است، نه تغییر حکم نهایی «نگه داشتن طلا» بدون شاهد تازه.</p>
+<p class="small">یادآوری: طبق پروتکل پروژه، هر تغییری که منجر به «پیدا شدن برنده» شود باید با هشدار انتخاب برنده و cost model واقعی همراه باشد. هدف از این ایده‌ها بهبود کیفیت تحقیق است، نه تغییر حکم نهایی «نگه داشتن طلا» بدون شاهد تازه.</p>
 
 <h2>۴. منابع</h2>
 <ul class="src">
@@ -150,10 +150,10 @@
   <li>Optiver Trading at the Close 1st place, 2024 — <a dir="ltr" href="https://www.kaggle.com/competitions/optiver-trading-at-the-close/discussion/487446">kaggle.com/.../discussion/487446</a>؛ کد: <a dir="ltr" href="https://github.com/HectorTa1989/optiver-trading-close">github.com/HectorTa1989/optiver-trading-close</a></li>
   <li>What actually matters in Jane Street's prediction problems (ثانویه، ۲۰۲۵) — <a dir="ltr" href="https://vankyle00.github.io/trading-models/docs/concepts/02-jane-street-key-concepts.html">vankyle00.github.io/...</a></li>
   <li>Two Sigma Financial News competition overview — <a dir="ltr" href="https://www.kaggle.com/c/two-sigma-financial-news/overview">kaggle.com/c/two-sigma-financial-news/overview</a></li>
-  <li>Index کلیراهحلها — <a dir="ltr" href="https://www.kaggle.com/general/541003">kaggle.com/general/541003</a> و <a dir="ltr" href="https://github.com/faridrashidi/kaggle-solutions">github.com/faridrashidi/kaggle-solutions</a></li>
+  <li>Index کلیراهحل‌ها — <a dir="ltr" href="https://www.kaggle.com/general/541003">kaggle.com/general/541003</a> و <a dir="ltr" href="https://github.com/faridrashidi/kaggle-solutions">github.com/faridrashidi/kaggle-solutions</a></li>
 </ul>
 
-<p class="small">منبع جستجو: domain_search با تاریخ ۲۰۲۶-۱۱-۱۸؛ موارد ثانویه بهصورت صریت برچسب خوردهاند. هیچ عدد سودآوری از این مسابقات بهعنوان شاهدی برای بورس تهران پذیرفته نشده است.</p>
+<p class="small">منبع جستجو: domain_search با تاریخ ۲۰۲۶-۱۱-۱۸؛ موارد ثانویه به‌صورت صریت برچسب خوردهاند. هیچ عدد سودآوری از این مسابقات به‌عنوان شاهدی برای بورس تهران پذیرفته نشده است.</p>
 
 </div>
 </body>

@@ -1,1030 +1,779 @@
-/* TSE research workbench — all data comes from /api/*. No hardcoded numbers. */
+/* همراه سرمایه — polished analytical dashboard.
+   All numbers come from /api/*. No trading controls, no hardcoded data. */
+
 'use strict';
 
 const $ = id => document.getElementById(id);
+// Persian digits are embedded in RTL text. An LTR isolate keeps sequences
+// like ۱۲۳٬۴۵۶ in the right order instead of letting bidi flip them.
+const LRI = '\u2066', PDI = '\u2069';
+const iso = value => LRI + value + PDI;
 const fmt = n => (n === null || n === undefined || isNaN(n)) ? '—'
-  : Number(n).toLocaleString('fa-IR', { maximumFractionDigits: 0 });
+  : iso(Number(n).toLocaleString('fa-IR', { maximumFractionDigits: 0 }));
 const fmt2 = n => (n === null || n === undefined || isNaN(n)) ? '—'
-  : Number(n).toLocaleString('fa-IR', { maximumFractionDigits: 2 });
+  : iso(Number(n).toLocaleString('fa-IR', { maximumFractionDigits: 2 }));
 const pct = n => (n === null || n === undefined || isNaN(n)) ? '—'
-  : (n >= 0 ? '+' : '') + (n * 100).toFixed(2) + '٪';
+  : iso((n >= 0 ? '+' : '') +
+      Number(n * 100).toLocaleString('fa-IR', {
+        minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '٪');
 const cls = n => (n === null || n === undefined || isNaN(n)) ? 'mut' : (n > 0 ? 'up' : n < 0 ? 'down' : 'mut');
-const esc = s => String(s ?? '').replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
-const fa = s => String(s ?? '').replace(/[0-9]/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
-const shortDate = d => fa(String(d ?? '').slice(0, 10));
+const fa = s => {
+  const value = String(s ?? '').replace(/[0-9]/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
+  return value ? iso(value) : value;
+};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+})[c]);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-/* Map a mouse event to SVG user coordinates. Using getScreenCTM().inverse()
-   is essential: the SVG is width:100% and may be letterboxed by
-   preserveAspectRatio, so rect.width alone puts the hover line in the wrong
-   place on wide/narrow panels. */
-function svgCoords(svg, ev) {
-  const ctm = svg.getScreenCTM && svg.getScreenCTM();
-  if (ctm && typeof ctm.inverse === 'function') {
-    const p = svg.createSVGPoint ? svg.createSVGPoint() : new DOMPoint();
-    p.x = ev.clientX; p.y = ev.clientY;
-    const q = p.matrixTransform(ctm.inverse());
-    return { x: q.x, y: q.y };
+const S = {
+  view: 'analysis', range: 120, symbols: [], selected: null, detail: null,
+  overview: null, league: null, sens: null, explain: null,
+  lab: { items: null, audit: null }, leagueLog: false,
+};
+
+const GOAL_PRESETS = {
+  calm:       { risk: 'low',    score: 'easy',   limit: '3', liquidity: 'low' },
+  balanced:   { risk: 'medium', score: 'normal', limit: '5', liquidity: 'medium' },
+  responsive: { risk: 'high',   score: 'easy',   limit: '8', liquidity: 'high' },
+};
+const RISK_LABEL = { low: 'کم', medium: 'متوسط', high: 'بالا' };
+const SHORT = { gold: 'طلا', equal_weight: 'سبد مساوی', momentum_top1: 'مومنتوم', h3_top1: 'h3' };
+const COLORS = { gold: '#e0a91b', equal_weight: '#8895a7', momentum_top1: '#6f92f5', h3_top1: '#42c6b0' };
+
+async function get(path) {
+  const res = await fetch(path, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error('دریافت اطلاعات ممکن نشد (' + res.status + ')');
+  return res.json();
+}
+
+async function postJson(path, body) {
+  const res = await fetch(path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail = data.detail || (data.errors || []).join(' · ') || res.statusText;
+    throw Object.assign(new Error(String(detail)), { data });
   }
-  const r = svg.getBoundingClientRect();
+  return data;
+}
+
+function css(name, fallback) {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name);
+  return (value || '').trim() || fallback;
+}
+
+function svgCoords(svg, ev) {
+  const r = svg.getBoundingClientRect && svg.getBoundingClientRect();
   const vb = svg.viewBox && svg.viewBox.baseVal;
   return {
-    x: (ev.clientX - r.left) / (r.width || 1) * (vb?.width || 980),
-    y: (ev.clientY - r.top) / (r.height || 1) * (vb?.height || 340),
+    x: (ev.clientX - (r ? r.left : 0)) / ((r && r.width) || 1) * ((vb && vb.width) || 980),
+    y: (ev.clientY - (r ? r.top : 0)) / ((r && r.height) || 1) * ((vb && vb.height) || 320),
   };
 }
 
-const S = {
-  overview: null, symbols: [], strategies: null, config: null,
-  selected: null, detail: null, range: 120, theme: 'light',
-  panel: 'assistant', state: null,
-  explain: null, advisor: null, league: null, sens: null, goal: null, preview: null,
-  advisorCore: null, advisorPreview: null,
-  leagueLog: false, glossGroup: 'همه',
-  lab: { items: null, audit: null, result: null },
-};
-
-async function get(path, opts) {
-  const r = await fetch(path, opts);
-  if (!r.ok) throw new Error(`${r.status} ${path}`);
-  return r.json();
-}
-
-/* ---------------- theme ---------------- */
-(function initTheme() {
-  const saved = localStorage.getItem('tse-theme');
-  const prefersDark = matchMedia('(prefers-color-scheme: dark)').matches;
-  S.theme = saved || (prefersDark ? 'dark' : 'light');
-  document.documentElement.setAttribute('data-theme', S.theme);
-})();
-$('theme-btn').onclick = () => {
-  S.theme = S.theme === 'light' ? 'dark' : 'light';
-  document.documentElement.setAttribute('data-theme', S.theme);
-  localStorage.setItem('tse-theme', S.theme);
-  if (S.detail) drawChart();
-  if (S.league) renderLeague(S.league);
-  if (S.sens) renderSensitivity(S.sens);
-};
-
-/* ---------------- tabs ---------------- */
-document.querySelectorAll('.tab').forEach(b => {
-  b.onclick = () => showPanel(b.dataset.panel);
-});
-function showPanel(name) {
-  S.panel = name;
-  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.panel === name));
-  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + name));
-  if (name === 'portfolio' || name === 'news') loadLegacy();
-  if (name === 'symbol' && S.selected && !S.detail) loadSymbol(S.selected);
-  if (name === 'league' && !S.league) loadLeague();
-  if (name === 'lab' && !S.lab.items) loadLab();
-  if (name === 'advisor') {
-    if (!S.advisor) loadAdvisor();
-    if (!S.sens) loadSensitivity();
+/* ---------------- navigation ---------------- */
+function openView(name) {
+  S.view = name;
+  const buttons = document.querySelectorAll('#dash-nav button');
+  for (const b of buttons) b.classList.toggle('active', b.dataset.view === name);
+  const views = document.querySelectorAll('.dash-view');
+  for (const v of views) v.classList.toggle('active', v.id === 'section-' + name);
+  if (name === 'charts') { loadSymbolsList(); loadOverview(); }
+  if (name === 'market') {
+    loadMarketSymbols(); loadMarketStatus(); loadScreener(); loadIndex();
   }
-  if (name === 'advisor-core' && !S.advisorCore) loadAdvisorCore();
+  if (name === 'analysis') loadVisual();
+  if (name === 'news') loadGlobalNews();
 }
 
-/* ---------------- overview ---------------- */
-function renderOverview(o) {
-  S.overview = o;
-  const m = o.meta;
-  $('mode-badge').textContent = m.trading_enabled ? 'معاملهٔ کاغذی فعال' : 'فقط رصد';
-  $('mode-badge').className = 'badge ' + (m.trading_enabled ? 'open' : 'observe');
-  $('market-badge').textContent = m.market === 'open' ? 'بازار باز' : 'بازار بسته';
-  $('market-badge').className = 'badge ' + (m.market === 'open' ? 'open' : 'closed');
-  const mismatch = m.scorer_actual !== m.scorer_declared;
-  $('scorer-badge').textContent = 'امتیازدهنده: ' + (m.scorer_actual || '—') +
-    (mismatch ? ' (اعلان‌شده: ' + m.scorer_declared + ')' : '');
-  const dm = $('decision-badge');
-  if (dm) {
-    dm.textContent = 'تصمیم: ' + (m.decision_mode === 'llm' ? 'LLM (پژوهش)' : 'قاعدهٔ صریح');
-    dm.className = 'badge ' + (m.decision_mode === 'llm' ? 'live' : 'observe');
+/* ---------------- analysis ---------------- */
+function applyGoalPreset() {
+  const p = GOAL_PRESETS[$('goal').value] || GOAL_PRESETS.balanced;
+  $('risk').value = p.risk;
+  $('score-strictness').value = p.score;
+  $('max-candidates').value = p.limit;
+  $('liquidity-importance').value = p.liquidity;
+  syncVisualFromLegacy();
+}
+
+function syncVisualFromLegacy() {
+  for (const [a, b] of [['goal','vis-goal'], ['risk','vis-risk'],
+                        ['score-strictness','vis-score'],
+                        ['max-candidates','vis-limit'],
+                        ['liquidity-importance','vis-liquidity'],
+                        ['min-liquidity','vis-min-liquidity'],
+                        ['cost-scenario','vis-cost']]) {
+    if ($(a) && $(b)) $(b).value = $(a).value;
   }
-  $('clock').textContent = 'تهران ' + fa((m.server_time || '').slice(11));
-  const fresh = m.data_freshness || {};
-  const fb = $('freshness-badge');
-  if (fb) {
-    fb.textContent = 'داده: ' + (fresh.ok ? 'تازه' : 'کهنه');
-    fb.className = 'badge ' + (fresh.ok ? 'live' : 'closed');
-    fb.title = fresh.reason || '';
+}
+
+function syncLegacyFromVisual() {
+  for (const [a, b] of [['goal','vis-goal'], ['risk','vis-risk'],
+                        ['score-strictness','vis-score'],
+                        ['max-candidates','vis-limit'],
+                        ['liquidity-importance','vis-liquidity'],
+                        ['min-liquidity','vis-min-liquidity'],
+                        ['cost-scenario','vis-cost']]) {
+    if ($(a) && $(b)) $(a).value = $(b).value;
   }
-  $('side-foot').textContent = fa(m.counts.bars_daily) + ' کندل · ' +
-    fa(m.counts.news_symbols) + ' پیوند خبر · ' + fa(m.counts.events) + ' رویداد';
 }
 
-async function loadOverview() {
-  try { renderOverview(await get('/api/overview')); $('conn').textContent = 'زنده'; }
-  catch (e) { $('conn').textContent = 'قطع'; console.warn(e); }
-}
-
-/* ---------------- sidebar ---------------- */
-function renderSidebar() {
-  const q = $('search').value.trim().toLowerCase();
-  const list = S.symbols.filter(x =>
-    !q || (x.symbol || '').toLowerCase().includes(q) || (x.name || '').toLowerCase().includes(q));
-  $('sym-count').textContent = fa(list.length) + ' نماد';
-  $('sym-list').innerHTML = list.length ? list.map(x => {
-    const sc = x.score;
-    return `<div class="sym-item ${S.selected === x.symbol ? 'active' : ''}" data-sym="${esc(x.symbol)}">
-      <div class="sym-rank">${sc ? fa(sc.rank) : '–'}</div>
-      <div>
-        <div class="sym-name">${esc(x.symbol)}</div>
-        <div class="sym-sub">${esc(x.name || '')}</div>
-      </div>
-      <div class="sym-right">
-        <div class="num" style="font-size:11px">${fmt(x.last)}</div>
-        <div class="sym-pct ${cls(x.change_pct)}">${pct(x.change_pct)}</div>
-      </div>
-    </div>`;
-  }).join('') : '<div class="empty">نتیجهای نیست</div>';
-
-  document.querySelectorAll('.sym-item').forEach(el => {
-    el.onclick = () => { S.selected = el.dataset.sym; S.detail = null; showPanel('symbol'); loadSymbol(S.selected); renderSidebar(); };
-  });
-}
-
-async function loadSymbols() {
-  try { S.symbols = (await get('/api/symbols')).symbols || []; renderSidebar(); }
-  catch (e) { $('sym-list').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
-}
-$('search').oninput = renderSidebar;
-
-/* ---------------- assistant ---------------- */
-function verdictClass(v) {
-  if (v.includes('BEST')) return 'good';
-  if (v.includes('IMPROVEMENT')) return 'mixed';
-  return 'bad';
-}
-function evidencePairs(ev) {
-  const keys = {
-    ic: 'IC', auc: 'AUC', cagr: 'CAGR', cagr_vs_gold: 'CAGR مقابل طلا',
-    sharpe: 'Sharpe', maxdd: 'MaxDD', oos_maxdd: 'MaxDD بروننمونه',
-    total: 'بازده کل', trades: 'معاملات', excess: 'اضافه بازده',
-    switches_per_year: 'سوئیچ/سال', delta_vs_control: 'نسبت به کنترل',
-    zero_cost: 'بدون هزینه', best_gate: 'بهترین دروازه',
-    annualised_excess: 'اضافه سالانه', resolved_rows: 'نمونهها',
+function collectControls() {
+  return {
+    goal: $('goal').value, horizon: $('horizon').value, risk: $('risk').value,
+    score: $('score-strictness').value,
+    complete: $('complete-data-only').value,
+    show_halted: $('show-halted').value,
+    limit: $('max-candidates').value,
+    liquidity: $('liquidity-importance').value,
+    min_liquidity: $('min-liquidity').value,
+    cost: $('cost-scenario').value,
+    as_of: $('as-of').value || '',
+    watchlist: $('watchlist').value.trim(),
   };
-  return Object.entries(ev)
-    .filter(([k]) => keys[k] && typeof ev[k] === 'number')
-    .slice(0, 4)
-    .map(([k, v]) => `<div>${keys[k]}<b class="${k === 'cagr_vs_gold' || k === 'excess' || k === 'annualised_excess' ? cls(v) : ''}">${Math.abs(v) < 2 ? pct(v) : fmt2(v)}</b></div>`)
-    .join('');
 }
-function renderStrategies() {
-  const c = S.strategies;
-  const ctx = c.context;
-  $('research-text').innerHTML =
-    `<b>به زبان ساده:</b> تا امروز ${fa(ctx.strategies_tested_total)} استراتژی تست کردهایم. ` +
-    `وقتی اینهمه روش را امتحان کنی، یکیشان حتی از روی شانس هم خوب به نظر میرسد — ` +
-    `حدود شارپ ${fa(ctx.expected_max_sharpe_by_chance)} — در حالی که شارپ طلا ${fa(ctx.gold_sharpe)} بوده. ` +
-    `پس «بالاترین سطر جدول» مدرک خوب بودن نیست. ` +
-    `برای توضیح کامل هر اصطلاح و هر پارامتر به تب «مشاور من» برو.`;
-  $('strategy-count').textContent =
-    `${fa(c.counts.total)} استراتژی · ${fa(c.counts.live)} قابل اجرا · ${fa(c.counts.research)} فقط پژوهش`;
 
-  $('strategy-grid').innerHTML = c.strategies.map(s => {
-    const live = s.status === 'live';
-    const active = live && (s.scorer === S.config.settings.scorer);
-    return `<div class="strategy ${active ? 'selected' : ''}">
-      <div class="strategy-top">
-        <h3>${esc(s.name_fa)}</h3>
-        <span class="verdict ${verdictClass(s.evidence.verdict)}">${esc(s.evidence.verdict)}</span>
-      </div>
-      <p>${esc(s.description)}</p>
-      ${s.plain ? `<div class="plain-line"><b>به زبان ساده:</b> ${esc(s.plain)}</div>` : ''}
-      <div class="evidence">${evidencePairs(s.evidence)}</div>
-      <div class="strategy-foot">
-        <span class="tag">${live ? 'قابل اجرا' : 'فقط پژوهش'}</span>
-        <span>${esc(s.evidence.source || '')}</span>
-        <button class="btn btn-sm" style="margin-inline-start:auto"
-          ${live ? '' : 'disabled'} data-strategy="${esc(s.id)}">
-          ${active ? 'انتخاب شده' : live ? 'انتخاب' : '—'}
-        </button>
-      </div>
-    </div>`;
-  }).join('');
+function profileControls() {
+  return {
+    goal: $('goal').value, horizon: $('horizon').value, risk: $('risk').value,
+    score: $('score-strictness').value,
+    complete: $('complete-data-only').value === 'true',
+    show_halted: $('show-halted').value === 'true',
+    limit: Number($('max-candidates').value),
+    liquidity: $('liquidity-importance').value,
+    min_liquidity: Number($('min-liquidity').value),
+    cost: $('cost-scenario').value,
+    as_of: $('as-of').value || null,
+  };
+}
 
-  document.querySelectorAll('[data-strategy]').forEach(b => {
-    b.onclick = async () => {
-      const s = c.strategies.find(x => x.id === b.dataset.strategy);
-      if (!s || !s.scorer) return;
-      await saveConfig({ scorer: s.scorer });
-      renderStrategies();
-    };
+function faTypography(text) {
+  return String(text || '')
+    .replace(/ي/g, 'ی').replace(/ك/g, 'ک')
+    .replace(/([؟!])\.+/g, '$1')
+    .replace(/\.([؟!])/g, '$1')
+    .replace(/،\s*(?=\S)/g, '، ')
+    .replace(/,(?=\s*[\u0600-\u06EF\u06FA-\u06FF])/g, '، ')
+    .replace(/([.!؟؛:])(?=[\u0600-\u06EF\u06FA-\u06FF])/g, '$1 ')
+    .replace(/([\u06F0-\u06F9\d])(?=[\u0600-\u06EF\u06FA-\u06FF])/g, '$1 ')
+    .replace(/([\u0600-\u06EF\u06FA-\u06FF])(?=[\u06F0-\u06F9\d])/g, '$1 ')
+    .replace(/(?<!\u200c)([\u0600-\u06EF\u06FA-\u06FF]+?)های(?=[\s،؛.!؟:()\[\]{}]|$)/g, '$1\u200cهای')
+    .replace(/(?<!\u200c)([\u0600-\u06EF\u06FA-\u06FF]+?)ها(?=[\s،؛.!؟:()\[\]{}]|$)/g, '$1\u200cها')
+    .replace(/(?<!\u200c)پیش\s*(تنظیم|نمایش|فرض|بینی|بازپخش|تعیین)/g, 'پیش\u200c$1')
+    .replace(/(?<!\u200c)نیم\s*(فاصله|ساعت|روز)/g, 'نیم\u200c$1')
+    .replace(/(?<!\u200c)نقل\s*قول/g, 'نقل\u200cقول')
+    .replace(/(?<!\u200c)رتبه\s*بندی/g, 'رتبه\u200cبندی')
+    .replace(/(?<!\u200c)دنبال\s*شده/g, 'دنبال\u200cشده')
+    .replace(/(?<!\u200c)تخمینی\s*اند/g, 'تخمینی\u200cاند')
+    .replace(/(?<!\u200c)(پوشش|ذخیره|تعیین|ثبت|پردازش|اعلام|تأیید|تایید)\s*شده/g, '$1\u200cشده')
+    .replace(/(?<!\u200c)اسکریپت\s*نویسی/g, 'اسکریپت\u200cنویسی')
+    .replace(/(?<!\u200c)معامله\s*شده/g, 'معامله\u200cشده');
+}
+
+let _faObserver = null;
+function normalizePersianNode(node) {
+  if (!node || node.nodeType !== 3 || !node.nodeValue) return;
+  const parent = node.parentElement;
+  if (parent && parent.closest &&
+      parent.closest('script,style,textarea,input,select,[dir="ltr"],.lab-json,.lab-editor,.heat-tile')) return;
+  if (!/[\u0600-\u06FF]/.test(node.nodeValue)) return;
+  const next = faTypography(node.nodeValue);
+  if (next !== node.nodeValue) node.nodeValue = next;
+}
+
+function normalizePersianText(root) {
+  if (!root || !document.createTreeWalker) return;
+  const walker = document.createTreeWalker(root, 4, {
+    acceptNode: n => (/[\u0600-\u06FF]/.test(n.nodeValue || '') ? 1 : 2),
   });
+  const nodes = [];
+  let n;
+  while ((n = walker.nextNode())) nodes.push(n);
+  nodes.forEach(normalizePersianNode);
 }
 
-function renderGoals() {
-  const goals = S.config?.goals || [];
-  const grid = $('goal-grid');
-  if (!grid) return;
-  grid.innerHTML = goals.map(g => `<button class="goal ${S.goal === g.id ? 'active' : ''}" data-goal="${esc(g.id)}">
-    <b>${esc(g.label)}</b>
-    <span>${esc(g.plain)}</span>
-    <em>${esc(g.honest_note)}</em>
-  </button>`).join('');
-  document.querySelectorAll('[data-goal]').forEach(b => {
-    b.onclick = () => applyGoal(b.dataset.goal);
-  });
-}
-
-function applyGoal(id) {
-  const g = (S.config?.goals || []).find(x => x.id === id);
-  if (!g) return;
-  S.goal = id;
-  Object.entries(g.patch).forEach(([k, v]) => {
-    const el = $('cfg-' + k);
-    if (!el) return;
-    const t = S.config.tunables[k];
-    if (t?.type === 'bool') el.checked = !!v;
-    else el.value = v;
-    const out = $('val-' + k);
-    if (out) out.textContent = fa(v);
-  });
-  $('goal-note').innerHTML = `<b>${esc(g.label)}</b> روی فرم اعمال شد. ` +
-    `هنوز ذخیره نشده است — با «پیشنمایش بدون ذخیره» اثر تاریخیاش را ببین یا مستقیم ذخیره کن.`;
-  renderGoals();
-  previewConfig();
-}
-
-function resetConfigForm() {
-  if (!S.config) return;
-  S.goal = null;
-  Object.entries(S.config.tunables).forEach(([k, t]) => {
-    const el = $('cfg-' + k);
-    if (!el) return;
-    const v = S.config.settings[k];
-    if (t.type === 'bool') el.checked = !!v;
-    else el.value = v;
-    const out = $('val-' + k);
-    if (out) out.textContent = fa(v);
-  });
-  $('goal-note').textContent = 'فرم به آخرین تنظیمات ذخیرهشده برگشت.';
-  renderGoals();
-  renderGoalPreview();
-}
-
-function renderGoalPreview() {
-  const box = $('goal-preview');
-  if (!box) return;
-  const d = S.preview;
-  if (!d) {
-    box.innerHTML = '<div class="mut" style="font-size:11.5px">پیشنمایشی وجود ندارد. یک هدف انتخاب کن یا دکمهٔ «پیشنمایش بدون ذخیره» را بزن.</div>';
-    return;
-  }
-  const h3 = (d.arms || []).find(a => a.id === 'h3_top1') || {};
-  const mom = (d.arms || []).find(a => a.id === 'momentum_top1') || {};
-  box.innerHTML = `<div class="goal-kpis">
-      <div><span>h3 / طلا</span><b class="${cls(h3.cagr_vs_gold)}">${pct(h3.cagr_vs_gold)}</b></div>
-      <div><span>مومنتوم / طلا</span><b class="${cls(mom.cagr_vs_gold)}">${pct(mom.cagr_vs_gold)}</b></div>
-      <div><span>معاملات h3</span><b>${fa(h3.trades)}</b></div>
-    </div>
-    <div class="goal-disclose">${esc((d.preview?.note || '') + ' ' + (d.verdict?.message || ''))}</div>`;
-}
-
-async function previewConfig() {
-  const box = $('goal-preview');
-  if (!box) return;
-  box.innerHTML = '<div class="loading">در حال محاسبهٔ replay تاریخی…</div>';
-  try {
-    const d = await get('/api/config/preview', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ patch: readConfigPatch(), window: 'all' }),
+function initTypography() {
+  normalizePersianText(document.body);
+  if (!window.MutationObserver) return;
+  _faObserver = new MutationObserver(mutations => {
+    _faObserver.disconnect();
+    mutations.forEach(m => {
+      if (m.type === 'characterData') normalizePersianNode(m.target);
+      else m.addedNodes.forEach(n => normalizePersianText(n.nodeType === 1 ? n : n.parentElement));
     });
-    S.preview = d;
-    renderGoalPreview();
-    $('config-msg').textContent = 'پیشنمایش آماده شد';
-  } catch (e) {
-    S.preview = null;
-    box.innerHTML = `<div class="err">${esc(e.message)}</div>`;
-    $('config-msg').textContent = 'خطا در پیشنمایش';
+    _faObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  _faObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+
+function sentenceCut(value, limit = 0) {
+  let text = String(value || '').trim();
+  if (!text) return '';
+  if (limit && text.length > limit) return text.slice(0, limit).trimEnd() + '…';
+  if (/[.!?؟]$/.test(text)) return text;
+  // Keep as much text as possible. Only drop a very short dangling fragment.
+  const marks = [...text.matchAll(/[.!?؟]/g)];
+  if (marks.length) {
+    const last = marks[marks.length - 1].index + 1;
+    if (text.length - last <= 40) return text.slice(0, last).trim();
   }
+  return text + '…';
 }
 
-function renderConfig() {
-  const c = S.config;
-  const f = c.frozen;
-  $('frozen-box').innerHTML = `
-    <div><b>برچسب:</b> ${fa(f.label_barrier.up * 100)}٪ / ${fa(f.label_barrier.dn * 100)}٪ · ${fa(f.label_barrier.h)} جلسه · ${esc(f.label_barrier.unit)}</div>
-    <div><b>آموزش:</b> ${esc(f.training)}</div>
-    <div><b>کالیبراسیون:</b> ${esc(f.calibration)}</div>
-    <div><b>اجرا:</b> ${esc(f.execution)}</div>
-    <div><b>لغزش:</b> ${esc(f.slippage)}</div>
-    <div><b>هزینه RT:</b> ${fa(f.cost_round_trip_main * 100)}٪ / تنش ${fa(f.cost_round_trip_stress * 100)}٪</div>
-    <div><b>توقف:</b> ${f.kill_criteria.map(x => esc(x)).join(' · ')}</div>
-    <div style="margin-top:8px;color:var(--ink-3)">${esc(f.source)}</div>`;
-
-  $('config-form').innerHTML = Object.entries(c.tunables).map(([k, t]) => {
-    const v = c.settings[k];
-    let ctl;
-    if (t.type === 'bool') {
-      ctl = `<div class="switch"><input type="checkbox" id="cfg-${k}" ${v ? 'checked' : ''}><span class="range-val">${v ? 'فعال' : 'غیرفعال'}</span></div>`;
-    } else if (t.type === 'enum') {
-      ctl = `<select id="cfg-${k}">${t.options.map(o =>
-        `<option value="${esc(o)}" ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
-    } else {
-      ctl = `<div style="display:flex;align-items:center;gap:8px">
-        <input type="range" id="cfg-${k}" min="${t.min}" max="${t.max}"
-          step="${t.type === 'int' ? 1 : 0.01}" value="${v}">
-        <span class="range-val" id="val-${k}">${fa(v)}</span></div>`;
-    }
-    const ex = t.explain || {};
-    const rows = [
-      ['یعنی چی؟', ex.plain], ['کمتر بگذارم', ex.low], ['بیشتر بگذارم', ex.high],
-      ['اندازهگیری ما', ex.measured], ['مراقب باش', ex.risk], ['مثال', ex.example],
-    ].filter(([, v]) => v);
-    const range = t.options
-      ? 'گزینهها: ' + t.options.map(esc).join('، ')
-      : t.min !== undefined ? `بازهٔ مجاز: ${fa(t.min)} تا ${fa(t.max)}` : 'روشن / خاموش';
-    const help = rows.length ? `<details class="help">
-      <summary>این پارامتر یعنی چی؟ کم و زیادش چه نتایجی دارد؟</summary>
-      <div class="help-body">
-        ${rows.map(([k, v]) => `<div class="row"><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('')}
-        <div class="src-line">${range} · ${esc(ex.title || '')}</div>
-      </div></details>` : '';
-    return `<div class="field"><label>${esc(t.label)}<span class="hint">${esc(t.hint)}</span></label>${ctl}${help}</div>`;
-  }).join('');
-
-  Object.entries(c.tunables).forEach(([k, t]) => {
-    const el = $('cfg-' + k);
-    if (t.type !== 'enum' && t.type !== 'bool') {
-      el.oninput = () => { const x = $('val-' + k); if (x) x.textContent = fa(el.value); };
-    }
-    if (t.type === 'bool') {
-      el.onchange = () => { el.nextElementSibling.textContent = el.checked ? 'فعال' : 'غیرفعال'; };
-    }
-  });
+function download(path) {
+  const a = document.createElement('a');
+  a.href = path; a.download = ''; document.body.appendChild(a);
+  a.click(); a.remove();
 }
 
-function readConfigPatch() {
-  const patch = {};
-  Object.entries(S.config.tunables).forEach(([k, t]) => {
-    const el = $('cfg-' + k);
-    if (!el) return;
-    if (t.type === 'bool') patch[k] = el.checked;
-    else if (t.type === 'enum') patch[k] = el.value;
-    else patch[k] = t.type === 'int' ? parseInt(el.value, 10) : parseFloat(el.value);
-  });
-  return patch;
-}
-
-async function saveConfig(patch) {
+async function loadProfile() {
   try {
-    const r = await get('/api/config', {
+    const d = await get('/api/profile');
+    S.profile = d;
+    if (Array.isArray(d.watchlist) && d.watchlist.length) {
+      $('watchlist').value = d.watchlist.join('،');
+    }
+    const c = d.controls || {};
+    if (c.goal) $('goal').value = c.goal;
+    if (c.horizon) $('horizon').value = c.horizon;
+    if (c.risk) $('risk').value = c.risk;
+    if (c.score) $('score-strictness').value = c.score;
+    if (c.complete !== undefined) $('complete-data-only').value = String(c.complete);
+    if (c.show_halted !== undefined) $('show-halted').value = String(c.show_halted);
+    if (c.limit) $('max-candidates').value = String(c.limit);
+    if (c.liquidity) $('liquidity-importance').value = c.liquidity;
+    if (c.min_liquidity !== undefined) $('min-liquidity').value = String(c.min_liquidity);
+    if (c.cost) $('cost-scenario').value = c.cost;
+    if (c.as_of) $('as-of').value = c.as_of.slice(0, 4) + '-' + c.as_of.slice(4, 6) + '-' + c.as_of.slice(6, 8);
+    return Boolean(d && d.controls);
+  } catch (e) { return false; }
+}
+
+async function saveProfile() {
+  const watchlist = $('watchlist').value.split(/[،,]/).map(s => s.trim()).filter(Boolean);
+  try {
+    const res = await fetch('/api/profile', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(patch),
+      body: JSON.stringify({ watchlist, controls: profileControls() }),
     });
-    S.config.settings = r.settings;
-    // Server-side league cache was invalidated by PUT /api/config; refresh any
-    // open comparison so the numbers match the settings just saved.
-    if (S.league) loadLeague();
-    if (S.sens) loadSensitivity();
-    return true;
-  } catch (e) { console.warn(e); return false; }
+    const d = await res.json();
+    $('analysis-msg').textContent = res.ok ? 'فهرست نمادها ذخیره شد' : (d.errors || []).join(' · ');
+  } catch (e) { $('analysis-msg').textContent = 'ذخیرهٔ فهرست نمادها ممکن نشد'; }
 }
 
-$('save-config').onclick = async () => {
-  const patch = readConfigPatch();
-  const ok = await saveConfig(patch);
-  const msg = $('config-msg');
-  if (ok) {
-    const label = (S.config.goals || []).find(g => g.id === S.goal)?.label;
-    msg.textContent = 'ذخیره شد — از چرخهٔ بعدی اجرای کاغذی اعمال میشود' +
-      (label ? ' · هدف: ' + label : '');
-    msg.style.color = 'var(--up)';
-    $('goal-note').innerHTML = '<b>تنظیمات ذخیره شد.</b> وضعیت بالا و محک استراتژیها حالا با همین تنظیمات بهروز میشوند.';
-    renderConfig(); renderStrategies(); renderGoals();
+function renderAnalysis(d) {
+  $('analysis-notice-text').textContent = d.notice || '';
+  $('disclaimer').textContent = d.disclaimer || '';
+  $('analysis-msg').textContent = d.as_of ? 'تاریخ داده: ' + d.as_of : '';
+  $('freshness-badge').textContent = d.as_of ? 'داده: ' + d.as_of : 'داده: —';
+  $('review-count').textContent = d.symbols.length + ' نماد';
+
+  if (!d.symbols.length) {
+    $('review-list').innerHTML = '';
+    $('review-empty').style.display = '';
+    $('review-empty').textContent = d.empty_message || '';
   } else {
-    msg.textContent = 'خطا در ذخیره';
-    msg.style.color = 'var(--down)';
+    $('review-empty').style.display = 'none';
+    $('review-list').innerHTML = d.symbols.map(s => {
+      const notes = (s.warnings || []).map(w =>
+        '<div class="note">' + esc(w) + '</div>').join('');
+      return '<div class="review-card"><b>' + esc(s.symbol) + '</b>' +
+        '<div>' + esc(s.reason) + '</div>' + notes + '</div>';
+    }).join('');
   }
-  setTimeout(() => { msg.textContent = ''; }, 6000);
-};
 
-$('preview-config').onclick = previewConfig;
-$('reset-config').onclick = resetConfigForm;
+  const wi = d.what_if || {};
+  $('whatif-setting').textContent = wi.alternative
+    ? 'اگر تحمل ریسک «' + (RISK_LABEL[wi.alternative] || wi.alternative) + '» باشد' : '';
+  $('whatif-entered').textContent = 'وارد فهرست: ' + ((wi.entered || []).join('، ') || 'هیچ');
+  $('whatif-left').textContent = 'خارج از فهرست: ' + ((wi.left || []).join('، ') || 'هیچ');
+  $('whatif-note').textContent = wi.note || '';
+  $('conn').textContent = 'متصل';
+}
 
-async function loadAssistant() {
+async function loadAnalysis() {
+  $('analysis-msg').textContent = 'در حال محاسبه…';
   try {
-    const [st, cf, ex] = await Promise.all([
-      get('/api/strategies'), get('/api/config'), get('/api/explain')]);
-    S.strategies = st; S.config = cf; S.explain = ex;
-    renderStrategies(); renderGoals(); renderConfig(); renderGoalPreview(); renderGlossaryChips(); renderGlossary();
+    renderAnalysis(await get('/api/analysis?' +
+      new URLSearchParams(collectControls()).toString()));
   } catch (e) {
-    $('strategy-grid').innerHTML = `<div class="err">${esc(e.message)}</div>`;
+    $('analysis-msg').textContent = '';
+    $('review-list').innerHTML = '<div class="err">' + esc(e.message) + '</div>';
   }
 }
 
-/* ---------------- candlestick chart (dependency-free SVG) ---------------- */
-function drawChart() {
-  const d = S.detail;
-  const host = $('chart');
-  if (!host || !d || !d.candles || !d.candles.length) return;
-  const all = d.candles;
-  const n = Math.min(S.range, all.length);
-  const bars = all.slice(-n);
-  const W = 980, H = 340, R = 66, L = 12, T = 12, B = 26;
-  const PW = W - R - L, PH = 228, VH = 58;
-  const cs = window.getComputedStyle(document.documentElement);
-  const UP = cs.getPropertyValue('--up').trim() || '#0f7b3f';
-  const DN = cs.getPropertyValue('--down').trim() || '#c02a2a';
-  const GRID = cs.getPropertyValue('--line').trim() || '#e4e7ec';
-  const INK3 = cs.getPropertyValue('--ink-3').trim() || '#8a93a1';
-  const INK = cs.getPropertyValue('--ink').trim() || '#161a20';
-
-  const lo = Math.min(...bars.map(b => b.low || b.px));
-  const hi = Math.max(...bars.map(b => b.high || b.px));
-  const pad = (hi - lo) * 0.06 || hi * 0.02;
-  const y0 = lo - pad, y1 = hi + pad;
-  const y = v => T + PH - (v - y0) / (y1 - y0) * PH;
-  const step = PW / n;
-  const bw = Math.max(1.5, Math.min(9, step * 0.62));
-  const x = i => L + i * step + step / 2;
-  const maxVol = Math.max(...bars.map(b => b.volume || 0), 1);
-
-  let g = '';
-  for (let k = 0; k <= 4; k++) {
-    const v = y0 + (y1 - y0) * k / 4, yy = y(v);
-    g += `<line x1="${L}" y1="${yy}" x2="${W - R}" y2="${yy}" stroke="${GRID}" stroke-width="1"/>
-          <text x="${W - R + 6}" y="${yy + 4}" fill="${INK3}" font-size="10" direction="ltr" text-anchor="start">${fmt(v)}</text>`;
-  }
-  let bodies = '', vols = '';
-  bars.forEach((b, i) => {
-    const o = b.open ?? b.px, c = b.px ?? b.close, h = b.high ?? c, l = b.low ?? c;
-    const col = c >= o ? UP : DN;
-    const xc = x(i);
-    bodies += `<line x1="${xc}" y1="${y(h)}" x2="${xc}" y2="${y(l)}" stroke="${col}" stroke-width="1"/>
-      <rect x="${xc - bw / 2}" y="${Math.min(y(o), y(c))}" width="${bw}"
-        height="${Math.max(1, Math.abs(y(o) - y(c)))}" fill="${col}" opacity="0.9"/>`;
-    const vh = (b.volume || 0) / maxVol * VH;
-    vols += `<rect x="${xc - bw / 2}" y="${T + PH + 18 + VH - vh}" width="${bw}"
-      height="${vh}" fill="${col}" opacity="0.28"/>`;
-  });
-  const labels = [0, Math.floor(n / 3), Math.floor(2 * n / 3), n - 1].filter((v, i, a) => a.indexOf(v) === i);
-  const xlabels = labels.map(i =>
-    `<text x="${x(i)}" y="${H - 6}" fill="${INK3}" font-size="9.5" text-anchor="middle" direction="ltr">${esc(String(bars[i].date).slice(2))}</text>`).join('');
-
-  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="340" role="img"
-      aria-label="نمودار کندل استیک ${esc(d.symbol)}" id="chart-svg" style="direction:ltr">
-      ${g}
-      <line x1="${L}" y1="${T + PH + 12}" x2="${W - R}" y2="${T + PH + 12}" stroke="${GRID}" stroke-width="1"/>
-      ${vols}${bodies}${xlabels}
-      <line id="crosshair" x1="0" y1="${T}" x2="0" y2="${T + PH}" stroke="${INK3}"
-        stroke-width="1" stroke-dasharray="3 3" opacity="0"/>
-      <line id="crosshair-y" x1="${L}" y1="0" x2="${W - R}" y2="0" stroke="${INK3}"
-        stroke-width="1" stroke-dasharray="3 3" opacity="0"/>
-    </svg>`;
-
-  const svg = $('chart-svg'), tip = $('chart-tip'), cross = $('crosshair');
-  const crossY = $('crosshair-y');
-  svg.onmousemove = ev => {
-    const p = svgCoords(svg, ev);
-    const px = clamp(p.x, L, W - R);
-    const py = clamp(p.y, T, T + PH);
-    const i = clamp(Math.floor((px - L) / step), 0, n - 1);
-    const b = bars[i];
-    cross.setAttribute('x1', px); cross.setAttribute('x2', px); cross.setAttribute('opacity', '1');
-    crossY.setAttribute('y1', py); crossY.setAttribute('y2', py); crossY.setAttribute('opacity', '1');
-    tip.style.display = 'block';
-    tip.innerHTML = `<b>${esc(b.date)}</b> · باز ${fmt(b.open ?? b.px)} · بالا ${fmt(b.high ?? b.px)} · پایین ${fmt(b.low ?? b.px)} · پایانی ${fmt(b.px)} · حجم ${fmt(b.volume)}`;
-    const wrap = svg.parentElement.getBoundingClientRect();
-    let left = ev.clientX - wrap.left + 12;
-    if (left > wrap.width - 340) left = wrap.width - 350;
-    tip.style.left = Math.max(4, left) + 'px';
-    tip.style.top = '18px';
-  };
-  svg.onmouseleave = () => {
-    tip.style.display = 'none';
-    cross.setAttribute('opacity', '0');
-    crossY.setAttribute('opacity', '0');
-  };
+function exportAnalysis() {
+  download('/api/export/analysis.csv?' + new URLSearchParams(collectControls()).toString());
 }
 
-/* ---------------- symbol detail ---------------- */
-const SRC_LABEL = {
-  company: 'نام شرکت', ticker: 'نماد', ticker_context: 'نماد + زمینهٔ بازار',
-  ticker_weak: 'اشارهٔ ضعیف', model: 'مدل', ticker_context_strict: 'نماد تأییدشده',
-  lexicon: 'واژگان', ollama: 'qwen محلی', llm: 'مدل GGUF',
-};
-
-function renderSymbol(d) {
-  S.detail = d;
-  const q = d.quote || {}, sc = d.score || {};
-  const halted = d.halted
-    ? `<span class="badge halt">متوقف — ${esc(d.halt_note || '')}</span>` : '';
-  $('symbol-body').innerHTML = `
-    <div class="sym-header">
-      <div><h1>${esc(d.symbol)}</h1><div class="sub">${esc(d.name || '')} · ${esc(d.ins_code)}</div></div>
-      ${halted}
-      <div class="sym-price ${cls(q.change_pct)}">${fmt(q.last || q.close)}
-        <span style="font-size:13px;font-weight:600">${pct(q.change_pct)}</span></div>
-    </div>
-
-    <div class="grid-3" style="margin-bottom:16px">
-      <div class="kpi"><div class="l">رتبهٔ امتیاز</div><div class="v">${sc.rank ? fa(sc.rank) + ' / ' + fa(20) : '—'}</div><div class="s">${esc(sc.scorer || '')}</div></div>
-      <div class="kpi"><div class="l">امتیاز / آستانه</div><div class="v" style="font-size:16px">${sc.score != null ? fmt2(sc.score) : '—'} / ${sc.threshold != null ? fmt2(sc.threshold) : '—'}</div><div class="s">${sc.gate_passed ? 'دروازه باز' : 'دروازه بسته'}</div></div>
-      <div class="kpi"><div class="l">پوشش داده</div><div class="v" style="font-size:16px">${fa(d.coverage.candles)}</div><div class="s">کندل · ${fa(d.coverage.news_headlines)} خبر · ${fa(d.coverage.exchange_events)} رویداد رسمی</div></div>
-    </div>
-
-    <div class="card">
-      <div class="card-head"><h2>نمودار قیمت</h2>
-        <span class="note">${fa(d.candles.length)} کندل نمایش داده شده · ${esc(sc.detail || '')}</span></div>
-      <div class="chart-ranges" id="chart-ranges">
-        ${[['20','۱ ماه'],['60','۳ ماه'],['120','۶ ماه'],['240','۱ سال'],['1500','همه']].map(([v,l]) =>
-          `<button data-range="${v}" class="${S.range == v ? 'active' : ''}">${l}</button>`).join('')}
-      </div>
-      <div class="chart-wrap"><div class="chart-tip" id="chart-tip"></div><div id="chart"></div></div>
-    </div>
-
-    <div class="grid-2">
-      <div class="card">
-        <div class="card-head"><h2>اخبار مرتبط</h2>
-          <span class="note">${fa(d.news_strict)} تأییدشده · ${fa(d.news_weak)} ضعیف</span></div>
-        <div style="font-size:10.5px;color:var(--ink-3);padding:9px 14px;border-bottom:1px solid var(--line)">${esc(d.attribution_note)}</div>
-        <div style="max-height:420px;overflow-y:auto">${renderNews(d.news)}</div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>رویدادهای رسمی ناظر</h2>
-          <span class="note">${fa(d.coverage.exchange_events)} مورد</span></div>
-        <div style="max-height:420px;overflow-y:auto">${renderExchange(d.exchange_events)}</div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-head"><h2>تاریخچهٔ تصمیمها</h2>
-        <span class="note">${fa(d.coverage.decisions)} مورد</span></div>
-      <div class="scroll"><table><thead><tr>
-        <th>زمان</th><th>امتیاز</th><th>آستانه</th><th>امتیاز مرکززدایی (نمایشی)</th>
-        <th>هزینه</th><th>اقدام</th><th>دلیل</th>
-      </tr></thead><tbody>${renderSymbolDecisions(d.decisions)}</tbody></table></div>
-    </div>`;
-
-  $('chart-ranges').querySelectorAll('button').forEach(b => {
-    b.onclick = () => { S.range = parseInt(b.dataset.range, 10); renderSymbol(d); };
-  });
-  drawChart();
+function exportCodal() {
+  download('/api/export/codal.csv?' + new URLSearchParams({
+    symbols: $('watchlist').value.trim(), days: $('codal-days').value,
+  }).toString());
 }
 
-function renderNews(items) {
-  if (!items || !items.length) return '<div class="empty">خبری به این نماد متصل نشده — منبع خبر عمدتاً کلان است</div>';
-  return items.map(n => {
-    const dir = n.direction === 'positive' ? 'pos' : n.direction === 'negative' ? 'neg' : 'neu';
-    const dirFa = n.direction === 'positive' ? 'مثبت' : n.direction === 'negative' ? 'منفی' : 'خنثی';
-    const weak = (n.confidence || 0) < 0.55;
-    return `<div class="news-item">
-      <div class="news-meta">
-        ${n.event_type ? `<span class="badge ${dir}">${esc(n.event_type)} · ${dirFa}</span>` : ''}
-        <span class="src ${weak ? 'weak' : ''}">${esc(SRC_LABEL[n.source] || n.source || '')} · ${fmt2((n.confidence || 0) * 100)}٪</span>
-        <span class="mut" style="font-size:10px">${shortDate(n.posted_at)}</span>
-        ${n.model ? `<span class="tag">${esc(n.model)}</span>` : ''}
-        ${n.symbol_source ? `<span class="tag">${esc(SRC_LABEL[n.symbol_source] || n.symbol_source)}</span>` : ''}
-      </div>
-      <div class="news-text">${esc((n.text || '').slice(0, 260))}</div>
-    </div>`;
-  }).join('');
+/* ---------------- shared SVG charts ---------------- */
+function chartFrame(host, H, body, id) {
+  host.innerHTML = '<svg id="' + id + '" viewBox="0 0 980 ' + H +
+    '" width="100%" height="' + H + '" role="img" style="direction:ltr">' +
+    body + '</svg>';
+  return $(id);
 }
 
-function renderExchange(items) {
-  if (!items || !items.length) return '<div class="empty">رویداد رسمی ثبت نشده</div>';
-  return items.map(e => `<div class="news-item">
-    <div class="news-meta">
-      <span class="tag">${esc(e.event_type || '')}</span>
-      <span class="mut" style="font-size:10px">${shortDate(e.gregorian)}</span>
-    </div>
-    <div class="news-text"><b>${esc(e.title || '')}</b><br>${esc((e.description || '').slice(0, 200))}</div>
-  </div>`).join('');
-}
-
-function renderSymbolDecisions(items) {
-  if (!items || !items.length) return '<tr><td colspan="7" class="empty">تصمیمی برای این نماد ثبت نشده</td></tr>';
-  return items.map(d => `<tr>
-    <td class="num mut">${fa((d.decided_at || '').slice(0, 16))}</td>
-    <td class="num">${d.score_raw == null ? '—' : fmt2(d.score_raw)}</td>
-    <td class="num mut">${d.threshold == null ? '—' : fmt2(d.threshold)}</td>
-    <td class="num ${cls(d.expected_excess)}">${d.expected_excess == null ? '—' : pct(d.expected_excess)}</td>
-    <td class="num mut">${d.cost == null ? '—' : pct(d.cost)}</td>
-    <td><span class="tag ${(d.action || '').toLowerCase()}">${esc(d.action)}</span></td>
-    <td class="reason">${esc(d.reason)}</td></tr>`).join('');
-}
-
-async function loadSymbol(sym) {
-  $('symbol-body').innerHTML = '<div class="loading">در حال بارگذاری ' + esc(sym) + ' …</div>';
-  try {
-    const mc = S.config?.settings?.news_min_confidence;
-    const q = `?candles=1500` + (mc === undefined ? '' : `&min_confidence=${encodeURIComponent(mc)}`);
-    const d = await get(`/api/symbols/${encodeURIComponent(sym)}${q}`);
-    renderSymbol(d);
-  } catch (e) { $('symbol-body').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
-}
-
-/* ---------------- legacy panels ---------------- */
-async function loadLegacy() {
-  try { S.state = await get('/api/state'); renderPortfolio(S.state); renderGlobalNews(S.state); }
-  catch (e) { console.warn(e); }
-}
-function renderPortfolio(s) {
-  const p = s.portfolio;
-  $('kpis').innerHTML = [
-    ['ارزش پرتفو', fmt(p.equity), 'شروع ' + fmt(p.start_cash), ''],
-    ['بازده کل', pct(p.total_return), 'از ابتدا', cls(p.total_return)],
-    ['نقد', fmt(p.cash), 'ریال', ''],
-    ['ارزش سهام', fmt(p.market_value), 'به قیمت آخرین معامله', ''],
-    ['پوزیشن باز', fa(p.positions.length), p.positions.length ? p.positions.map(x => x.symbol).join('، ') : 'بدون پوزیشن', ''],
-  ].map(([l, v, sub, c]) => `<div class="kpi"><div class="l">${l}</div><div class="v ${c}">${v}</div><div class="s">${esc(sub)}</div></div>`).join('');
-
-  $('positions').innerHTML = p.positions.length ? `<table><thead><tr>
-    <th>نماد</th><th>تعداد</th><th>ورود</th><th>آخرین</th><th>ارزش</th><th>سود/زیان</th><th>بازده</th>
-    </tr></thead><tbody>${p.positions.map(x => `<tr>
-      <td class="sym">${esc(x.symbol)}</td><td class="num">${fmt(x.qty)}</td>
-      <td class="num">${fmt(x.entry)}</td><td class="num">${fmt(x.last)}</td>
-      <td class="num">${fmt(x.value)}</td><td class="num ${cls(x.pnl)}">${fmt(x.pnl)}</td>
-      <td class="num ${cls(x.pnl_pct)}">${pct(x.pnl_pct)}</td></tr>`).join('')}</tbody></table>`
-    : '<div class="empty">پوزیشن بازی نیست — موتور در حال ارزیابی است</div>';
-
-  $('decisions').innerHTML = s.decisions.length ? s.decisions.map(d => `<tr>
-    <td class="num mut">${fa((d.decided_at || '').slice(11, 19))}</td>
-    <td class="sym">${esc(d.symbol) || '—'}</td>
-    <td class="num">${d.score_raw == null ? '—' : fmt2(d.score_raw)}</td>
-    <td class="num mut">${d.threshold == null ? '—' : fmt2(d.threshold)}</td>
-    <td><span class="tag ${(d.action || '').toLowerCase()}">${esc(d.action)}</span></td>
-    <td class="reason">${esc(d.reason)}</td>
-    <td class="mut" style="font-size:10.5px">${esc(d.rule_hash)}</td></tr>`).join('')
-    : '<tr><td colspan="7" class="empty">هنوز تصمیمی ثبت نشده</td></tr>';
-
-  $('orders').innerHTML = s.orders.length ? s.orders.map(o => `<tr>
-    <td class="num mut">${fa((o.created_at || '').slice(11, 19))}</td>
-    <td class="sym">${esc(o.symbol)}</td>
-    <td><span class="tag ${(o.side || '').toLowerCase()}">${esc(o.side)}</span></td>
-    <td class="num">${fmt(o.qty)}</td><td class="num">${fmt(o.ref_price)}</td>
-    <td><span class="tag">${esc(o.status)}</span></td>
-    <td class="reason">${esc(o.note)}</td></tr>`).join('')
-    : '<tr><td colspan="7" class="empty">سفارشی ثبت نشده</td></tr>';
-}
-function renderGlobalNews(s) {
-  const m = s.meta;
-  $('news-notice').textContent =
-    `پیوند خبر به نماد فقط برای نمایش است و وارد موتور معامله نمیشود. ` +
-    `منبع و اطمینان هر پیوند مشخص شده؛ «اشارهٔ ضعیف» یعنی نماد مبهم بدون زمینهٔ بازار.`;
-  $('news-count').textContent = fa(m.counts.events) + ' رویداد · ' +
-    fa(m.counts.news_symbols) + ' پیوند خبر · ' + fa(m.counts.news_raw) + ' خبر خام';
-  const dirC = d => d === 'positive' ? 'pos' : d === 'negative' ? 'neg' : 'neu';
-  const dirF = d => d === 'positive' ? 'مثبت' : d === 'negative' ? 'منفی' : 'خنثی';
-  $('global-news').innerHTML = s.events.length ? s.events.map(e => `<div class="news-item">
-    <div class="news-meta">
-      <span class="badge ${dirC(e.direction)}">${dirF(e.direction)}</span>
-      <span class="tag">${esc(e.event_type)}</span>
-      ${e.symbol ? `<span class="badge pos">${esc(e.symbol)}</span>` : '<span class="tag">کلان — بدون نماد</span>'}
-      <span class="mut" style="font-size:10px">${esc(e.channel)} · ${fa((e.posted_at || '').slice(0, 10))}</span>
-    </div>
-    <div class="news-text">${esc(e.text)}</div></div>`).join('')
-    : '<div class="empty">رویدادی استخراج نشده</div>';
-}
-
-/* ---------------- shared SVG line chart (dependency-free) ---------------- */
-const LEAGUE_COLORS = {
-  gold: '#e0a91b', equal_weight: '#8895a7',
-  momentum_top1: '#5b8def', h3_top1: '#a78bfa',
-};
-const SHORT = {
-  gold: 'طلا', equal_weight: 'سبد مساوی',
-  momentum_top1: 'مومنتوم', h3_top1: 'h3',
-};
-
-function multiLineChart(host, series, xLabels, opts = {}) {
-  if (!host || !series.length || !xLabels.length) return;
-  const W = 980, H = opts.height || 310, L = 12, R = 68, T = 14, B = 30;
-  const PW = W - R - L, PH = H - T - B;
-  const cs = getComputedStyle(document.documentElement);
-  const GRID = cs.getPropertyValue('--line').trim() || '#e4e7ec';
-  const INK3 = cs.getPropertyValue('--ink-3').trim() || '#8a93a1';
-  const ACC = cs.getPropertyValue('--accent').trim() || '#2f5fd0';
+function multiLineChart(host, series, labels, opts = {}) {
+  if (!host || !series.length || !labels.length) return;
+  const H = opts.height || 300, L = 12, R = 70, T = 14, B = 28;
+  const PW = 980 - R - L, PH = H - T - B;
+  const GRID = css('--line', '#2a3441'), INK3 = css('--ink-3', '#778394');
   const tf = opts.log ? v => Math.log10(Math.max(v, 1e-4)) : v => v;
   const zero = opts.zero === undefined ? 1 : opts.zero;
   const vals = series.flatMap(s => s.values.filter(Number.isFinite));
   vals.push(zero);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   if (opts.log) lo = Math.max(lo, 1e-4);
-  else lo = lo - (hi - lo) * 0.06;
-  hi = hi + (hi - lo) * 0.06 + 1e-9;
+  else lo -= (hi - lo) * 0.06;
+  hi += (hi - lo) * 0.06 + 1e-9;
   const y0 = tf(lo), y1 = tf(hi), span = (y1 - y0) || 1;
   const y = v => T + PH - (tf(v) - y0) / span * PH;
-  const n = xLabels.length;
-  const x = i => L + (n === 1 ? PW / 2 : i * PW / (n - 1));
+  const x = i => L + (labels.length === 1 ? PW / 2 : i * PW / (labels.length - 1));
 
   let grid = '';
   for (let k = 0; k <= 4; k++) {
     const raw = y0 + (y1 - y0) * k / 4, yy = T + PH - k * PH / 4;
     const disp = opts.log ? Math.pow(10, raw) : raw;
-    const txt = opts.yLabel ? opts.yLabel(disp) : fmt2(disp);
-    grid += `<line x1="${L}" y1="${yy}" x2="${W - R}" y2="${yy}" stroke="${GRID}" stroke-width="1"/>
-      <text x="${W - R + 6}" y="${yy + 4}" fill="${INK3}" font-size="10" direction="ltr" text-anchor="start">${esc(txt)}</text>`;
+    grid += '<line x1="' + L + '" y1="' + yy + '" x2="' + (980 - R) + '" y2="' + yy +
+      '" stroke="' + GRID + '"/><text x="' + (980 - R + 6) + '" y="' + (yy + 4) +
+      '" fill="' + INK3 + '" font-size="10" direction="ltr">' +
+      esc(opts.yLabel ? opts.yLabel(disp) : fmt2(disp)) + '</text>';
   }
-  const zy = Math.max(T, Math.min(T + PH, y(zero)));
-  const zeroLine = `<line x1="${L}" y1="${zy}" x2="${W - R}" y2="${zy}"
-    stroke="${ACC}" stroke-width="1.3" stroke-dasharray="5 4" opacity=".8"/>`;
-
+  const zy = clamp(y(zero), T, T + PH);
+  grid += '<line x1="' + L + '" y1="' + zy + '" x2="' + (980 - R) + '" y2="' + zy +
+    '" stroke="' + css('--accent', '#6f92f5') + '" stroke-dasharray="5 4" opacity=".7"/>';
   let paths = '';
   series.forEach(s => {
-    const pts = s.values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
-    paths += `<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="2"
-      stroke-linejoin="round" stroke-linecap="round"/>`;
-    s.values.forEach((v, i) => {
-      const txt = opts.yLabel ? opts.yLabel(v) : fmt2(v);
-      paths += `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.3" fill="${s.color}">
-        <title>${esc(s.name)} · ${esc(String(xLabels[i]))} · ${esc(txt)}</title></circle>`;
-    });
+    paths += '<polyline points="' + s.values.map((v, i) =>
+      x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ') +
+      '" fill="none" stroke="' + s.color + '" stroke-width="2" stroke-linejoin="round"/>';
   });
-  const labels = [0, Math.floor(n / 3), Math.floor(2 * n / 3), n - 1]
+  const picks = [0, Math.floor(labels.length / 3), Math.floor(2 * labels.length / 3), labels.length - 1]
     .filter((v, i, a) => a.indexOf(v) === i);
-  const xl = labels.map(i => `<text x="${x(i).toFixed(1)}" y="${H - 8}" fill="${INK3}"
-    font-size="9.5" text-anchor="middle" direction="ltr">${esc(String(xLabels[i]))}</text>`).join('');
+  paths += picks.map(i => '<text x="' + x(i).toFixed(1) + '" y="' + (H - 6) +
+    '" fill="' + INK3 + '" font-size="9.5" text-anchor="middle">' +
+    esc(String(labels[i])) + '</text>').join('');
 
-  const cid = `ml-${host.id || 'chart'}`;
-  host.innerHTML = `<svg id="${cid}" viewBox="0 0 ${W} ${H}" width="100%" height="${H}"
-      role="img" style="direction:ltr">${grid}${zeroLine}${paths}${xl}
-      <line class="ml-cross-x" x1="0" y1="${T}" x2="0" y2="${T + PH}"
-        stroke="${INK3}" stroke-width="1" stroke-dasharray="3 3" opacity="0"/>
-      <line class="ml-cross-y" x1="${L}" y1="0" x2="${W - R}" y2="0"
-        stroke="${INK3}" stroke-width="1" stroke-dasharray="3 3" opacity="0"/>
-    </svg>
-    <div class="chart-tip ml-tip"></div>
-    <div class="legend">${series.map(s =>
-      `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}
-      <span class="mut">خطچین = ${esc(opts.zeroLabel || 'خط مبنا')}</span></div>`;
-
-  const svg = $(cid), tip = host.querySelector('.ml-tip');
-  const cxLine = svg.querySelector('.ml-cross-x');
-  const cyLine = svg.querySelector('.ml-cross-y');
+  const id = 'ml-' + (host.id || 'chart').replace(/[^a-z0-9_-]/gi, '');
+  const svg = chartFrame(host, H, grid + paths, id);
+  host.insertAdjacentHTML('beforeend',
+    '<div class="legend">' + series.map(s =>
+      '<span><i style="background:' + s.color + '"></i>' + esc(s.name) + '</span>').join('') +
+      '<span class="mut">خطچین = ' + esc(opts.zeroLabel || 'خط مبنا') + '</span></div>');
   svg.onmousemove = ev => {
-    const p = svgCoords(svg, ev);
-    const mx = clamp(p.x, L, W - R);
-    const my = clamp(p.y, T, T + PH);
-    const i = clamp(n === 1 ? 0 : Math.round((mx - L) / (PW / (n - 1))), 0, n - 1);
-    // Keep the line under the actual cursor; only the tooltip snaps to a point.
-    cxLine.setAttribute('x1', mx); cxLine.setAttribute('x2', mx);
-    cxLine.setAttribute('opacity', '1');
-    cyLine.setAttribute('y1', my); cyLine.setAttribute('y2', my);
-    cyLine.setAttribute('opacity', '1');
-    tip.innerHTML = `<b>${esc(String(xLabels[i]))}</b>` + series.map(s => {
-      const v = s.values[i];
-      const txt = Number.isFinite(v) ? (opts.yLabel ? opts.yLabel(v) : fmt2(v)) : '—';
-      return `<div>${esc(s.name)}: <b class="${cls(v)}">${esc(txt)}</b></div>`;
-    }).join('');
-    tip.style.display = 'block';
-    const hr = host.getBoundingClientRect();
-    let left = ev.clientX - hr.left + 12;
-    if (left > hr.width - 260) left = hr.width - 270;
-    tip.style.left = Math.max(4, left) + 'px';
-    tip.style.top = '10px';
-  };
-  svg.onmouseleave = () => {
-    tip.style.display = 'none';
-    cxLine.setAttribute('opacity', '0');
-    cyLine.setAttribute('opacity', '0');
+    const i = clamp(Math.round((svgCoords(svg, ev).x - L) / (PW / Math.max(1, labels.length - 1))),
+      0, labels.length - 1);
+    host.title = labels[i] + '\n' + series.map(s =>
+      s.name + ': ' + (opts.yLabel ? opts.yLabel(s.values[i]) : fmt2(s.values[i]))).join('\n');
   };
 }
 
-/* ---------------- strategy league ---------------- */
+/* ---------------- symbol chart ---------------- */
+async function loadSymbolsList() {
+  try {
+    const d = await get('/api/symbols');
+    S.symbols = d.symbols || [];
+    const sel = $('chart-symbol');
+    sel.innerHTML = S.symbols.map(s =>
+      '<option value="' + esc(s.symbol) + '">' + esc(s.symbol) + '</option>').join('');
+    if (S.symbols.length) {
+      S.selected = S.selected || S.symbols[0].symbol;
+      sel.value = S.selected;
+      loadSymbol(S.selected);
+    }
+  } catch (e) { $('symbol-chart-note').textContent = e.message; }
+}
+
+async function loadSymbol(sym) {
+  if (!sym) return;
+  $('symbol-chart-note').textContent = 'در حال بارگذاری…';
+  try {
+    const d = await get('/api/symbols/' + encodeURIComponent(sym));
+    S.detail = d;
+    try { S.indicators = await get('/api/bourse/indicators?symbol=' + encodeURIComponent(sym) + '&days=180'); }
+    catch (e) { S.indicators = null; }
+    try { S.codal = await get('/api/codal/news?symbols=' + encodeURIComponent(sym) + '&days=60'); }
+    catch (e) { S.codal = null; }
+    const sc = d.score || {}, q = d.quote || {};
+    $('symbol-kpis').innerHTML = [
+      ['رتبه', sc.rank ? fa(sc.rank) : '—', esc(sc.scorer || '')],
+      ['امتیاز / آستانه', fmt2(sc.score) + ' / ' + fmt2(sc.threshold), sc.gate_passed ? 'دروازه باز' : 'دروازه بسته'],
+      ['قیمت', fmt(q.last || q.close), pct(q.change_pct)],
+      ['پوشش', fa((d.candles || []).length), 'کندل'],
+    ].map(([l, v, s]) => '<div class="kpi"><div class="l">' + l +
+      '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>').join('');
+    $('symbol-chart-note').textContent = fa((d.candles || []).length) + ' کندل';
+    drawSymbolChart();
+    renderTechnicalCharts(sym);
+  } catch (e) { $('symbol-chart-note').textContent = e.message; }
+}
+
+/* SVG fallback for environments where the vendor bundle is unavailable. */
+function drawSymbolChartSvg() {
+  const d = S.detail, host = $('symbol-chart');
+  if (!host || !d || !(d.candles || []).length) return;
+  const bars = d.candles.slice(-S.range);
+  const W = 980, H = 320, L = 12, R = 62, T = 12, PH = 226, VH = 44;
+  const PW = W - R - L;
+  const UP = css('--up', '#0f7b3f'), DN = css('--down', '#c02a2a');
+  const GRID = css('--line', '#2a3441'), INK3 = css('--ink-3', '#778394');
+  const lo = Math.min(...bars.map(b => b.low || b.px));
+  const hi = Math.max(...bars.map(b => b.high || b.px));
+  const pad = (hi - lo) * 0.06 || hi * 0.02;
+  const y0 = lo - pad, y1 = hi + pad;
+  const y = v => T + PH - (v - y0) / (y1 - y0) * PH;
+  const step = PW / bars.length, bw = Math.max(1.5, Math.min(9, step * 0.62));
+  const x = i => L + i * step + step / 2;
+  const maxVol = Math.max(...bars.map(b => b.volume || 0), 1);
+
+  let body = '';
+  for (let k = 0; k <= 4; k++) {
+    const yy = T + PH - k * PH / 4;
+    body += '<line x1="' + L + '" y1="' + yy + '" x2="' + (W - R) + '" y2="' + yy +
+      '" stroke="' + GRID + '"/><text x="' + (W - R + 5) + '" y="' + (yy + 4) +
+      '" fill="' + INK3 + '" font-size="9.5" direction="ltr">' +
+      fmt2(y0 + (y1 - y0) * k / 4) + '</text>';
+  }
+  bars.forEach((b, i) => {
+    const o = b.open ?? b.px, c = b.px ?? b.close, h = b.high ?? c, l = b.low ?? c;
+    const col = c >= o ? UP : DN;
+    const vh = (b.volume || 0) / maxVol * VH;
+    body += '<line x1="' + x(i) + '" y1="' + y(h) + '" x2="' + x(i) + '" y2="' + y(l) +
+      '" stroke="' + col + '"/><rect x="' + (x(i) - bw / 2) + '" y="' + Math.min(y(o), y(c)) +
+      '" width="' + bw + '" height="' + Math.max(1, Math.abs(y(o) - y(c))) + '" fill="' + col + '"/>';
+    body += '<rect x="' + (x(i) - bw / 2) + '" y="' + (T + PH + 14 + VH - vh) +
+      '" width="' + bw + '" height="' + vh + '" fill="' + col + '" opacity=".3"/>';
+  });
+  const svg = chartFrame(host, H, body, 'symbol-chart-svg');
+  svg.onmousemove = ev => {
+    const i = clamp(Math.floor((svgCoords(svg, ev).x - L) / step), 0, bars.length - 1);
+    const b = bars[i];
+    host.title = b.date + ' · باز ' + fmt(b.open ?? b.px) + ' · بالا ' + fmt(b.high ?? b.px) +
+      ' · پایین ' + fmt(b.low ?? b.px) + ' · پایانی ' + fmt(b.px);
+  };
+}
+
+/* ---------------- TradingView Lightweight Charts ---------------- */
+function _lwcTheme() {
+  const ink = css('--ink-3', '#778394');
+  const grid = css('--line', '#2a3441');
+  return {
+    autoSize: true,
+    layout: {
+      background: { type: 'solid', color: 'transparent' },
+      textColor: ink,
+      fontFamily: 'Vazirmatn, Segoe UI, Tahoma, sans-serif',
+      fontSize: 11,
+    },
+    grid: { vertLines: { color: grid }, horzLines: { color: grid } },
+    rightPriceScale: { borderColor: grid, scaleMargins: { top: 0.08, bottom: 0.24 } },
+    timeScale: { borderColor: grid, timeVisible: false, rightOffset: 3 },
+    crosshair: {
+      mode: 0,
+      vertLine: { color: css('--accent', '#6f92f5'), width: 1, style: 3, labelBackgroundColor: '#2f5fd0' },
+      horzLine: { color: css('--accent', '#6f92f5'), width: 1, style: 3, labelBackgroundColor: '#2f5fd0' },
+    },
+    localization: { locale: 'fa-IR' },
+  };
+}
+
+function drawSymbolChart() {
+  const host = $('symbol-chart');
+  const d = S.detail;
+  if (!host || !d || !(d.candles || []).length ||
+      typeof window.LightweightCharts === 'undefined') {
+    drawSymbolChartSvg();
+    return;
+  }
+  if (S.lwc) { try { S.lwc.remove(); } catch (e) {} S.lwc = null; }
+
+  const chart = LightweightCharts.createChart(host, _lwcTheme());
+  const up = css('--up', '#0f7b3f'), down = css('--down', '#c02a2a');
+  const candle = chart.addCandlestickSeries({
+    upColor: up, downColor: down, borderUpColor: up, borderDownColor: down,
+    wickUpColor: up, wickDownColor: down, priceLineColor: css('--accent', '#6f92f5'),
+    priceLineStyle: 2, lastValueVisible: true,
+  });
+  const volume = chart.addHistogramSeries({
+    priceFormat: { type: 'volume' }, priceScaleId: '', lastValueVisible: false,
+  });
+  volume.priceScale().applyOptions({ scaleMargins: { top: 0.78, bottom: 0 } });
+
+  const seen = new Set();
+  const rows = d.candles.filter(b => {
+    if (!b.date || seen.has(b.date)) return false;
+    seen.add(b.date); return true;
+  });
+  const slice = rows.slice(-S.range);
+  candle.setData(slice.map(b => ({
+    time: b.date, open: b.open ?? b.px, high: b.high ?? b.px,
+    low: b.low ?? b.px, close: b.px ?? b.close,
+  })));
+  volume.setData(slice.map(b => ({
+    time: b.date, value: b.volume || 0,
+    color: ((b.px ?? b.close) >= (b.open ?? b.px) ? up : down) + '55',
+  })));
+
+  const ind = (S.indicators && S.indicators.items) || [];
+  if (ind.length && $('overlay-sma').checked) {
+    chart.addLineSeries({ color: css('--warn', '#b45309'), lineWidth: 2,
+      priceLineVisible: false, lastValueVisible: false, title: 'SMA20' })
+      .setData(ind.map(x => ({ time: x.date, value: x.sma20 }))
+        .filter(p => p.time && Number.isFinite(p.value)));
+  }
+  if (ind.length && $('overlay-bb').checked) {
+    chart.addLineSeries({ color: 'rgba(111,146,245,.55)', lineWidth: 1,
+      priceLineVisible: false, lastValueVisible: false, title: 'BB+' })
+      .setData(ind.map(x => ({ time: x.date, value: x.bb_upper }))
+        .filter(p => p.time && Number.isFinite(p.value)));
+    chart.addLineSeries({ color: 'rgba(111,146,245,.55)', lineWidth: 1,
+      priceLineVisible: false, lastValueVisible: false, title: 'BB-' })
+      .setData(ind.map(x => ({ time: x.date, value: x.bb_lower }))
+        .filter(p => p.time && Number.isFinite(p.value)));
+  }
+
+  const barDates = new Set(slice.map(b => b.date));
+  const marks = ((S.codal && S.codal.items) || [])
+    .filter(x => x.published_at && barDates.has(x.published_at))
+    .map(x => ({ time: x.published_at }))
+    .sort((a, b) => a.time.localeCompare(b.time))
+    .slice(-20).map(x => Object.assign(x, {
+      position: 'belowBar', color: css('--accent-ink', '#a9c0ff'),
+      shape: 'circle', text: 'کدال',
+    }));
+  if (marks.length) candle.setMarkers(marks);
+  chart.timeScale().fitContent();
+
+  const tip = $('chart-tip');
+  chart.subscribeCrosshairMove(param => {
+    if (!param.time || !param.point || !tip) { if (tip) tip.style.display = 'none'; return; }
+    const bar = param.seriesData.get(candle);
+    if (!bar) { tip.style.display = 'none'; return; }
+    tip.innerHTML = '<b>' + esc(param.time) + '</b><br>باز ' + fmt(bar.open) +
+      ' · بالا ' + fmt(bar.high) + ' · پایین ' + fmt(bar.low) + ' · پایانی ' + fmt(bar.close);
+    tip.style.display = 'block';
+    tip.style.left = Math.max(4, param.point.x + 14) + 'px';
+    tip.style.top = '12px';
+  });
+  S.lwc = chart;
+}
+
+function _destroy(key) {
+  if (S[key]) { try { S[key].remove(); } catch (e) {} S[key] = null; }
+}
+
+function renderTechnicalCharts(sym) {
+  const ind = (S.indicators && S.indicators.items) || [];
+  const hostRsi = $('rsi-chart'), hostMacd = $('macd-chart');
+  if (typeof window.LightweightCharts === 'undefined' || !ind.length) {
+    if (hostRsi) hostRsi.innerHTML = '<div class="empty">داده‌ای نیست</div>';
+    if (hostMacd) hostMacd.innerHTML = '<div class="empty">داده‌ای نیست</div>';
+    return;
+  }
+  _destroy('lwcRsi'); _destroy('lwcMacd');
+  const rsi = LightweightCharts.createChart(hostRsi, _lwcTheme());
+  const rsiSeries = rsi.addLineSeries({ color: css('--accent', '#6f92f5'),
+    lineWidth: 2, priceLineVisible: false, lastValueVisible: true });
+  rsiSeries.setData(ind.map(x => ({ time: x.date, value: x.rsi14 }))
+    .filter(p => p.time && Number.isFinite(p.value)));
+  rsiSeries.createPriceLine({ price: 70, color: '#c02a2a', lineWidth: 1,
+    lineStyle: 2, axisLabelVisible: true, title: '70' });
+  rsiSeries.createPriceLine({ price: 30, color: '#0f7b3f', lineWidth: 1,
+    lineStyle: 2, axisLabelVisible: true, title: '30' });
+  rsi.timeScale().fitContent();
+  S.lwcRsi = rsi;
+
+  const macd = LightweightCharts.createChart(hostMacd, _lwcTheme());
+  const hist = macd.addHistogramSeries({ priceLineVisible: false,
+    lastValueVisible: false });
+  hist.setData(ind.map(x => ({ time: x.date, value: x.macd,
+    color: (x.macd >= 0 ? '#0f7b3f' : '#c02a2a') + 'aa' }))
+    .filter(p => p.time && Number.isFinite(p.value)));
+  macd.timeScale().fitContent();
+  S.lwcMacd = macd;
+
+  const candles = (S.detail && S.detail.candles) || [];
+  let peak = 0, dd = [];
+  candles.forEach(b => {
+    const close = b.px ?? b.close;
+    if (!close) return;
+    peak = Math.max(peak, close);
+    dd.push({ time: b.date, value: peak ? (close / peak - 1) * 100 : 0 });
+  });
+  _destroy('lwcDrawdown');
+  if ($('drawdown-chart')) {
+    const chart = LightweightCharts.createChart($('drawdown-chart'), _lwcTheme());
+    const series = chart.addAreaSeries({ lineColor: '#c02a2a',
+      topColor: 'rgba(192,42,42,.35)', bottomColor: 'rgba(192,42,42,.02)',
+      priceLineVisible: false, lastValueVisible: true });
+    series.setData(dd.filter(p => p.time));
+    chart.timeScale().fitContent();
+    S.lwcDrawdown = chart;
+  }
+
+  _destroy('lwcRelative');
+  const hostRel = $('relative-chart');
+  if (hostRel) {
+    get('/api/bourse/index?days=180').then(idx => {
+      const indexByDate = new Map((idx.items || []).map(x => [x.date, x.close]));
+      const rows = candles.filter(b => indexByDate.has(b.date) && (b.px ?? b.close));
+      if (!rows.length) { hostRel.innerHTML = '<div class="empty">داده‌ای نیست</div>'; return; }
+      const baseSym = rows[0].px ?? rows[0].close;
+      const baseIdx = indexByDate.get(rows[0].date);
+      const chart = LightweightCharts.createChart(hostRel, _lwcTheme());
+      const s1 = chart.addLineSeries({ color: css('--accent', '#6f92f5'),
+        lineWidth: 2, priceLineVisible: false, title: sym });
+      const s2 = chart.addLineSeries({ color: '#e0a91b',
+        lineWidth: 2, priceLineVisible: false, title: 'شاخص' });
+      s1.setData(rows.map(b => ({ time: b.date, value: (b.px ?? b.close) / baseSym * 100 })));
+      s2.setData(rows.map(b => ({ time: b.date,
+        value: indexByDate.get(b.date) / baseIdx * 100 })));
+      chart.timeScale().fitContent();
+      S.lwcRelative = chart;
+    }).catch(() => { hostRel.innerHTML = '<div class="empty">داده‌ای نیست</div>'; });
+  }
+}
+
+/* ---------------- benchmark & sensitivity ---------------- */
 async function loadLeague() {
-  const w = $('league-window').value, p = $('league-preset').value;
   $('league-msg').textContent = 'در حال محاسبه…';
   try {
-    S.league = await get(`/api/benchmark?window=${encodeURIComponent(w)}&preset=${encodeURIComponent(p)}`);
-    renderLeague(S.league);
-    $('league-msg').textContent = '';
-  } catch (e) { $('league-msg').textContent = 'خطا: ' + e.message; }
-}
-
-function renderLeague(d) {
-  S.league = d;
-  const w = d.window, g = d.gold, p = d.params;
-  $('league-notice').innerHTML =
-    `<b>چرا «بیشترین سود» معیار این جدول نیست.</b> در این دوره طلا ${fa(g.nominal_multiple.toFixed(2))} برابر شد؛ ` +
-    `سود ریالی بدون مقایسه با طلا گمراهکننده است. همهٔ اعداد زیر «چند گرم طلا شدهای» هستند: ` +
-    `۱٫۰۰ یعنی هماندازهٔ طلا، کمتر یعنی عقب ماندن. ` +
-    `<b>${esc(d.verdict.message)}</b> ولی برندهٔ یک پنجره مدرک نیست — ` +
-    `با ${fa(d.context.strategies_tested_total)} استراتژی، شانس محض هم شارپ ${fa(d.context.expected_max_sharpe_by_chance)} میسازد ` +
-    `در حالی که شارپ طلا ${fa(d.context.gold_sharpe)} بوده است.`;
-  $('league-meta').textContent =
-    `${w.label} · ${fa(w.sessions)} جلسه · ${fa(w.start)} تا ${fa(w.end)} · محدود به ${esc(w.limited_by)}`;
-
-  $('league-kpis').innerHTML = [
-    ['ضریب رشد اسمی طلا', fa(g.nominal_multiple.toFixed(2)) + '×',
-      `در همین ${fa(w.sessions)} جلسه`, ''],
-    ['رشد سالانهٔ اسمی طلا', pct(g.nominal_cagr), 'به ریال؛ مبنای ما نیست', ''],
-    ['هزینهٔ رفتوبرگشت', fa((p.cost_rt * 100).toFixed(2)) + '٪',
-      `سهم سهام ${fa((p.sleeve * 100).toFixed(0))}٪ · بازنگری هر ${fa(p.rebalance_sessions)} جلسه`, ''],
-    ['جلو زدن از طلا', fa(d.verdict.beating_count) + ' / ' + fa(d.verdict.total_count),
-      p.preset === 'frozen' ? 'قاعدهٔ قفلشدهٔ پژوهش' : 'تنظیمات شما',
-      d.verdict.beating_count ? '' : 'mut'],
-  ].map(([l, v, sub, c]) =>
-    `<div class="kpi"><div class="l">${esc(l)}</div><div class="v ${c}">${v}</div><div class="s">${esc(sub)}</div></div>`).join('');
-
-  const v = d.validation || {};
-  $('league-validation').innerHTML = v.available ?
-    `<div class="validation ${v.comparable && v.matches ? '' : 'warn'}">
-      <b>راستیآزمایی شبیهساز:</b> ${esc(v.note)}<br>
-      عدد مرجع (کنترل R0، آزمایش ازپیشثبتشده): ${pct(v.reference_cagr_vs_gold)} ·
-      بازپخش ما: ${pct(v.replay_cagr_vs_gold)} ·
-      اختلاف ${fa((v.abs_diff * 100).toFixed(2))} واحد درصد.
-      ${v.comparable && v.matches ? '✔ شبیهساز با آزمایش اصلی همخوان است.' : '⚠ با تنظیمات فعلی، مقایسه با R0 معنا ندارد.'}
-    </div>` : '';
-
-  const ordered = [d.arms.find(a => a.id === 'gold')]
-    .concat(d.arms.filter(a => a.id !== 'gold').sort((a, b) => b.cagr_vs_gold - a.cagr_vs_gold));
-  $('league-table').innerHTML = `<table><thead><tr>
-      <th>رتبه</th><th>استراتژی</th><th>وضعیت</th>
-      <th>سرمایهٔ نهایی<br>(بر حسب طلا)</th><th>نسبت به طلا</th>
-      <th>بازده سالانه<br>نسبت به طلا</th><th>بدترین افت</th>
-      <th>معاملات</th><th>هزینهٔ پرداختی</th>
-    </tr></thead><tbody>${ordered.map((a, i) => {
-      const isBase = a.id === 'gold';
-      const bar = Math.max(2, Math.min(100, a.terminal_gold_wealth * 100));
-      return `<tr>
-        <td class="num mut">${isBase ? 'پایه' : fa(i)}</td>
-        <td><b>${esc(a.name)}</b><div class="sym-sub">${esc(a.plain)}</div></td>
-        <td><span class="tag">${a.status === 'baseline' ? 'خط مبنا' : a.status === 'live' ? 'قابل اجرا' : 'فقط پژوهش'}</span></td>
-        <td class="num"><b>${fa(a.terminal_gold_wealth.toFixed(3))}</b></td>
-        <td><div class="rank-bar ${a.cagr_vs_gold > 0 ? 'beat' : 'lose'}"><i style="width:${bar.toFixed(1)}%"></i></div></td>
-        <td class="num ${cls(a.cagr_vs_gold)}"><b>${pct(a.cagr_vs_gold)}</b></td>
-        <td class="num ${cls(a.max_drawdown)}">${pct(a.max_drawdown)}</td>
-        <td class="num">${fa(a.trades)}</td>
-        <td class="num mut">${fa((a.cost_paid * 100).toFixed(2))}٪</td></tr>`;
-    }).join('')}</tbody></table>
-    <div class="src-line">منبع: ${esc(d.sources.map(s => s.path).join(' · '))} · ${esc(g.note)}</div>`;
-
-  drawLeagueChart(d);
-
-  const years = d.arms[0].per_year.map(y => y.year);
-  $('league-years').innerHTML = `<table><thead><tr><th>سال</th>${d.arms.map(a =>
-    `<th>${esc(SHORT[a.id] || a.id)}</th>`).join('')}</tr></thead><tbody>${years.map((y, i) =>
-    `<tr><td class="num">${fa(y)}</td>${d.arms.map(a => {
-      const val = a.per_year[i] ? a.per_year[i].excess : null;
-      return `<td class="num ${cls(val)}">${pct(val)}</td>`;
-    }).join('')}</tr>`).join('')}</tbody></table>
-    <div class="src-line">هر سلول: اضافه بازده همان سال نسبت به طلا. سالهای ناقص با همان تعداد جلسه محاسبه شدهاند.</div>`;
-
-  $('league-disclosure').innerHTML =
-    `<ul>${d.disclosure.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-     <div class="src-line">پارامترها: ${esc(JSON.stringify(d.params))}</div>`;
-}
-
-function drawLeagueChart(d) {
-  const labels = d.arms[0].curve.map(p2 => String(p2.date).slice(2));
-  const series = d.arms.map(a => ({
-    name: SHORT[a.id] || a.id,
-    color: LEAGUE_COLORS[a.id] || '#8895a7',
-    values: a.curve.map(p2 => p2.w),
-  }));
-  multiLineChart($('league-chart'), series, labels,
-    { log: S.leagueLog, zero: 1, zeroLabel: 'طلا = ۱٫۰۰', yLabel: fmt2, height: 330 });
-  $('league-chart-note').innerHTML =
-    `<button class="btn btn-sm" id="scale-btn">${S.leagueLog ? 'نمایش خطی' : 'نمایش لگاریتمی'}</button>`;
-  $('scale-btn').onclick = () => { S.leagueLog = !S.leagueLog; renderLeague(d); };
-}
-
-/* ---------------- advisor + sensitivity + glossary ---------------- */
-async function loadAdvisor() {
-  try {
-    S.advisor = await get('/api/advisor');
-    renderAdvisor(S.advisor);
-  } catch (e) { $('advisor-head').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
-}
-
-function renderAdvisor(d) {
-  $('advisor-head').innerHTML =
-    `<div class="big">${esc(d.headline)}</div>
-     <div class="small">میزان اطمینان: ${esc(d.confidence)} · ` +
-    `همهٔ عددها از گزارشها و دادهٔ همین پروژه خوانده شدهاند، نه از حافظهٔ مدل.</div>`;
-
-  $('advisor-numbers').innerHTML = d.numbers.map(n =>
-    `<div class="kpi"><div class="l">${esc(n.label)}</div>
-      <div class="v">${n.value === null || n.value === undefined ? '—' : fa(n.value)}${esc(n.unit)}</div>
-      <div class="s">${esc(n.source)}</div></div>`).join('');
-
-  $('advisor-sections').innerHTML = d.sections.map(s => `<div class="card adv-section">
-    <div class="card-head"><h2>${esc(s.title)}</h2></div>
-    <div class="card-body">
-      ${s.body ? `<p>${esc(s.body)}</p>` : ''}
-      ${s.bullets ? `<ul>${s.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}
-      ${s.source ? `<div class="src-line">منبع: ${esc(s.source)}</div>` : ''}
-    </div></div>`).join('');
-
-  $('advisor-checklist').innerHTML = d.checklist.map((q, i) =>
-    `<div class="check-item"><span class="n">${fa(i + 1)}.</span><span>${esc(q)}</span></div>`).join('');
-
-  $('advisor-disclaimer').innerHTML =
-    `<b>هشدارها:</b> ${d.warnings.map(esc).join(' · ')}<br>${esc(d.disclaimer)}`;
-  renderGlossaryChips(); renderGlossary();
+    const d = await get('/api/benchmark?window=' + encodeURIComponent($('league-window').value) +
+      '&preset=' + encodeURIComponent($('league-preset').value));
+    S.league = d;
+    $('league-msg').textContent = d.verdict ? d.verdict.message : '';
+    const labels = (d.arms[0].curve || []).map(p => String(p.date).slice(2));
+    multiLineChart($('league-chart'), d.arms.map(a => ({
+      name: SHORT[a.id] || a.id, color: COLORS[a.id] || '#8895a7',
+      values: (a.curve || []).map(p => p.w),
+    })), labels, { log: S.leagueLog, zero: 1, zeroLabel: 'طلا = ۱٫۰۰', yLabel: fmt2, height: 280 });
+    const ordered = d.arms.slice().sort((a, b) => b.cagr_vs_gold - a.cagr_vs_gold);
+    $('league-table').innerHTML = '<table><thead><tr><th>استراتژی</th><th>نسبت به طلا</th>' +
+      '<th>افت</th></tr></thead><tbody>' + ordered.map(a =>
+        '<tr><td>' + esc(a.name) + '</td><td class="num ' + cls(a.cagr_vs_gold) + '">' +
+        pct(a.cagr_vs_gold) + '</td><td class="num">' + pct(a.max_drawdown) + '</td></tr>').join('') +
+      '</tbody></table><p class="note">نتایج پژوهشی و تأییدنشدهاند؛ برندهٔ یک پنجره مدرک نیست.</p>';
+  } catch (e) { $('league-msg').textContent = e.message; }
 }
 
 async function loadSensitivity() {
-  const p = $('sens-param').value, w = $('sens-window').value;
   $('sens-msg').textContent = 'در حال محاسبه…';
   try {
-    S.sens = await get(`/api/sensitivity?param=${encodeURIComponent(p)}&window=${encodeURIComponent(w)}`);
-    renderSensitivity(S.sens);
-    $('sens-msg').textContent = '';
-  } catch (e) { $('sens-msg').textContent = 'خطا: ' + e.message; }
+    const d = await get('/api/sensitivity?param=' + encodeURIComponent($('sens-param').value) +
+      '&window=' + encodeURIComponent($('sens-window').value));
+    S.sens = d;
+    $('sens-msg').textContent = d.label || '';
+    const labels = d.points.map(p => fa(String(p.value)));
+    const arms = d.points[0].arms.filter(a => a.id !== 'gold');
+    multiLineChart($('sens-chart'), arms.map(a => ({
+      name: SHORT[a.id] || a.id, color: COLORS[a.id] || '#8895a7',
+      values: d.points.map(p => (p.arms.find(x => x.id === a.id) || {}).cagr_vs_gold ?? 0),
+    })), labels, { zero: 0, zeroLabel: 'بدون اضافه بازده', yLabel: pct, height: 260 });
+    $('sens-table').innerHTML = '<p class="note">' + esc(d.plain || '') + '</p>' +
+      '<p class="note">' + esc(d.disclosure ? d.disclosure[0] : '') + '</p>';
+  } catch (e) { $('sens-msg').textContent = e.message; }
 }
 
-function renderSensitivity(d) {
-  const labels = d.points.map(p =>
-    d.param === 'cost_rt' || d.param === 'sleeve'
-      ? fa((p.value * 100).toFixed(1)) + '٪' : fa(p.value));
-  $('sens-explain').innerHTML =
-    `<div class="row"><b>یعنی چی؟</b><span>${esc(d.plain)}</span></div>
-     <div class="row"><b>کم بگذاری</b><span>${esc(d.low)}</span></div>
-     <div class="row"><b>زیاد بگذاری</b><span>${esc(d.high)}</span></div>
-     <div class="row"><b>نتیجهٔ واقعی</b><span>${d.deltas.map(x =>
-       `${esc(SHORT[x.id] || x.id)}: ${pct(x.from)} ←→ ${pct(x.to)} (تغییر ${pct(x.delta)})`).join(' · ')}</span></div>
-     <div class="src-line">${esc(d.disclosure[0])} · ${esc(d.disclosure[2])}</div>`;
-
-  const arms = d.points[0].arms.filter(a => a.id !== 'gold');
-  const series = arms.map(a => ({
-    name: SHORT[a.id] || a.id, color: LEAGUE_COLORS[a.id] || '#8895a7',
-    values: d.points.map(p => (p.arms.find(x => x.id === a.id) || {}).cagr_vs_gold ?? 0),
-  }));
-  multiLineChart($('sens-chart'), series, labels,
-    { zero: 0, zeroLabel: 'طلا = بدون اضافه بازده', yLabel: pct, height: 300 });
-
-  $('sens-table').innerHTML = `<table><thead><tr><th>${esc(d.label)} (${esc(d.unit)})</th>${arms.map(a =>
-    `<th>${esc(SHORT[a.id] || a.id)}</th>`).join('')}</tr></thead><tbody>${d.points.map((p, i) =>
-    `<tr><td class="num"><b>${labels[i]}</b></td>${arms.map(a => {
-      const v = (p.arms.find(x => x.id === a.id) || {}).cagr_vs_gold;
-      return `<td class="num ${cls(v)}">${pct(v)}</td>`;
-    }).join('')}</tr>`).join('')}</tbody></table>
-    <div class="src-line">منبع: ${esc(d.sources.map(s => s.path).join(' · '))}</div>`;
+function renderFreshness(o) {
+  const m = o.meta || {}, f = m.data_freshness || {};
+  $('mode-badge').textContent = m.trading_enabled ? 'معاملهٔ کاغذی فعال' : 'فقط رصد';
+  $('market-badge').textContent = m.market === 'open' ? 'بازار باز' : 'بازار بسته';
+  $('freshness-badge').textContent = 'داده: ' + (f.ok ? 'تازه' : 'کهنه');
+  $('freshness-badge').title = f.reason || '';
+  const c = m.counts || {};
+  $('freshness-panel').innerHTML = '<div class="dash-kpis">' + [
+    ['جلسهٔ مورد انتظار', fa(f.expected_session || '—'), ''],
+    ['آخرین نقل‌قول', fa(f.latest_quote || '—'), ''],
+    ['نماد‌های پوشش‌شده', fa((f.covered_symbols || []).length) + ' / ' + fa(f.expected_symbols || '—'), ''],
+    ['خبر خام', fa(c.news_raw || 0), 'پیوند‌ها: ' + fa(c.news_symbols || 0)],
+  ].map(([l, v, s]) => '<div class="kpi"><div class="l">' + l + '</div><div class="v">' + v +
+    '</div><div class="s">' + esc(s) + '</div></div>').join('') + '</div>' +
+    '<p class="note">' + esc(f.reason || '') + '</p>';
 }
 
-function renderGlossaryChips() {
-  if (!S.explain) return;
-  const groups = ['همه'].concat(S.explain.groups);
-  $('gloss-groups').innerHTML = groups.map(g =>
-    `<button class="chip ${S.glossGroup === g ? 'active' : ''}" data-g="${esc(g)}">${esc(g)}</button>`).join('');
-  document.querySelectorAll('[data-g]').forEach(b => {
-    b.onclick = () => { S.glossGroup = b.dataset.g; renderGlossaryChips(); renderGlossary(); };
-  });
+async function loadOverview() {
+  try {
+    S.overview = await get('/api/overview');
+    renderFreshness(S.overview);
+    $('conn').textContent = 'زنده';
+  } catch (e) { $('conn').textContent = 'قطع'; }
 }
 
-function renderGlossary() {
-  if (!S.explain) return;
-  const q = $('gloss-search').value.trim().toLowerCase();
-  const items = S.explain.glossary.filter(x =>
-    (S.glossGroup === 'همه' || x.group === S.glossGroup) &&
-    (!q || (x.term + ' ' + x.plain + ' ' + x.example + ' ' + x.why).toLowerCase().includes(q)));
-  $('gloss-count').textContent = fa(items.length) + ' اصطلاح · ' + fa(S.explain.term_count) + ' کل';
-  $('glossary').innerHTML = items.length ? items.map(x =>
-    `<div class="gloss-item">
-      <div class="gloss-term">${esc(x.term)}<span class="tag">${esc(x.group)}</span></div>
-      <div class="gloss-plain">${esc(x.plain)}</div>
-      <div class="gloss-ex"><b>مثال:</b> ${esc(x.example)}</div>
-      <div class="gloss-why"><b>چرا مهم است:</b> ${esc(x.why)}</div>
-    </div>`).join('') : '<div class="empty">نتیجهای نیست</div>';
-}
-
-/* ---------------- user rules / scripts lab ---------------- */
-async function postJson(path, body) {
-  const r = await fetch(path, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  let d = {};
-  try { d = await r.json(); } catch (e) { /* non-JSON error */ }
-  if (!r.ok) {
-    const err = new Error(d.error || `HTTP ${r.status}`);
-    err.data = d; err.status = r.status;
-    throw err;
-  }
-  return d;
-}
-
-function labPayload() {
-  const id = $('lab-id').value.trim();
+/* ---------------- visual parameter lab ---------------- */
+function visualParams() {
   return {
-    id: id,
-    kind: $('lab-kind').value,
-    fmt: $('lab-fmt').value,
-    name: $('lab-name').value.trim() || id,
-    content: $('lab-editor').value,
-    window: $('lab-window').value,
-    preset: 'settings',
+    goal: $('vis-goal').value, risk: $('vis-risk').value,
+    score: $('vis-score').value, limit: $('vis-limit').value,
+    liquidity: $('vis-liquidity').value,
+    min_liquidity: $('vis-min-liquidity').value, cost: $('vis-cost').value,
+  };
+}
+
+function scoreBar(value) {
+  const v = Math.max(0, Math.min(1, Number(value) || 0));
+  return '<div class="vis-track"><div class="vis-fill" style="width:' +
+    (v * 100).toFixed(1) + '%"></div></div>';
+}
+
+function renderVisual(d) {
+  const items = d.items || [];
+  $('vis-count').textContent = items.length
+    ? fa(items.length) + ' نماد · ' + fa(d.excluded_count || 0) + ' کنار گذاشتهشده'
+    : 'هیچ نمادهای یافت نشد';
+  $('vis-note').textContent = d.as_of ? 'تاریخ داده: ' + fa(d.as_of) : '';
+  $('vis-result').innerHTML = items.length
+    ? items.map((x, i) =>
+        '<div class="vis-item"><div class="vis-head"><span class="vis-rank">' +
+        fa(i + 1) + '</span><b>' + esc(x.symbol) + '</b><span class="vis-score">' +
+        pct(x.score) + '</span></div>' + scoreBar(x.score) +
+        '<div class="vis-parts">' +
+        ['base', 'liquidity', 'quality'].map((k, j) =>
+          '<span>' + ['روند', 'نقدینگی', 'تازگی'][j] + ': ' +
+          pct(x[k]) + '</span>').join('') + '</div>' +
+        '<div class="vis-reason">' + esc(x.reason) + '</div>' +
+        ((x.warnings || []).length
+          ? '<div class="vis-warn">' + esc(x.warnings.join(' ')) + '</div>' : '') +
+        '</div>').join('')
+    : '<div class="empty">' + esc(d.notice || 'هیچ نمادهای یافت نشد') + '</div>';
+}
+
+async function loadVisual() {
+  try {
+    renderVisual(await get('/api/lab/visual?' +
+      new URLSearchParams(visualParams()).toString()));
+  } catch (e) {
+    $('vis-result').innerHTML = '<div class="err">' + esc(e.message) + '</div>';
+  }
+}
+
+/* ---------------- sandbox ---------------- */
+function labPayload() {
+  return {
+    id: $('lab-id').value.trim(), kind: $('lab-kind').value,
+    fmt: $('lab-fmt').value, name: $('lab-name').value.trim() || $('lab-id').value.trim(),
+    content: $('lab-editor').value, window: $('lab-window').value, preset: 'settings',
   };
 }
 
 function setLabErrors(errors, okMsg) {
-  if (errors && errors.length) {
-    $('lab-errors').innerHTML = `<div class="lab-errors"><ul>${errors.map(e =>
-      `<li>${esc(e)}</li>`).join('')}</ul></div>`;
-  } else {
-    $('lab-errors').innerHTML = okMsg
-      ? `<div class="lab-ok">${esc(okMsg)}</div>` : '';
-  }
+  $('lab-errors').innerHTML = errors && errors.length
+    ? '<div class="lab-errors">' + errors.map(e => '<div>' + esc(e) + '</div>').join('') + '</div>'
+    : (okMsg ? '<div class="lab-ok">' + esc(okMsg) + '</div>' : '');
 }
 
-function labErrorText(e) {
-  return (e.data && e.data.errors) || [e.message];
+async function loadExplain() {
+  if (S.explain) return;
+  try { S.explain = await get('/api/explain'); } catch (e) { setLabErrors([e.message]); }
 }
 
 async function loadLab() {
@@ -1033,104 +782,75 @@ async function loadLab() {
       get('/api/scripts'), get('/api/scripts/audit')]);
     S.lab.items = list.items || [];
     S.lab.audit = audit.items || [];
-    $('lab-notice').innerHTML =
-      '<b>پیش از نوشتن:</b> قاعده یا اسکریپت تو همیشه با برچسب ' +
-      '<b>پژوهش کاربر / UNVALIDATED</b> ثبت میشود و نمیتواند خودش را «تأییدشده» ' +
-      'یا «سودآور» معرفی کند. اسکریپت پایتون در یک فرایند جداگانه و محدود اجرا ' +
-      'میشود: بدون شبکه، بدون دسترسی به فایلها، با محدودیت زمان و حافظه. ' +
-      'در محیط لوکال ویندوز این محدودسازی لایهٔ دفاعی است؛ مرز سخت ایزولاسیون ' +
-      'سرویس sandbox در Docker است.';
-    renderLabList(); renderLabAudit(); renderLabHelp();
-  } catch (e) {
-    $('lab-notice').innerHTML = `<div class="err">${esc(e.message)}</div>`;
-  }
+    $('lab-notice').innerHTML = '<b>قواعد کاربر همیشه پژوهشی و تأییدنشدهاند.</b> ' +
+      'اسکریپت در فرایند جداگانه و محدود اجرا میشود؛ هیچ سفارش واقعی ثبت نمیشود.';
+    renderLabList(); renderLabAudit();
+  } catch (e) { $('lab-notice').textContent = e.message; }
 }
 
 function renderLabList() {
-  const items = S.lab.items || [];
-  $('lab-count').textContent = fa(items.length) + ' مورد ذخیرهشده';
-  $('lab-list').innerHTML = items.length ? `<table><thead><tr>
-    <th>شناسه</th><th>نام</th><th>نوع</th><th>rule_hash</th>
-    <th>برچسب</th><th>عمل</th></tr></thead><tbody>${items.map(x => `<tr>
-      <td class="sym">${esc(x.id)}</td><td>${esc(x.name)}</td>
-      <td><span class="tag">${esc(x.kind)}</span></td>
-      <td class="mut" style="font-size:10px" dir="ltr">${esc(x.rule_hash)}</td>
-      <td><span class="verdict mixed">${esc(x.verdict || 'UNVALIDATED')}</span></td>
-      <td><button class="btn btn-sm" data-load="${esc(x.id)}">بارگذاری</button>
-          <button class="btn btn-sm" data-del="${esc(x.id)}">حذف</button></td>
-    </tr>`).join('')}</tbody></table>`
-    : '<div class="empty">چیزی ذخیره نشده — یک قاعده بنویس یا مثال را بارگذاری کن</div>';
-
-  document.querySelectorAll('[data-load]').forEach(b => {
-    b.onclick = async () => {
-      try {
-        const d = await get(`/api/scripts/${encodeURIComponent(b.dataset.load)}`);
-        $('lab-id').value = d.id || ''; $('lab-name').value = d.name || '';
-        $('lab-kind').value = d.kind || 'dsl'; $('lab-fmt').value = d.fmt || 'json';
-        $('lab-editor').value = d.content || '';
-        setLabErrors([], 'بارگذاری شد');
-      } catch (e) { setLabErrors(labErrorText(e)); }
-    };
-  });
-  document.querySelectorAll('[data-del]').forEach(b => {
-    b.onclick = async () => {
-      try {
-        await fetch(`/api/scripts/${encodeURIComponent(b.dataset.del)}`,
-                    { method: 'DELETE' });
-        S.lab.items = null; await loadLab();
-      } catch (e) { setLabErrors([e.message]); }
-    };
-  });
+  $('lab-list').innerHTML = (S.lab.items || []).length
+    ? '<table><thead><tr><th>نام</th><th>نوع</th><th>وضعیت</th></tr></thead><tbody>' +
+      S.lab.items.map(x => '<tr><td>' + esc(x.name || x.id) + '</td><td>' + esc(x.kind) +
+        '</td><td>' + esc(x.verdict || 'پژوهش') + '</td></tr>').join('') + '</tbody></table>'
+    : '<div class="empty">قاعدهای ذخیره نشده است</div>';
 }
 
 function renderLabAudit() {
-  const rows = S.lab.audit || [];
-  $('lab-audit-count').textContent = fa(rows.length) + ' اجرا';
-  $('lab-audit').innerHTML = rows.length ? `<table><thead><tr>
-    <th>زمان</th><th>مورد</th><th>نوع</th><th> rule_hash</th>
-    <th>وضعیت</th><th>حکم</th><th>خلاصه</th></tr></thead><tbody>${rows.map(r =>
-    `<tr><td class="num mut">${esc(r.timestamp)}</td>
-      <td class="sym">${esc(r.artifact_id)}</td>
-      <td>${esc(r.kind)}</td>
-      <td class="mut" style="font-size:10px" dir="ltr">${esc(r.rule_hash || '—')}</td>
-      <td>${r.ok ? 'اجرا شد' : 'خطا'}</td>
-      <td><span class="verdict mixed">${esc(r.verdict || 'UNVALIDATED')}</span></td>
-      <td class="mut" style="font-size:10px">${esc(JSON.stringify(r.metrics_summary || {}))}</td>
-    </tr>`).join('')}</tbody></table>`
-    : '<div class="empty">هنوز اجرایی ثبت نشده</div>';
+  $('lab-audit').innerHTML = (S.lab.audit || []).length
+    ? '<table><thead><tr><th>زمان</th><th>شناسه</th><th>نتیجه</th></tr></thead><tbody>' +
+      S.lab.audit.slice(0, 30).map(x => '<tr><td>' + esc(String(x.timestamp || '').slice(0, 19)) +
+        '</td><td>' + esc(x.artifact_id || '') + '</td><td>' +
+        esc(x.ok ? 'موفق' : 'ناموفق') + '</td></tr>').join('') + '</tbody></table>'
+    : '<div class="empty">رویدادی در سیاهه نیست</div>';
 }
 
-function renderLabHelp() {
-  const dsl = S.explain && S.explain.dsl;
-  if (!dsl) return;
-  $('lab-help').innerHTML =
-    `<div class="notice info">فقط اعداد مجاز وارد قاعده میشوند؛ «همهٔ شرطها»،
-      «یکی از شرطها» و «نقیض» تنها منطق موجود است. «وضعیت» و «حکم» را تو نمیتوانی
-      تعیین کنی — سیستم همیشه research / UNVALIDATED میگذارد.</div>
-     <div class="explain-box">${dsl.fields.map(f =>
-       `<div class="row"><b>${esc(f.field)}</b><span>${esc(f.plain)}<br>
-        <span class="mut">مثال: ${esc(f.example)} · ${esc(f.why)}</span></span></div>`).join('')}</div>
-     <div class="src-line">معیارهای مجاز: ${dsl.supported_metrics.map(esc).join(' · ')}<br>
-      عملگرها: ${dsl.supported_ops.map(esc).join(' · ')}</div>`;
-}
+const RULE_EXAMPLE = {
+  version: 1,
+  id: 'sandbox_rule',
+  name: 'Sandbox rule',
+  name_fa: 'قاعدهٔ آزمایشی',
+  description: 'Paper-only rule example for the sandbox.',
+  thresholds: { min_excess: 0.005, max_cost: 0.0125, min_rank: 0.9 },
+  regime: { all: [{ metric: 'gold_trend', op: 'gt', value: 0 }] },
+  entry: { all: [
+    { metric: 'rank', op: 'gte', value: 'min_rank' },
+    { metric: 'excess_5d', op: 'gt', value: 'min_excess' },
+    { not: { metric: 'cost_rt', op: 'gt', value: 'max_cost' } },
+  ] },
+  exit: { any: [{ metric: 'held_sessions', op: 'gte', value: 3 }] },
+  weights: { sleeve: 0.3, mode: 'top1' },
+};
 
-function loadExample() {
-  const dsl = S.explain && S.explain.dsl;
-  if (!dsl) return;
+const PYTHON_EXAMPLE = `# Paper-only sandbox script.
+# 'data' is read-only and contains the latest measured session.
+prices = data.get("prices", {})
+pairs = sorted(prices.items(), key=lambda item: item[1], reverse=True)
+top = [{"symbol": name, "close": price} for name, price in pairs[:3]]
+result = {"session": data.get("session"), "symbols": data.get("n_symbols"), "top": top}
+print("sandbox example ran on", result["session"])
+`;
+
+function loadExample(kind) {
+  if (kind === 'python') {
+    $('lab-kind').value = 'python'; $('lab-fmt').value = 'py';
+    $('lab-id').value = 'sandbox_python'; $('lab-name').value = 'مثال پایتون';
+    $('lab-editor').value = PYTHON_EXAMPLE;
+    setLabErrors([], 'مثال پایتون بارگذاری شد');
+    return;
+  }
   $('lab-kind').value = 'dsl'; $('lab-fmt').value = 'json';
-  $('lab-id').value = 'example_rule'; $('lab-name').value = 'قاعدهٔ نمونه';
-  $('lab-editor').value = JSON.stringify(dsl.example_spec, null, 2);
-  setLabErrors([], 'قاعدهٔ نمونه بارگذاری شد — میتوانی آنرا ویرایش کنی');
+  $('lab-id').value = 'sandbox_rule'; $('lab-name').value = 'قاعدهٔ آزمایشی';
+  $('lab-editor').value = JSON.stringify(RULE_EXAMPLE, null, 2);
+  setLabErrors([], 'مثال JSON بارگذاری شد');
 }
 
 async function validateLab() {
   setLabErrors([]);
   try {
     const d = await postJson('/api/scripts/validate', labPayload());
-    setLabErrors([], d.rule_hash
-      ? `قاعده معتبر است · rule_hash: ${d.rule_hash}`
-      : 'اسکریپت معتبر است');
-  } catch (e) { setLabErrors(labErrorText(e)); }
+    setLabErrors([], 'قاعده معتبر است · ' + (d.rule_hash || ''));
+  } catch (e) { setLabErrors((e.data && e.data.errors) || [e.message]); }
 }
 
 async function saveLab() {
@@ -1138,39 +858,22 @@ async function saveLab() {
   try {
     const d = await postJson('/api/scripts', labPayload());
     S.lab.items = null; await loadLab();
-    setLabErrors([], `ذخیره شد · ${d.artifact.rule_hash}`);
-  } catch (e) { setLabErrors(labErrorText(e)); }
+    setLabErrors([], 'ذخیره شد · ' + ((d.artifact || {}).rule_hash || ''));
+  } catch (e) { setLabErrors((e.data && e.data.errors) || [e.message]); }
 }
 
 function renderLabResult(d) {
-  const head = `<div class="lab-kv">
-    <div>وضعیت<b>research</b></div>
-    <div>حکم<b class="mut">UNVALIDATED</b></div>
-    <div>rule_hash<b dir="ltr" style="font-size:11px">${esc(d.rule_hash || '—')}</b></div>
-    <div>نوع<b>${esc(d.kind)}</b></div></div>`;
-  let body = '';
-  if (d.kind === 'dsl') {
-    const a = d.result.arm || {};
-    body = `<div class="lab-kv">
-      <div>سرمایهٔ نهایی / طلا<b>${fa(Number(a.terminal_gold_wealth || 0).toFixed(3))}</b></div>
-      <div>بازده سالانه نسبت به طلا<b class="${cls(a.cagr_vs_gold)}">${pct(a.cagr_vs_gold)}</b></div>
-      <div>بدترین افت<b>${pct(a.max_drawdown)}</b></div>
-      <div>تعداد معاملات<b>${fa(a.trades)}</b></div></div>
-      <div class="src-line">پنجره: ${fa(d.result.window.sessions)} جلسه ·
-       ${fa(d.result.window.start)} تا ${fa(d.result.window.end)} ·
-       ${esc(d.result.verdict || 'UNVALIDATED')}</div>`;
-  } else {
-    const r = d.result || {};
-    body = `<div class="lab-kv">
-      <div>اجرا<b>${r.ok ? 'موفق' : 'خطا'}</b></div>
-      <div>خطا<b>${esc((r.error && r.error.type) || '—')}</b></div>
-      <div>زمان (ثانیه)<b>${fa(Number((r.stats || {}).wall_s || 0).toFixed(3))}</b></div>
-      <div>محدودیتها<b style="font-size:10px">${esc((r.stats || {}).limits || '—')}</b></div></div>
-      <pre class="lab-json">${esc(JSON.stringify(r.result, null, 2))}</pre>
-      ${r.stdout ? `<pre class="lab-json">${esc(r.stdout)}</pre>` : ''}
-      ${r.stderr ? `<pre class="lab-json">${esc(r.stderr)}</pre>` : ''}`;
-  }
-  $('lab-result').innerHTML = head + body;
+  const a = (d.result && d.result.arm) || {};
+  $('lab-result').innerHTML = '<div class="dash-kpis">' + [
+    ['نوع', esc(d.kind || ''), 'پژوهش کاربر'],
+    ['حکم', esc((d.result && d.result.verdict) || 'تأییدنشده'), ''],
+    ['نسبت به طلا', pct(a.cagr_vs_gold), ''],
+    ['معاملات', fa(a.trades || 0), ''],
+  ].map(([l, v, s]) => '<div class="kpi"><div class="l">' + l + '</div><div class="v">' + v +
+    '</div><div class="s">' + s + '</div></div>').join('') + '</div>' +
+    (d.kind === 'python'
+      ? '<pre class="lab-json">' + esc(JSON.stringify(d.result || {}, null, 2)) + '</pre>'
+      : '');
 }
 
 async function runLab() {
@@ -1179,139 +882,609 @@ async function runLab() {
   try {
     const d = await postJson('/api/scripts/run', labPayload());
     renderLabResult(d);
-    const a = await get('/api/scripts/audit');
-    S.lab.audit = a.items || [];
+    S.lab.audit = (await get('/api/scripts/audit')).items || [];
     renderLabAudit();
-    setLabErrors([], 'اجرا و ثبت در سیاههٔ ممیزی انجام شد');
-  } catch (e) {
-    $('lab-result').innerHTML = `<div class="err">${esc(e.message)}</div>`;
-    setLabErrors(labErrorText(e));
+    setLabErrors([], 'اجرا و ثبت در سیاهه انجام شد');
+  } catch (e) { setLabErrors((e.data && e.data.errors) || [e.message]); }
+}
+
+/* ---------------- news ---------------- */
+function openNewsModal(title, meta, body, link) {
+  $('news-modal-title').innerHTML = esc(title || 'جزئیات خبر');
+  $('news-modal-meta').innerHTML = meta || '';
+  $('news-modal-body').innerHTML = esc(body || 'متن بیشتری ثبت نشده است.');
+  const a = $('news-modal-link');
+  if (link) { a.href = link; a.style.display = ''; }
+  else { a.removeAttribute('href'); a.style.display = 'none'; }
+  $('news-modal').hidden = false;
+}
+
+function closeNewsModal() { $('news-modal').hidden = true; }
+
+async function showCodalDetail(item) {
+  openNewsModal(item.title || 'اعلامیهٔ کدال',
+    '<span class="badge observe">' + esc(item.symbol || '—') + '</span>' +
+    '<span class="badge neu">' + esc(item.published_at_jalali || '—') + '</span>' +
+    '<span class="mut">' + esc(item.letter_code || '') + '</span>',
+    'در حال بارگذاری متن اعلامیه…', codalUrl(item.url));
+  try {
+    const d = await get('/api/codal/letter?url=' + encodeURIComponent(item.url || ''));
+    $('news-modal-body').innerHTML = d.ok
+      ? esc(sentenceCut(d.text)) + (d.truncated ? '\n…ادامه در لینک اصل خبر' : '')
+      : '<div class="err">' + esc(d.error || 'متن اعلامیه در دسترس نیست.') +
+        '</div><p class="note">عنوان و لینک اصل خبر در بالا موجود است.</p>';
+  } catch (e) { $('news-modal-body').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+}
+
+async function loadGlobalNews() {
+  try {
+    const s = await get('/api/state');
+    const m = s.meta || {};
+    $('news-notice').textContent =
+      'پیوند خبر به نماد فقط برای نمایش است و وارد موتور معامله نمیشود.';
+    $('news-count').textContent = fa((m.counts || {}).events || 0) + ' رویداد · ' +
+      fa((m.counts || {}).news_symbols || 0) + ' پیوند خبر';
+    S.newsEvents = (s.events || []).slice(0, 40);
+    $('global-news').innerHTML = S.newsEvents.length
+      ? S.newsEvents.map((e, i) =>
+          '<div class="news-item" role="button" tabindex="0" data-idx="' + i + '">' +
+          '<div class="news-meta">' +
+          '<span class="badge neu">' + esc(e.event_type || 'خبر') + '</span>' +
+          (e.symbol ? '<span class="badge observe">' + esc(e.symbol) + '</span>' : '') +
+          '<span class="mut">' + esc(e.channel || '') + ' · ' +
+          esc(String(e.posted_at || '').slice(0, 10)) + '</span></div>' +
+          '<div class="news-text">' + esc(sentenceCut(e.text, 420)) + '</div></div>').join('')
+      : '<div class="empty">رویدادی استخراج نشده است</div>';
+    $('global-news').onclick = ev => {
+      const el = ev.target.closest('[data-idx]');
+      if (!el) return;
+      const item = S.newsEvents[Number(el.dataset.idx)];
+      if (!item) return;
+      openNewsModal(item.title || item.event_type || 'خبر',
+        '<span class="badge neu">' + esc(item.event_type || 'خبر') + '</span>' +
+        (item.symbol ? '<span class="badge observe">' + esc(item.symbol) + '</span>' : '') +
+        '<span class="badge ' + (item.direction === 'negative' ? 'closed' : 'observe') + '">' +
+        esc(item.direction || 'خنثی') + '</span>' +
+        '<span class="mut">' + esc(item.channel || '') + ' · ' +
+        esc(String(item.posted_at || '').slice(0, 16)) + '</span>',
+        sentenceCut(item.text), '');
+    };
+  } catch (e) { $('global-news').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+}
+
+function codalUrl(value) {
+  const raw = String(value || '');
+  if (raw.startsWith('/')) return 'https://codal.ir' + raw;
+  return raw.startsWith('http') ? raw : '';
+}
+
+function renderCodal(d) {
+  $('codal-notice').textContent = d.notice || '';
+  if (!d.ok) {
+    $('codal-list').innerHTML = '';
+    $('codal-empty').style.display = '';
+    $('codal-empty').textContent = d.error || 'دریافت اخبار کدال ممکن نشد.';
+    $('codal-msg').textContent = '';
+    return;
+  }
+  const items = d.items || [];
+  if (!items.length) {
+    $('codal-list').innerHTML = '';
+    $('codal-empty').style.display = '';
+    $('codal-empty').textContent = d.empty_message || '';
+  } else {
+    $('codal-empty').style.display = 'none';
+    S.codalItems = items;
+    $('codal-list').innerHTML = items.map((item, i) =>
+      '<div class="news-item" role="button" tabindex="0" data-codal="' + i + '">' +
+      '<div class="news-meta"><span class="badge observe">' +
+      esc(item.symbol || '—') + '</span><span class="mut">' +
+      esc(item.published_at_jalali || '—') + '</span></div>' +
+      '<div class="news-text">' + esc(item.title) + '</div></div>').join('');
+    $('codal-list').onclick = ev => {
+      const el = ev.target.closest('[data-codal]');
+      if (!el) return;
+      const item = S.codalItems[Number(el.dataset.codal)];
+      if (item) showCodalDetail(item);
+    };
+  }
+  $('codal-msg').textContent = d.truncated
+    ? 'نمایش ' + items.length + ' از ' + d.total + ' اعلامیه'
+    : items.length + ' اعلامیه';
+}
+
+async function loadCodalNews() {
+  $('codal-msg').textContent = 'در حال بارگذاری…';
+  try {
+    renderCodal(await get('/api/codal/news?' + new URLSearchParams({
+      symbols: $('watchlist').value.trim(), days: $('codal-days').value,
+    }).toString()));
+  } catch (e) { renderCodal({ ok: false, error: 'دریافت اخبار کدال ممکن نشد.' }); }
+}
+
+/* ---------------- market tools (display-only) ---------------- */
+async function loadMarketSymbols() {
+  try {
+    const d = await get('/api/symbols');
+    const syms = (d.symbols || []).map(s => s.symbol);
+    $('market-symbol').innerHTML = syms.map(s =>
+      '<option value="' + esc(s) + '">' + esc(s) + '</option>').join('');
+    if (syms.length && !$('market-symbol').value) $('market-symbol').value = syms[0];
+  } catch (e) { $('market-symbol-note').textContent = e.message; }
+}
+
+async function loadMarketDetails() {
+  const sym = $('market-symbol').value;
+  if (!sym) return;
+  $('market-symbol-note').textContent = 'در حال بارگذاری…';
+  try {
+    const [flow, book, holders] = await Promise.all([
+      get('/api/bourse/flow?symbol=' + encodeURIComponent(sym) + '&days=5'),
+      get('/api/bourse/book?symbol=' + encodeURIComponent(sym)),
+      get('/api/bourse/shareholders?symbol=' + encodeURIComponent(sym) + '&limit=5'),
+    ]);
+    $('market-symbol-note').textContent = sym;
+    renderMarketFlow(flow);
+    renderMarketBook(book);
+    renderMarketHolders(holders);
+    loadIndicators(sym);
+    loadSupervisor(sym);
+  } catch (e) { $('market-symbol-note').textContent = e.message; }
+}
+
+function renderMarketFlow(d) {
+  if (!d.ok || !(d.items || []).length) {
+    $('market-flow').innerHTML = '<div class="empty">' + esc(d.error || 'دادهای نیست') + '</div>';
+    return;
+  }
+  const chartHost = $('market-flow-chart');
+  if (chartHost && typeof window.LightweightCharts !== 'undefined') {
+    if (S.lwcFlow) { try { S.lwcFlow.remove(); } catch (e) {} S.lwcFlow = null; }
+    const chart = LightweightCharts.createChart(chartHost, Object.assign(
+      _lwcTheme(), { autoSize: true, rightPriceScale: { borderVisible: false } }));
+    const series = chart.addHistogramSeries({
+      priceFormat: { type: 'volume' }, lastValueVisible: false,
+    });
+    const rows = _chartRows(d.items);
+    series.setData(rows.map(r => ({
+      time: r.date, value: r.real_net_volume || 0,
+      color: ((r.real_net_volume || 0) >= 0 ? css('--up', '#0f7b3f') : css('--down', '#c02a2a')) + 'aa',
+    })));
+    chart.timeScale().fitContent();
+    S.lwcFlow = chart;
+  }
+  $('market-flow').innerHTML = '<table><thead><tr><th>تاریخ</th><th>خالص حجم حقیقی</th>' +
+    '<th>خالص ارزش</th></tr></thead><tbody>' + d.items.map(r =>
+      '<tr><td>' + esc(r.date || '—') + '</td><td class="num ' + cls(r.real_net_volume) + '">' +
+      fmt(r.real_net_volume) + '</td><td class="num">' +
+      (r.real_net_value === null ? '—' : fmt(r.real_net_value)) +
+      (r.real_net_value_estimated ? ' <span class="mut">(تخمینی)</span>' : '') +
+      '</td></tr>').join('') + '</tbody></table>';
+}
+
+function renderMarketBook(d) {
+  if (!d.ok) {
+    $('market-book').innerHTML = '<div class="empty">' + esc(d.error || 'دادهای نیست') + '</div>';
+    return;
+  }
+  const cell = (side, rows) => '<div class="glass"><div class="card-body">' +
+    '<b>' + side + '</b>' + (rows || []).map(r =>
+      '<div class="field"><label>' + fmt(r.price) + '</label><span>' +
+      fmt(r.volume) + ' سهم · ' + fmt(r.orders) + ' سفارش</span></div>').join('') +
+    '</div></div>';
+  $('market-book').innerHTML = (d.queue
+    ? '<div class="badge observe">' + esc(d.queue) + ' · ' + fmt(d.queue_volume) + ' سهم</div>'
+    : '') + cell('خرید', d.bids) + cell('فروش', d.asks) +
+    '<p class="note">' + esc(d.note || '') + '</p>';
+
+  const depth = $('market-depth');
+  if (depth) {
+    const bids = d.bids || [], asks = d.asks || [];
+    const max = Math.max(...bids.map(x => x.volume), ...asks.map(x => x.volume), 1);
+    const rows = side => side.map(x => '<div class="depth-track"><div class="depth-fill ' +
+      (side === bids ? 'bid' : 'ask') + '" style="width:' +
+      Math.max(3, x.volume / max * 100).toFixed(1) + '%"></div></div>' +
+      '<div class="depth-side">' + fmt(x.price) + ' · ' + fmt(x.volume) + '</div>').join('');
+    depth.innerHTML = '<div class="depth-bar"><div><b>خرید</b>' + rows(bids) +
+      '</div><div><b>فروش</b>' + rows(asks) + '</div></div>';
   }
 }
 
-/* ---------------- boot ---------------- */
-$('league-run').onclick = () => loadLeague();
-$('league-window').onchange = () => loadLeague();
-$('league-preset').onchange = () => loadLeague();
-$('sens-run').onclick = () => loadSensitivity();
-$('sens-param').onchange = () => loadSensitivity();
-$('sens-window').onchange = () => loadSensitivity();
-$('gloss-search').oninput = renderGlossary;
-$('lab-example').onclick = loadExample;
-$('lab-validate').onclick = validateLab;
-$('lab-save').onclick = saveLab;
-$('lab-run').onclick = runLab;
-$('lab-kind').onchange = () => {
-  $('lab-fmt').value = $('lab-kind').value === 'python' ? 'py' : 'json';
-};
+function renderMarketHolders(d) {
+  if (!d.ok || !(d.items || []).length) {
+    $('market-holders').innerHTML = '<div class="empty">' + esc(d.error || 'دادهای نیست') + '</div>';
+    return;
+  }
+  $('market-holders').innerHTML = '<table><thead><tr><th>سهامدار</th><th>درصد</th>' +
+    '<th>تغییر</th></tr></thead><tbody>' + d.items.map(h =>
+      '<tr><td>' + esc(h.name) + '</td><td class="num">' + fmt2(h.percent) +
+      '</td><td class="num ' + cls(h.change) + '">' + fmt(h.change) +
+      '</td></tr>').join('') + '</tbody></table>';
+}
 
-(async function boot() {
-  await Promise.all([loadOverview(), loadSymbols(), loadAssistant()]);
-  if (S.symbols.length) { S.selected = S.symbols[0].symbol; renderSidebar(); }
-  setInterval(loadOverview, 5000);
-  setInterval(loadSymbols, 30000);
-  setInterval(() => { if (S.panel === 'portfolio' || S.panel === 'news') loadLegacy(); }, 10000);
-})();
+function _chartRows(rows) {
+  const seen = new Set();
+  return (rows || []).filter(r => r && r.date).sort((a, b) =>
+    String(a.date).localeCompare(String(b.date))).filter(r => {
+      if (seen.has(r.date)) return false;
+      seen.add(r.date); return true;
+    });
+}
 
-/* ---------------- deterministic Advisor Core ---------------- */
-function acParams() {
+function _lwcLine(host, rows, lines, key) {
+  if (!host) return;
+  if (S[key]) { try { S[key].remove(); } catch (e) {} S[key] = null; }
+  const data = _chartRows(rows);
+  if (!data.length) {
+    host.innerHTML = '<div class="empty">دادهای برای نمودار موجود نیست</div>';
+    return;
+  }
+  if (typeof window.LightweightCharts === 'undefined') {
+    multiLineChart(host, lines.map(line => ({
+      name: line.name, color: line.color,
+      values: data.map(r => r[line.field]),
+    })), data.map(r => String(r.date).slice(5)), { height: 150 });
+    return;
+  }
+  const chart = LightweightCharts.createChart(host, _lwcTheme());
+  lines.forEach(line => {
+    const series = chart.addLineSeries({ color: line.color, lineWidth: 2,
+      title: line.name, priceLineVisible: false });
+    series.setData(data.map(r => ({ time: r.date, value: r[line.field] }))
+      .filter(p => p.time && Number.isFinite(p.value)));
+  });
+  chart.timeScale().fitContent();
+  S[key] = chart;
+}
+
+async function loadIndicators(sym) {
+  try {
+    const d = await get('/api/bourse/indicators?symbol=' + encodeURIComponent(sym) + '&days=90');
+    $('indicators-note').textContent = d.ok ? fa((d.items || []).length) + ' روز' : (d.error || '');
+    $('indicators-summary').innerHTML = d.ok ? [
+      ['قیمت', fmt2(d.summary.close), ''],
+      ['میانگین ۲۰ روزه', fmt2(d.summary.sma20), ''],
+      ['RSI ۱۴', fmt2(d.summary.rsi14), ''],
+      ['MACD', fmt2(d.summary.macd), ''],
+    ].map(([l, v, s]) => '<div class="kpi"><div class="l">' + l +
+      '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>').join('')
+      : '<div class="err">' + esc(d.error || '') + '</div>';
+    _lwcLine($('indicators-chart'), d.items || [], [
+      { name: 'قیمت', field: 'close', color: css('--accent', '#6f92f5') },
+      { name: 'میانگین ۲۰', field: 'sma20', color: css('--warn', '#b45309') },
+    ], 'lwcIndicators');
+  } catch (e) { $('indicators-note').textContent = e.message; }
+}
+
+async function loadIndex() {
+  try {
+    const d = await get('/api/bourse/index?days=120');
+    $('index-note').textContent = d.ok && d.name ? d.name : (d.error || '');
+    _lwcLine($('index-chart'), d.items || [], [
+      { name: 'شاخص', field: 'close', color: css('--accent-ink', '#a9c0ff') },
+    ], 'lwcIndex');
+  } catch (e) { $('index-note').textContent = e.message; }
+}
+
+async function loadSupervisor(sym) {
+  try {
+    const d = await get('/api/bourse/supervisor?symbol=' + encodeURIComponent(sym) + '&limit=4');
+    const messages = (d.messages || []).map(m =>
+      '<div class="news-item"><div class="news-meta"><span class="badge neu">' +
+      esc(m.date || '—') + '</span></div><div class="news-text">' +
+      esc(m.title || '') + '</div></div>').join('');
+    const states = (d.states || []).map(s =>
+      '<div class="field"><label>' + esc(s.date || '—') + '</label><span>' +
+      esc(s.state || s.code || '—') + '</span></div>').join('');
+    $('supervisor-list').innerHTML = (messages || states)
+      ? messages + states
+      : '<div class="empty">اطلاعیهٔ اخیر و تغییر وضعیتی ثبت نشده است</div>';
+  } catch (e) { $('supervisor-list').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+}
+
+async function loadMarketStatus() {
+  try {
+    const d = await get('/api/bourse/status');
+    $('market-status').innerHTML = [
+      ['نماد‌های معامله‌شده', fmt(d.traded_symbols), ''],
+      ['رشد / افت', fmt(d.gainers) + ' / ' + fmt(d.losers), ''],
+      ['صف خرید', fmt(d.at_upper_limit), ''],
+      ['صف فروش', fmt(d.at_lower_limit), ''],
+    ].map(([l, v, s]) => '<div class="kpi"><div class="l">' + l +
+      '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>').join('');
+
+    const total = Math.max(1, d.traded_symbols || 0);
+    const flat = Math.max(0, (d.traded_symbols || 0) - (d.gainers || 0) - (d.losers || 0));
+    const breadth = $('breadth-chart');
+    if (breadth) {
+      breadth.innerHTML = '<div class="breadth">' +
+        '<span class="up" style="width:' + ((d.gainers || 0) / total * 100) + '%">' +
+        fa(d.gainers || 0) + '</span>' +
+        '<span class="flat" style="width:' + (flat / total * 100) + '%">' +
+        fa(flat) + '</span>' +
+        '<span class="down" style="width:' + ((d.losers || 0) / total * 100) + '%">' +
+        fa(d.losers || 0) + '</span></div>' +
+        '<p class="note">سبز: رشد · خاکستری: بدون تغییر · قرمز: افت</p>';
+    }
+  } catch (e) { $('market-status').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+}
+
+async function loadScreener() {
+  $('screener-msg').textContent = 'در حال محاسبه…';
+  try {
+    const d = await get('/api/bourse/screener?preset=' +
+      encodeURIComponent($('screener-preset').value) +
+      '&limit=' + encodeURIComponent($('screener-limit').value));
+    $('screener-msg').textContent = '';
+    $('screener-list').innerHTML = (d.items || []).length
+      ? '<table><thead><tr><th>نماد</th><th>آخرین</th><th>تغییر</th><th>ارزش معاملات</th></tr></thead><tbody>' +
+        d.items.map(r => '<tr><td>' + esc(r.symbol) + '</td><td class="num">' + fmt(r.last) +
+          '</td><td class="num ' + cls(r.change_pct) + '">' + pct(r.change_pct / 100) +
+          '</td><td class="num">' + fmt(r.value) + '</td></tr>').join('') + '</tbody></table>' +
+        '<p class="note">' + esc(d.notice || '') + '</p>'
+      : '<div class="empty">نماد مطابق این فیلتر یافت نشد</div>';
+
+    const heat = $('heatmap');
+    if (heat) {
+      const items = (d.items || []).slice(0, 20);
+      const maxVal = Math.max(...items.map(x => x.value || 0), 1);
+      heat.innerHTML = items.map(x => {
+        const chg = x.change_pct || 0;
+        const strength = Math.min(0.85, 0.25 + Math.abs(chg) / 8);
+        const bg = chg >= 0 ? 'rgba(66,198,176,' + strength + ')'
+                            : 'rgba(192,42,42,' + strength + ')';
+        return '<div class="heat-tile" style="flex-grow:' +
+          Math.max(1, (x.value || 0) / maxVal * 6).toFixed(2) + ';background:' + bg + '">' +
+          '<b>' + esc(x.symbol) + '</b><span class="pct">' +
+          pct(chg / 100) + '</span></div>';
+      }).join('') || '<div class="empty">داده‌ای نیست</div>';
+    }
+  } catch (e) { $('screener-msg').textContent = e.message; }
+}
+
+async function loadWatchFlow() {
+  $('watch-flow-msg').textContent = 'در حال محاسبه…';
+  try {
+    const d = await get('/api/bourse/watch-flow?symbols=' +
+      encodeURIComponent($('watchlist').value.trim()));
+    $('watch-flow-msg').textContent = '';
+    $('watch-flow-list').innerHTML = (d.items || []).length
+      ? '<table><thead><tr><th>نماد</th><th>خالص حجم حقیقی (تخمینی)</th></tr></thead><tbody>' +
+        d.items.map(r => '<tr><td>' + esc(r.symbol) + '</td><td class="num ' +
+          cls(r.real_net_volume) + '">' + fmt(r.real_net_volume) + '</td></tr>').join('') +
+        '</tbody></table>'
+      : '<div class="empty">دادهای یافت نشد</div>';
+  } catch (e) { $('watch-flow-msg').textContent = e.message; }
+}
+
+/* ---------------- EasyTrader-style watchlist ---------------- */
+async function fillSymbolSelect(id) {
+  const sel = $(id);
+  if (!sel) return;
+  if (!S.symbols.length) {
+    try { S.symbols = (await get('/api/symbols')).symbols || []; } catch (e) {}
+  }
+  sel.innerHTML = S.symbols.map(x => '<option value="' + esc(x.symbol) + '">' +
+    esc(x.symbol) + '</option>').join('');
+}
+
+async function putProfilePayload(payload) {
+  const res = await fetch('/api/profile', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const d = await res.json();
+  if (!res.ok) throw new Error((d.errors || []).join(' · ') || 'ذخیره نشد');
+  S.profile = d;
+  return d;
+}
+
+async function profileCopy() {
+  if (!S.profile) S.profile = await get('/api/profile');
   return {
-    universe: $('ac-universe').value,
-    horizon: Number($('ac-horizon').value),
-    scorer: $('ac-scorer').value,
-    max_candidates: Number($('ac-max').value),
-    risk_tolerance: $('ac-risk').value,
-    min_liquidity: Number($('ac-min-liq').value),
-    allow_halted: $('ac-allow-halted').value === 'true',
-    as_of: $('ac-asof').value.trim(),
-    weights: {
-      primary: Number($('ac-w-primary').value),
-      liquidity: Number($('ac-w-liq').value),
-      quality: Number($('ac-w-quality').value),
-    },
+    watchlist: S.profile.watchlist || [], controls: S.profile.controls || {},
+    portfolio: S.profile.portfolio || [], alerts: S.profile.alerts || [],
   };
 }
 
-async function loadAdvisorCore() {
-  const msg = $('ac-msg');
-  msg.textContent = 'در حال محاسبه…';
+async function loadWatch() {
+  fillSymbolSelect('hold-symbol'); fillSymbolSelect('alert-symbol');
+  loadPortfolio(); loadAlerts(); loadWatchQuotes();
+}
+
+async function loadPortfolio() {
   try {
-    const p = acParams();
-    S.advisorCore = await get('/api/advisor/core?' + new URLSearchParams({
-      universe: p.universe, horizon: p.horizon,
-      scorer_name: p.scorer, max_candidates: p.max_candidates,
-      risk_tolerance: p.risk_tolerance, min_liquidity: p.min_liquidity,
-      allow_halted: p.allow_halted, as_of: p.as_of,
-    }));
-    renderAdvisorCore(S.advisorCore);
-    msg.textContent = 'hash: ' + S.advisorCore.explanation_hash.slice(0, 16);
-  } catch (e) {
-    $('ac-head').innerHTML = `<div class="err">${esc(e.message)}</div>`;
-    msg.textContent = '';
+    const d = await get('/api/portfolio');
+    $('portfolio-note').textContent = d.as_of ? 'تاریخ نقلقول: ' + fa(d.as_of) : '';
+    $('portfolio-kpis').innerHTML = [
+      ['ارزش فعلی', fmt(d.total_value), 'ریال'],
+      ['بهای تمامشده', fmt(d.total_cost), ''],
+      ['سود / زیان', fmt(d.pnl), ''],
+      ['درصد بازده', pct(d.pnl_pct || 0), ''],
+    ].map(([l, v, s]) => '<div class="kpi"><div class="l">' + l +
+      '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>').join('');
+
+    const palette = ['#6f92f5', '#42c6b0', '#e0a91b', '#a78bfa', '#f472b6'];
+    let cursor = 0;
+    const stops = (d.items || []).map((x, i) => {
+      const from = cursor, to = cursor + (x.weight_pct || 0);
+      cursor = to;
+      return palette[i % palette.length] + ' ' + from.toFixed(2) + '% ' + to.toFixed(2) + '%';
+    });
+    $('allocation').innerHTML = stops.length
+      ? '<div class="donut" style="background:conic-gradient(' + stops.join(',') + ')"></div>' +
+        '<div class="legend">' + d.items.map((x, i) =>
+          '<span><i style="background:' + palette[i % palette.length] +
+          '"></i>' + esc(x.symbol) + ' · ' + fmt2(x.weight_pct) + '٪</span>').join('') + '</div>'
+      : '';
+
+    $('portfolio-list').innerHTML = (d.items || []).length
+      ? '<table><thead><tr><th>نماد</th><th>تعداد</th><th>میانگین</th><th>آخرین</th>' +
+        '<th>ارزش</th><th>بازده</th><th></th></tr></thead><tbody>' +
+        d.items.map(x => '<tr><td>' + esc(x.symbol) + '</td><td class="num">' +
+          fmt(x.shares) + '</td><td class="num">' + fmt(x.avg_cost) + '</td><td class="num">' +
+          fmt(x.last) + '</td><td class="num">' + fmt(x.value) + '</td><td class="num ' +
+          cls(x.pnl_pct) + '">' + pct(x.pnl_pct || 0) + '</td><td><button class="btn btn-sm" ' +
+          'data-del-hold="' + esc(x.symbol) + '">حذف</button></td></tr>').join('') + '</tbody></table>'
+      : '<div class="empty">موقعیت کاغذی ثبت نشده است</div>';
+    $('portfolio-list').onclick = async ev => {
+      const b = ev.target.closest('[data-del-hold]');
+      if (!b) return;
+      const p = await profileCopy();
+      p.portfolio = p.portfolio.filter(x => x.symbol !== b.dataset.delHold);
+      await putProfilePayload(p); loadPortfolio();
+    };
+  } catch (e) { $('portfolio-list').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+}
+
+async function loadAlerts() {
+  try {
+    const d = await get('/api/alerts/check');
+    $('alerts-note').textContent = d.triggered_count ? fa(d.triggered_count) + ' هشدار فعال' : '';
+    $('alerts-list').innerHTML = (d.items || []).length
+      ? (d.items.map(x => '<div class="news-item"><div class="news-meta">' +
+          '<span class="badge observe">' + esc(x.symbol) + '</span><span class="badge neu">' +
+          (x.kind === 'above' ? 'بالاتر از' : 'پایینتر از') + ' ' + fmt(x.value) + '</span>' +
+          (x.triggered ? '<span class="alert-on">فعال است · آخرین ' + fmt(x.last) + '</span>'
+                       : '<span class="mut">آخرین ' + fmt(x.last) + '</span>') +
+          '<button class="btn btn-sm" data-del-alert="' + esc(x.symbol) + '|' + esc(x.kind) +
+          '|' + x.value + '">حذف</button></div>' +
+          (x.note ? '<div class="news-text">' + esc(x.note) + '</div>' : '') + '</div>').join(''))
+      : '<div class="empty">هشداری ثبت نشده است</div>';
+    $('alerts-list').onclick = async ev => {
+      const b = ev.target.closest('[data-del-alert]');
+      if (!b) return;
+      const [symbol, kind, value] = b.dataset.delAlert.split('|');
+      const p = await profileCopy();
+      p.alerts = p.alerts.filter(x => !(x.symbol === symbol && x.kind === kind &&
+        String(x.value) === value));
+      await putProfilePayload(p); loadAlerts();
+    };
+  } catch (e) { $('alerts-list').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+}
+
+async function loadWatchQuotes() {
+  try {
+    const d = await get('/api/symbols');
+    const wanted = (S.profile && S.profile.watchlist) || [];
+    const rows = (d.symbols || []).filter(x => !wanted.length || wanted.includes(x.symbol));
+    $('watch-quotes').innerHTML = rows.length
+      ? '<table><thead><tr><th>نماد</th><th>آخرین</th><th>تغییر</th></tr></thead><tbody>' +
+        rows.map(x => '<tr><td>' + esc(x.symbol) + '</td><td class="num">' +
+          fmt(x.quote && (x.quote.last || x.quote.close)) + '</td><td class="num ' +
+          cls(x.quote && x.quote.change_pct) + '">' + pct(x.quote && x.quote.change_pct) +
+          '</td></tr>').join('') + '</tbody></table>'
+      : '<div class="empty">نمادی برای نمایش نیست</div>';
+  } catch (e) { $('watch-quotes').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+}
+
+async function addHolding() {
+  try {
+    const p = await profileCopy();
+    p.portfolio = p.portfolio.filter(x => x.symbol !== $('hold-symbol').value);
+    p.portfolio.push({ symbol: $('hold-symbol').value,
+      shares: Number($('hold-shares').value), avg_cost: Number($('hold-avg').value),
+      date: $('hold-date').value || '' });
+    await putProfilePayload(p);
+    $('hold-shares').value = ''; $('hold-avg').value = '';
+    loadPortfolio();
+  } catch (e) { $('portfolio-note').textContent = e.message; }
+}
+
+async function addAlert() {
+  try {
+    const p = await profileCopy();
+    p.alerts.push({ symbol: $('alert-symbol').value, kind: $('alert-kind').value,
+      value: Number($('alert-value').value), note: '' });
+    await putProfilePayload(p);
+    $('alert-value').value = '';
+    loadAlerts();
+  } catch (e) { $('alerts-note').textContent = e.message; }
+}
+
+/* ---------------- boot ---------------- */
+async function initAuth() {
+  try {
+    const d = await get('/api/auth/status');
+    if (d.enabled) {
+      $('logout-btn').style.display = '';
+      if (!d.authenticated) { location.href = '/login'; return false; }
+    }
+  } catch (e) { /* auth may be disabled */ }
+  return true;
+}
+
+function logout() {
+  fetch('/api/auth/logout', { method: 'POST' }).finally(() => { location.href = '/login'; });
+}
+
+function init() {
+  initTypography();
+  document.querySelectorAll('#dash-nav button').forEach(b => {
+    b.addEventListener('click', () => openView(b.dataset.view));
+  });
+  [$('horizon'), $('risk'), $('score-strictness'),
+   $('complete-data-only'), $('show-halted'), $('max-candidates'),
+   $('liquidity-importance')].forEach(el => el.addEventListener('change', () => {
+    syncVisualFromLegacy(); loadAnalysis(); loadVisual();
+  }));
+  // The goal is a preset, not an independent filter: apply it before reloading
+  // so choosing «آرام» actually changes risk, score, limit and liquidity.
+  $('goal').addEventListener('change', () => {
+    applyGoalPreset(); loadAnalysis(); loadVisual();
+  });
+  $('analyze-btn').addEventListener('click', loadAnalysis);
+  $('save-watchlist').addEventListener('click', saveProfile);
+  $('export-analysis').addEventListener('click', exportAnalysis);
+  $('export-codal').addEventListener('click', exportCodal);
+  $('print-btn').addEventListener('click', () => window.print());
+  $('logout-btn').addEventListener('click', logout);
+  $('news-modal-close').addEventListener('click', closeNewsModal);
+  $('news-modal').addEventListener('click', e => {
+    if (e.target && e.target.id === 'news-modal') closeNewsModal();
+  });
+  if (document.addEventListener) {
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeNewsModal();
+    });
   }
+  initAuth();
+  $('codal-load').addEventListener('click', loadCodalNews);
+  ['min-liquidity', 'cost-scenario', 'as-of'].forEach(id =>
+    $(id).addEventListener('change', loadAnalysis));
+  $('chart-symbol').addEventListener('change', e => { S.selected = e.target.value; loadSymbol(S.selected); });
+  document.querySelectorAll('#chart-ranges button').forEach(b => {
+    b.addEventListener('click', () => {
+      S.range = Number(b.dataset.range);
+      document.querySelectorAll('#chart-ranges button').forEach(x => x.classList.toggle('active', x === b));
+      drawSymbolChart();
+    });
+  });
+  $('overlay-sma').addEventListener('change', drawSymbolChart);
+  $('overlay-bb').addEventListener('change', drawSymbolChart);
+  $('market-load').addEventListener('click', loadMarketDetails);
+  $('market-symbol').addEventListener('change', loadMarketDetails);
+  $('screener-run').addEventListener('click', loadScreener);
+  $('watch-flow-run').addEventListener('click', loadWatchFlow);
+  $('vis-run').addEventListener('click', () => { syncLegacyFromVisual(); loadVisual(); loadAnalysis(); });
+  ['vis-goal','vis-risk','vis-score','vis-limit','vis-liquidity','vis-min-liquidity','vis-cost'].forEach(id =>
+    $(id).addEventListener('change', () => {
+      syncLegacyFromVisual(); loadVisual(); loadAnalysis();
+    }));
+  $('lab-example-json').addEventListener('click', () => loadExample('json'));
+  $('lab-example-python').addEventListener('click', () => loadExample('python'));
+  $('lab-validate').addEventListener('click', validateLab);
+  $('lab-save').addEventListener('click', saveLab);
+  $('lab-run').addEventListener('click', runLab);
+  $('lab-kind').addEventListener('change', () => {
+    $('lab-fmt').value = $('lab-kind').value === 'python' ? 'py' : 'json';
+  });
+  loadProfile().then(hasProfile => {
+    if (!hasProfile) applyGoalPreset();
+    syncVisualFromLegacy();
+    loadAnalysis(); loadVisual();
+  });
+  loadOverview();
 }
 
-function renderAdvisorCore(d) {
-  $('ac-head').innerHTML =
-    `<div class="big">Advisor Core — ${esc(d.contract.version)}</div>
-     <div class="small">as_of: ${esc(d.as_of || '—')} · session: ${esc(d.session)} ·
-     universe: ${fa(d.universe_size)} · scorer: ${esc(d.actual_scorer)} ·
-     rule: ${esc(d.rule_hash)} · session_known: ${esc(d.session_known)} ·
-     coverage: ${esc(d.coverage_usable)} ·
-     ${fa(d.candidates.length)} کاندید قابل بررسی کاغذی</div>`;
-  $('ac-candidates').innerHTML = d.candidates.map((c, i) => `<div class="card adv-section">
-    <div class="card-head"><h2>${fa(i + 1)}) ${esc(c.symbol)} — ${fa(c.primary_score)}</h2>
-      <span class="note">${esc(c.entry_context.status)}</span></div>
-    <div class="card-body">
-      <p><b>شواهد:</b> price ${esc(c.evidence.last_price ?? '—')} ·
-        ref ${esc(c.evidence.reference_price ?? '—')} ·
-        sessions ${fa(c.evidence.sessions)}</p>
-      <p><b>سهم رتبه:</b> ${c.ranking_contributions.map(x =>
-        esc(x.name) + '=' + fa(x.value) + '×' + fa(x.weight)).join(' · ')}</p>
-      <p><b>کیفیت داده:</b> ${c.data_quality_flags.map(esc).join(' · ') || '—'}</p>
-      <p><b>ریسک:</b> ${c.risk_flags.map(esc).join(' · ') || '—'}</p>
-      <p><b>ورود:</b> ${esc(c.entry_context.execution || '—')} ·
-        <b>خروج:</b> ${fa(c.exit_context.horizon_sessions)} جلسه · ${esc(c.exit_context.note)}</p>
-      <p><b>پرتفو:</b> وزن نمایشی ${esc(c.portfolio_suggestion.illustrative_weight ?? '—')} ·
-        ${esc(c.portfolio_suggestion.note)}</p>
-      <p><b>پوشش:</b> session=${esc(c.coverage.session)} · usable=${esc(c.coverage.usable)} ·
-        <b>uncertainty:</b> ${esc(c.uncertainty.confidence)}</p>
-      <p><b>Primary advisor score:</b> ${fa(c.primary_score)} ·
-        <b>Qwen (shadow):</b> ${esc(c.shadow_qwen_proposal.status || '—')}
-        ${esc(c.shadow_qwen_proposal.action || '')} —
-        ${esc(c.shadow_qwen_proposal.excluded_from_ranking ? 'never ranked' : 'check contract')}</p>
-      <div class="src-line">explanation: ${esc(d.explanation_hash.slice(0, 16))}</div>
-    </div></div>`).join('') || '<div class="card"><div class="card-body">هیچ کاندید قابلاستفادهای با این تنظیمات وجود ندارد.</div></div>';
-}
-
-async function previewAdvisorCore() {
-  const base = acParams(), patch = {};
-  const other = base.universe === 'live' ? 'research' : 'live';
-  patch.universe = other;
-  $('ac-msg').textContent = 'در حال پیشنمایش…';
-  try {
-    S.advisorPreview = await postJson('/api/advisor/core/preview', { base, patch });
-    const d = S.advisorPreview;
-    $('ac-preview-result').innerHTML = `<div class="card adv-section">
-      <div class="card-head"><h2>تغییر پارامتر: ${esc(base.universe)} ← ${esc(other)}</h2>
-        <span class="note">همان داده، فقط پارامتر عوض شد</span></div>
-      <div class="card-body">
-        <p>لیست قبل: ${d.before.candidates.map(esc).join(' · ') || '—'}</p>
-        <p>لیست بعد: ${d.after.candidates.map(esc).join(' · ') || '—'}</p>
-        <p>نتیجه: ${d.same_ranking ? 'بدون تغییر رتبه' : 'رتبه تغییر کرد'} · ${esc(d.note)}</p>
-      </div></div>`;
-    $('ac-msg').textContent = '';
-  } catch (e) { $('ac-msg').textContent = 'خطا: ' + e.message; }
-}
-
-async function saveAdvisorCore() {
-  $('ac-msg').textContent = 'در حال ذخیره…';
-  try {
-    const d = await postJson('/api/advisor/core/save', acParams());
-    $('ac-msg').textContent = 'ذخیره شد: ' + d.report_hash.slice(0, 16);
-  } catch (e) { $('ac-msg').textContent = 'خطا: ' + e.message; }
-}
-
-$('ac-load').onclick = loadAdvisorCore;
-$('ac-preview').onclick = previewAdvisorCore;
-$('ac-save').onclick = saveAdvisorCore;
+init();

@@ -55,7 +55,12 @@ def _load_macro() -> tuple[pd.Series, pd.Series]:
 
 
 MIN_HISTORY_SESSIONS = 20
-DAILY_CACHE = ROOT / "data" / "processed" / "daily_from_bars_cache.parquet"
+# The derived cache is disposable. Compose mounts ./data read-only, so allow a
+# writable runtime directory to be supplied; default to the historical path for
+# local runs and tests.
+_CACHE_DIR = Path(os.environ.get("TSE_FEATURE_CACHE_DIR")
+                  or (ROOT / "data" / "processed"))
+DAILY_CACHE = _CACHE_DIR / "daily_from_bars_cache.parquet"
 _DAILY_CACHE_LOCK = threading.Lock()
 
 
@@ -128,7 +133,15 @@ def _daily_history(symbols: list[str]) -> dict[str, pd.DataFrame]:
             daily = p1.daily_from_bars(str(f))
             if len(daily) >= MIN_HISTORY_SESSIONS:
                 out[s] = daily
-        _write_daily_cache(out, sigs)
+        # Cache is an optimisation, not a correctness dependency. A read-only
+        # mount or a full disk used to raise here, which bubbled up through
+        # build() and made score() silently fall back to momentum even though
+        # the verified h3 model and all 5-minute history were available.
+        try:
+            _write_daily_cache(out, sigs)
+        except Exception as exc:                                  # noqa: BLE001
+            print(f"[features] daily cache not written "
+                  f"({type(exc).__name__}); continuing without it", flush=True)
         return out
 
 

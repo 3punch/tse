@@ -2,11 +2,11 @@
 rl_agent.py — عامل یادگیری تقویتی (PPO) برای تخصیص چند-دارایی.
 =================================================================
 محیط Gym سفارشی: عامل در هر روز وزن هر دارایی (TSE/طلا/دلار/نقد) را انتخاب
-می‌کند. پاداش = بازده سبد منهای هزینهٔ گردش (turnover) و جریمه افت.
+می‌کند. پاداش = بازده سبد من‌های هزینهٔ گردش (turnover) و جریمه افت.
 
 PPO با stable-baselines3 آموزش می‌بیند (walk-forward: آموزش تا قبل از هر
 سال آزمون). این لایه «کاوشگر» است: برخلاف لایه رژیم که محافظ است، PPO
-می‌کوشد الگوهای پیچیده momentum/reversal را مستقیم از پاداش بیاموزد.
+می‌کوشد الگو‌های پیچیده momentum/reversal را مستقیم از پاداش بیاموزد.
 
 نکتهٔ مهم (درس Phase-13): PPO با هزینهٔ گردش بالا سریعاً overfit می‌کند؛
 پس جریمهٔ turnover قوی و نرمال‌سازی مشاهده‌ها ضروری است.
@@ -108,7 +108,7 @@ class RLTradingAgent:
 
     def rollout_weights(self, X: pd.DataFrame, rets: pd.DataFrame,
                         test_idx: pd.DatetimeIndex) -> pd.DataFrame:
-        """وزن‌های عامل روی روزهای آزمون (start-of-day, causal)."""
+        """وزن‌های عامل روی روز‌های آزمون (start-of-day, causal)."""
         feats, ret, cost, assets = self._prep(X, rets)
         W = pd.DataFrame(0.0, index=test_idx, columns=assets)
         if self.model is None:

@@ -222,4 +222,5 @@ def test_workbench_exposes_data_freshness_badge():
     html = (root / "live" / "static" / "index.html").read_text(encoding="utf-8")
     js = (root / "live" / "static" / "app.js").read_text(encoding="utf-8")
     assert 'id="freshness-badge"' in html
-    assert "m.data_freshness" in js
+    # The simplified view derives the badge from the analysis snapshot date.
+    assert "freshness-badge" in js

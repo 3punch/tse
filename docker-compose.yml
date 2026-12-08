@@ -26,6 +26,14 @@ services:
       TSE_DB_PATH: /app/runtime/paper.db
       TSE_SETTINGS_PATH: /app/runtime_config/user_settings.json
       TSE_PRODUCT_PROFILE: /app/runtime_config/product_profile.json
+      # Single-user product login. Change TSE_WEB_PASSWORD in .env before sharing.
+      TSE_AUTH_ENABLED: "${TSE_AUTH_ENABLED:-1}"
+      TSE_WEB_USER: "${TSE_WEB_USER:-karbar}"
+      TSE_WEB_PASSWORD: "${TSE_WEB_PASSWORD:-bourse1405}"
+      TSE_ENABLE_RESEARCH: "${TSE_ENABLE_RESEARCH:-1}"
+      # ./data is mounted read-only; keep the derived daily-bar cache in the
+      # writable runtime mount so h3 does not silently degrade to momentum.
+      TSE_FEATURE_CACHE_DIR: /app/runtime/cache
       SANDBOX_TIMEOUT_S: "${SANDBOX_TIMEOUT_S:-10}"
       NO_PROXY: ollama,sandbox,localhost,127.0.0.1
       no_proxy: ollama,sandbox,localhost,127.0.0.1
@@ -35,8 +43,23 @@ services:
       - ./final_5min:/app/final_5min:ro
       - ./reports:/app/reports
       - ./configs/user_artifacts:/app/configs/user_artifacts
+      # Forward-study protocol is read-only and hash-sealed at runtime.
+      - ./configs/preregistration_forward_v1.md:/app/configs/preregistration_forward_v1.md:ro
+      - ./configs/preregistration_forward_v1.sha256:/app/configs/preregistration_forward_v1.sha256:ro
       - ./runtime_db:/app/runtime
       - ./runtime_config:/app/runtime_config
+      # Source is mounted read-only so the container runs exactly the files in
+      # the project tree: code fixes (news dedup, symbol attribution, broker
+      # tradability) and Persian text edits take effect without an image
+      # rebuild. Read-only is safe because PYTHONDONTWRITEBYTECODE=1 and the
+      # app never writes into its own source; all state lives in the bind
+      # mounts above.
+      - ./live:/app/live:ro
+      - ./src:/app/src:ro
+      - ./scripts:/app/scripts:ro
+      - ./docs:/app/docs:ro
+      - ./README.md:/app/README.md:ro
+      - ./ALL_DOCUMENTATION.html:/app/ALL_DOCUMENTATION.html:ro
     networks:
       - frontend
       - egress

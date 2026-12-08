@@ -18,6 +18,40 @@ def log_path(tmp_path, monkeypatch):
     return p
 
 
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    """No lifespan, temp DB, no market access.
+
+    `with TestClient(app)` used to run the real startup: db.init() on
+    live/paper.db, history.backfill(), symbols.rebuild() and a daemon
+    engine.loop -> tsetmc.snapshot(). Reading the trial registry needs none of
+    it. Starlette runs lifespan only inside `TestClient.__enter__`, so a client
+    built without `with` serves requests through the real app with no startup.
+    """
+    from live import db, engine
+    from live.api import app
+    from live.sources import tsetmc
+
+    db_path = tmp_path / "paper.db"
+    db.init(db_path)
+    real_connect, real_session = db.connect, db.session
+    # db.init/connect/session bind their DB_PATH default at import time, so the
+    # module functions must be patched; changing the constant alone does nothing.
+    monkeypatch.setattr(db, "init", lambda *a, **k: None)
+    monkeypatch.setattr(db, "connect", lambda *a, **k: real_connect(db_path))
+    monkeypatch.setattr(db, "session", lambda *a, **k: real_session(db_path))
+
+    def _no_market(*a, **k):
+        raise AssertionError("test isolation breached: live market access")
+
+    monkeypatch.setattr(tsetmc, "snapshot", _no_market)
+    engine_calls: list[tuple] = []
+    monkeypatch.setattr(engine, "loop",
+                        lambda *a, **k: engine_calls.append((a, k)))
+    yield TestClient(app)          # no `with`: the real lifespan must not run
+    assert engine_calls == [], "engine.loop was started by the test suite"
+
+
 def test_record_and_read_trials(log_path):
     a = trials.record_trial(
         "buy/hold band reduces turnover",
@@ -59,13 +93,14 @@ def test_corrupt_line_does_not_break_read(log_path):
     assert len(rows) == 1 and rows[0]["id"] == "ok"
 
 
-def test_trials_endpoint_is_read_only(log_path, monkeypatch):
-    from live.api import app
+def test_trials_endpoint_is_read_only(log_path, client):
     trials.record_trial("api view", {"w": "1y"}, {"trades": 4},
                         source="pytest")
-    with TestClient(app) as c:
-        r = c.get("/api/trials")
-        assert r.status_code == 200
-        assert r.json()["count"] == 1
-        assert r.json()["items"][0]["hypothesis"] == "api view"
-        assert c.post("/api/trials", json={}).status_code == 405
+    before = log_path.read_text(encoding="utf-8")
+    r = client.get("/api/trials")
+    assert r.status_code == 200
+    assert r.json()["count"] == 1
+    assert r.json()["items"][0]["hypothesis"] == "api view"
+    assert client.post("/api/trials", json={}).status_code == 405
+    # The endpoint is read-only: the registry must not gain a row.
+    assert log_path.read_text(encoding="utf-8") == before

@@ -28,8 +28,26 @@ from live.config import HORIZON, POLL_SECONDS, UNIVERSE
 from live.sources import tsetmc
 
 _lock = threading.Lock()
+# News inference is network-bound and can take minutes; it must never run under
+# `_lock`, which guards the price/decision path. This second lock keeps two news
+# ticks from overlapping instead (the loop and /api/cycle can both fire).
+_news_lock = threading.Lock()
 _state = {"last_cycle": None, "cycle_n": 0, "last_error": None, "running": False,
-          "last_news": None, "news_fetched": 0, "events_added": 0}
+          "last_news": None, "news_fetched": 0, "events_added": 0,
+          # Per-source health. Populated by news_tick(); kept in memory on
+          # purpose — this is operational telemetry, not history, and it must
+          # not add a write to the news path.
+          "news_sources": {},
+          "news_sources_ok": 0,
+          "news_sources_failed": 0,
+          # Configured preference vs the backend that actually ran. Reporting
+          # only the configured value hid an eleven-day lexicon-only fallback.
+          "news_backend_configured": None,
+          "news_backend_actual": None,
+          "news_backend_counts": {},
+          "news_backend_reason": None,
+          "news_backend_degraded": False,
+          "news_tick": None}
 
 NEWS_EVERY = 600          # seconds between news refreshes (10 min)
 EVENTS_PER_CYCLE = 80     # bound the LLM work inside one cycle
@@ -40,19 +58,63 @@ def state() -> dict:
     return dict(_state)
 
 
+def _merge_source_health(reports: list[dict], stamp: str) -> None:
+    """Fold this tick's per-source results into the running health map.
+
+    A source that answers but has nothing new is healthy, not failed. Only an
+    actual error clears `last_ok_at`, so a quiet channel is never mistaken for
+    a broken one — and a broken one can no longer hide behind `verbose=False`.
+    """
+    health = dict(_state["news_sources"])
+    for report in reports:
+        for src in report.get("sources", []):
+            name = src["name"]
+            prev = health.get(name, {})
+            ok = src["status"] in ("ok", "empty")
+            health[name] = {
+                "kind": src.get("kind"),
+                "status": src["status"],
+                "last_attempt_at": stamp,
+                "last_ok_at": stamp if ok else prev.get("last_ok_at"),
+                "last_error": None if ok else src.get("error"),
+                "new": src.get("new", 0),
+                "path": src.get("path"),
+                "fallback_reason": src.get("fallback_reason"),
+            }
+    _state["news_sources"] = health
+    _state["news_sources_ok"] = sum(
+        1 for v in health.values() if v["status"] in ("ok", "empty"))
+    _state["news_sources_failed"] = sum(
+        1 for v in health.values() if v["status"] not in ("ok", "empty"))
+
+
 def news_tick(force: bool = False) -> dict:
     """Pull fresh headlines and label the unprocessed ones.
 
-    Kept out of the price path on a longer cadence: the LLM costs ~0.6 s per
-    headline, so labelling is bounded per cycle rather than unbounded. Without
-    this the dashboard would show a news feed that silently stops updating —
-    which is exactly what happened before it was added (227 unlabelled rows).
-    """
-    from live.sources import rss, telegram_web
+    Kept out of the price path on a longer cadence: measured inference is ~11 s
+    per headline, so labelling is bounded per cycle rather than unbounded.
+    Without this the dashboard would show a news feed that silently stops
+    updating — which is exactly what happened before it was added (227
+    unlabelled rows).
 
+    Runs under its own lock and outside `engine._lock`, so a slow model can
+    never stall the trading path.
+    """
     now = time.time()
     if not force and _state["last_news"] and now - _state["last_news"] < NEWS_EVERY:
         return {"fetched": 0, "events": 0, "skipped": True}
+    if not _news_lock.acquire(blocking=False):
+        # A tick is already in flight (loop vs /api/cycle). Never run two.
+        return {"fetched": 0, "events": 0, "skipped": True,
+                "reason": "news tick already running"}
+    try:
+        return _news_tick_locked()
+    finally:
+        _news_lock.release()
+
+
+def _news_tick_locked() -> dict:
+    from live.sources import rss, telegram_web
 
     # The news tick has a hard wall-clock ceiling. Without one, a slow feed or a
     # hung model stalls the whole cycle: the first run after a restart sat in here
@@ -60,30 +122,76 @@ def news_tick(force: bool = False) -> dict:
     # the dashboard looked alive while the engine had not finished a single cycle.
     t_news = time.time()
     fetched = 0
+    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    reports: list[dict] = []
 
     def remaining() -> float:
         return NEWS_BUDGET_S - (time.time() - t_news)
 
     if remaining() > 20:
         try:
-            fetched += telegram_web.fetch(telegram_web.CHANNELS["market"], verbose=False)
+            report = telegram_web.fetch_detailed(
+                telegram_web.CHANNELS["market"], verbose=False)
+            reports.append(report)
+            fetched += report["new"]
         except Exception as e:                                    # noqa: BLE001
             _state["last_error"] = f"telegram: {type(e).__name__}: {e}"
     if remaining() > 20:
         try:
-            fetched += rss.fetch(verbose=False)
+            report = rss.fetch_detailed(verbose=False)
+            reports.append(report)
+            fetched += report["new"]
         except Exception as e:                                    # noqa: BLE001
             _state["last_error"] = f"rss: {type(e).__name__}: {e}"
 
+    if reports:
+        _merge_source_health(reports, stamp)
+
     added = 0
+    backend_cfg = None
+    outcome: dict = {}
     budget_left = remaining()
-    limit = min(EVENTS_PER_CYCLE, max(0, int(budget_left / 1.5)))
-    if limit > 0:
+    # Hand the remaining wall clock to the extractor. It enforces a real
+    # deadline and reserves its own write margin; the old `budget_left / 1.5`
+    # item count assumed 1.5 s per headline when the measured cost is ~11 s,
+    # which would have run 80 items (≈880 s) against a 150 s budget.
+    if budget_left > events.EVENTS_WRITE_MARGIN_S:
         try:
-            backend = runtime.resolve()["news_backend"]
-            added = events.run(backend, limit=limit)
+            backend_cfg = runtime.resolve()["news_backend"]
+            outcome = events.run_detailed(backend_cfg, limit=EVENTS_PER_CYCLE,
+                                          budget_s=budget_left)
+            added = outcome["stored"]
         except Exception as e:                                    # noqa: BLE001
             _state["last_error"] = f"events: {type(e).__name__}: {e}"
+
+    # Report execution, never configuration.
+    counts = outcome.get("backends") or {}
+    processed = int(outcome.get("processed") or 0)
+    if not processed:
+        actual = "none"
+    else:
+        # On a tie prefer `lexicon`: never overstate model coverage. The full
+        # breakdown is published alongside as `news_backend_counts`.
+        actual = (max(counts, key=lambda k: (counts[k], k == "lexicon"))
+                  if counts else "none")
+    _state["news_backend_configured"] = backend_cfg
+    _state["news_backend_actual"] = actual
+    _state["news_backend_counts"] = counts
+    _state["news_backend_reason"] = outcome.get("fallback_reason") or None
+    # `auto` means "use a model if one is available". If it is not, say so
+    # instead of quietly reporting a successful tick.
+    _state["news_backend_degraded"] = bool(
+        processed and actual == "lexicon"
+        and backend_cfg in ("auto", "ollama", "llm"))
+    _state["news_tick"] = {
+        "at": stamp, "fetched": fetched, "events": added,
+        "processed": processed,
+        "skipped": int(outcome.get("skipped") or 0),
+        "failed": int(outcome.get("failed") or 0),
+        "duplicates": int(outcome.get("duplicates") or 0),
+        "backends": counts,
+        "elapsed": outcome.get("elapsed"),
+    }
 
     _state["last_news"] = time.time()
     _state["news_fetched"] = fetched
@@ -176,6 +284,14 @@ def _execute_entry(con, *, today: str, action: str, symbol: str,
         result["observed"] = symbol
         return
     if action == "BUY":
+        state, why = broker.tradability(con, symbol)
+        if state != broker.TRADABILITY_ALLOWED:
+            _execute_entry(con, today=today, action="REJECT", symbol=symbol,
+                           score_row=score_row, threshold=threshold, rule=rule,
+                           sleeve=sleeve, cost_rt=cost_rt, result=result,
+                           reason=f"tradability {state}: {why}",
+                           llm_event=llm_event, llm_veto=llm_veto)
+            return
         px = _latest_price(con, symbol)
         if not px:
             _execute_entry(con, today=today, action="REJECT", symbol=symbol,
@@ -199,7 +315,36 @@ def cycle(verbose: bool = True, llm_client=None, at=None) -> dict:
     ``llm_client`` is injectable for hermetic tests; production uses the
     Ollama-backed default in llm_agent.propose(). ``at`` is an optional aware
     datetime for deterministic freshness checks in tests.
+
+    The trading work runs first and is never blocked by news: a cold model load
+    is ~52 s (budgeted up to 150 s), and news must not sit in front of the
+    decision path. News runs afterwards, outside ``_lock``, on every exit path —
+    including the early returns for stale data and missing scores.
     """
+    t0 = time.time()
+    result = _cycle_trading(llm_client, at)
+    news = _news_after_trading()
+    result["news"] = news
+    if verbose:
+        print(f"[{_state['last_cycle']}] cycle {_state['cycle_n']} "
+              f"scorer={result.get('scorer')} "
+              f"entered={len(result['entered'])} exited={len(result['exited'])} "
+              f"rejected={result['rejected']} news={news.get('fetched')}"
+              f"/{news.get('events')} ({time.time() - t0:.1f}s)")
+    return result
+
+
+def _news_after_trading() -> dict:
+    """Run the news tick outside the trading lock. Never raises."""
+    try:
+        return news_tick()
+    except Exception as e:                                        # noqa: BLE001
+        _state["last_error"] = f"news tick: {type(e).__name__}: {e}"
+        return {"fetched": 0, "events": 0, "skipped": True,
+                "reason": f"news tick failed: {type(e).__name__}"}
+
+
+def _cycle_trading(llm_client=None, at=None) -> dict:
     with _lock:
         db.init()
         t0 = time.time()
@@ -330,7 +475,16 @@ def cycle(verbose: bool = True, llm_client=None, at=None) -> dict:
                     candidates = [c["symbol"] for c in context["candidates"]]
                     if open_position:
                         candidates.append(open_position["symbol"])
-                    halted = {s: broker._halted(con, s) for s in set(candidates)}
+                    tradability = {
+                        s: broker.tradability(
+                            con, s,
+                            expected_session=freshness["expected_session"])
+                        for s in set(candidates)
+                    }
+                    halted = {
+                        s: (t[0] == broker.TRADABILITY_HALTED, t[1])
+                        for s, t in tradability.items()
+                    }
             result["cadence"] = {"may_decide": may_decide, "reason": why}
 
             llm_event = None
@@ -345,6 +499,8 @@ def cycle(verbose: bool = True, llm_client=None, at=None) -> dict:
                 llm_decision = safety.enforce(
                     llm_result.proposal, context, cfg,
                     halted_fn=lambda s: halted.get(s, (False, "")),
+                    tradability_fn=lambda s: tradability.get(
+                        s, (broker.TRADABILITY_UNKNOWN, "no tradability data")),
                     audit_in=llm_result.audit)
                 llm_event = json.dumps(llm_decision["audit"], ensure_ascii=False)
                 llm_veto = int(llm_decision["vetoed"])
@@ -377,17 +533,10 @@ def cycle(verbose: bool = True, llm_client=None, at=None) -> dict:
                                cost_rt=cost_rt, result=result, reason=reason,
                                llm_event=llm_event, llm_veto=llm_veto)
 
-        news = news_tick()
-        result["news"] = news
-
         _state["last_cycle"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         _state["cycle_n"] += 1
-        if verbose:
-            print(f"[{_state['last_cycle']}] cycle {_state['cycle_n']} "
-                  f"scorer={scorer_name} ok={len(ok)}/{len(rows)} "
-                  f"entered={len(result['entered'])} exited={len(result['exited'])} "
-                  f"rejected={result['rejected']} news={news.get('fetched')}"
-                  f"/{news.get('events')} ({time.time() - t0:.1f}s)")
+        # The per-cycle log line is emitted by cycle() after news has run, so it
+        # can report the news counts without waiting for them here.
         return result
 
 

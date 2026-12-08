@@ -287,7 +287,7 @@ def walkforward_scores(X: pd.DataFrame, y: pd.DataFrame,
                        use_ml_ranker: bool = False,
                        score_weights=None) -> Tuple[pd.DataFrame, RegimeDetector]:
     """
-    Producir skor هر سهم برای روزهای آزمون، walk-forward.
+    Producir skor هر سهم برای روز‌های آزمون، walk-forward.
 
     برای هر سال Y:
       - RegimeDetector.fit روی < Y

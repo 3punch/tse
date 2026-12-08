@@ -27,7 +27,7 @@ import pandas as pd
 
 import config as C
 
-# پارامترهای پیش‌فرض سوئیچ Risk-Off (برای grid-search/audit قابل تغییر)
+# پارامتر‌های پیش‌فرض سوئیچ Risk-Off (برای grid-search/audit قابل تغییر)
 RISK_OFF_SWITCH = 1.0   # کسرِ سهم TSE که در Risk-Off به طلا می‌رود
 
 

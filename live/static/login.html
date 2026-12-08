@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ورود — همراه سرمایه</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0b1017">
+<link rel="stylesheet" href="/static/app.css?v=20261207a7">
+<link rel="stylesheet" href="/static/dashboard.css?v=20261207a7">
+<style>
+  body { min-height:100vh; display:grid; place-items:center; }
+  .login-card { width:min(420px,92vw); }
+  .login-card input {
+    width:100%; padding:11px 13px; margin-top:6px; border-radius:11px;
+    background:var(--surface-2); color:var(--ink); border:1px solid var(--line-strong);
+    font-family:var(--font); direction:ltr; text-align:right;
+  }
+  .login-card label { display:block; margin-bottom:13px; font-size:12px; color:var(--ink-2); }
+  .login-card .btn { width:100%; padding:11px; margin-top:6px; }
+  .login-msg { min-height:20px; font-size:11px; color:var(--down); margin-top:8px; }
+  .login-foot { font-size:10px; color:var(--ink-3); margin-top:14px; line-height:1.7; }
+</style>
+</head>
+<body>
+<main class="dash-main" style="width:auto;padding:20px">
+  <div class="glass login-card">
+    <div class="card-head"><h2>ورود به همراه سرمایه</h2><span class="note">فقط رصد</span></div>
+    <div class="card-body">
+      <form id="login-form">
+        <label>نام کاربری
+          <input id="username" autocomplete="username" dir="ltr">
+        </label>
+        <label>رمز عبور
+          <input id="password" type="password" autocomplete="current-password" dir="ltr">
+        </label>
+        <button class="btn primary" type="submit">ورود</button>
+      </form>
+      <div class="login-msg" id="login-msg"></div>
+      <p class="login-foot">این ابزار فقط برای رصد و بررسی است؛ هیچ سفارش واقعی ثبت نمیشود.</p>
+    </div>
+  </div>
+</main>
+<script>
+  document.getElementById('login-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const msg = document.getElementById('login-msg');
+    msg.textContent = 'در حال بررسی…';
+    try {
+      const r = await fetch('/api/auth/login', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({username:document.getElementById('username').value,
+                             password:document.getElementById('password').value}),
+      });
+      const d = await r.json();
+      if (r.ok) { location.href = '/'; }
+      else { msg.textContent = d.error || 'ورود ممکن نشد'; }
+    } catch (err) { msg.textContent = 'اتصال برقرار نشد'; }
+  });
+</script>
+</body>
+</html>

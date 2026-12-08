@@ -41,7 +41,7 @@ DT = pd.Timestamp("2024-06-01 10:00")
 
 
 # ---------------------------------------------------------------------------
-# کمک‌سازهای دادهٔ مصنوعی
+# کمک‌ساز‌های دادهٔ مصنوعی
 # ---------------------------------------------------------------------------
 def _limits(n: int = 3, flags: Dict[str, bool] | None = None):
     """فریم up/down limit با ستون سهم‌ها و index=[DT]. flags: {sym: 'up'|'down'}"""
@@ -170,7 +170,7 @@ def test_allocator_turnover_threshold():
     idx = pd.date_range("2024-06-03 09:00", periods=4, freq="5min")
     up = pd.DataFrame(False, index=idx, columns=SYMS)
     dn = pd.DataFrame(False, index=idx, columns=SYMS)
-    # تغییر جزئی اسکورها در هر نوبت (کمتر از آستانهٔ چرخش)
+    # تغییر جزئی اسکور‌ها در هر نوبت (کمتر از آستانهٔ چرخش)
     scores = pd.DataFrame({"سهم۱": [0.90, 0.93, 0.96, 0.99],
                            "سهم۲": [0.10, 0.12, 0.14, 0.16],
                            "سهم۳": [0.05, 0.05, 0.05, 0.05]}, index=idx)
@@ -184,7 +184,7 @@ def test_allocator_turnover_threshold():
                                      mode="top-k", rebalance_threshold=0.0)
     d_free = (W_free.iloc[0] - W_free.iloc[1]).abs().max()
     assert d_free > 1e-6, "بدون آستانه، وزن‌ها باید تغییر کنند"
-    # جمع هر سطر همیشه ۱
+    # جمع هر سطر همی‌شه ۱
     assert abs(W_sticky.sum(axis=1) - 1.0).max() < 1e-9
 
 

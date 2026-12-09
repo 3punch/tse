@@ -7,6 +7,8 @@ const $ = id => document.getElementById(id);
 // Persian digits are embedded in RTL text. An LTR isolate keeps sequences
 // like ۱۲۳٬۴۵۶ in the right order instead of letting bidi flip them.
 const LRI = '\u2066', PDI = '\u2069';
+const DISPLAY_SYMBOL = { GOLD: 'طلا', USD: 'دلار' };
+const symLabel = s => DISPLAY_SYMBOL[s] || s;
 const iso = value => LRI + value + PDI;
 const fmt = n => (n === null || n === undefined || isNaN(n)) ? '—'
   : iso(Number(n).toLocaleString('fa-IR', { maximumFractionDigits: 0 }));
@@ -38,6 +40,33 @@ const GOAL_PRESETS = {
   responsive: { risk: 'high',   score: 'easy',   limit: '8', liquidity: 'high' },
 };
 const RISK_LABEL = { low: 'کم', medium: 'متوسط', high: 'بالا' };
+const EVENT_LABEL = {
+  sanction: 'تحریم', war: 'جنگ', currency: 'ارز', gold: 'طلا', rate: 'نرخ بهره',
+  market_move: 'حرکت بازار', capital_increase: 'افزایش سرمایه',
+  dividend: 'سود تقسیمی', earnings: 'عملکرد مالی', halt: 'توقف',
+  price_limit: 'محدودیت قیمتی', offering: 'عرضه', legal_flow: 'جریان حقوقی',
+  other: 'دیگر', news: 'خبر',
+};
+const CHANNEL_LABEL = {
+  mehnews: 'مه نیوز', mehrnews: 'مه نیوز', irna: 'ایرنا', isna: 'ایسنا', tasnim: 'تسنیم',
+  fars: 'فارس', telegram: 'تلگرام', codal: 'کدال',
+};
+const DIRECTION_LABEL = { positive: 'مثبت', negative: 'منفی', neutral: 'خنثی' };
+const eventLabel = key => EVENT_LABEL[key] || key || 'خبر';
+const channelLabel = key => CHANNEL_LABEL[String(key || '').toLowerCase()] || key || '';
+const directionLabel = key => DIRECTION_LABEL[key] || key || 'خنثی';
+const LINK_SOURCE_LABEL = {
+  company: 'نام شرکت', ticker: 'نماد', ticker_context: 'نماد + بازار',
+  ticker_weak: 'نماد ضعیف', macro: 'کلان', model: 'مدل', ollama: 'هوش مصنوعی',
+};
+const linkSourceLabel = key => LINK_SOURCE_LABEL[key] || key || '';
+function newsDate(value) {
+  const s = String(value || '');
+  const iso = s.match(/\d{4}-\d{2}-\d{2}/);
+  if (iso) return iso[0];
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? s.slice(0, 10) : d.toISOString().slice(0, 10);
+}
 const SHORT = { gold: 'طلا', equal_weight: 'سبد مساوی', momentum_top1: 'مومنتوم', h3_top1: 'h3' };
 const COLORS = { gold: '#e0a91b', equal_weight: '#8895a7', momentum_top1: '#6f92f5', h3_top1: '#42c6b0' };
 
@@ -83,7 +112,7 @@ function openView(name) {
   for (const v of views) v.classList.toggle('active', v.id === 'section-' + name);
   if (name === 'charts') { loadSymbolsList(); loadOverview(); }
   if (name === 'market') {
-    loadMarketSymbols(); loadMarketStatus(); loadScreener(); loadIndex();
+    loadMarketSymbols(); loadMarketStatus(); loadScreener(); loadHeatmap(); loadIndex();
   }
   if (name === 'analysis') loadVisual();
   if (name === 'news') loadGlobalNews();
@@ -277,11 +306,12 @@ function renderAnalysis(d) {
     $('review-empty').textContent = d.empty_message || '';
   } else {
     $('review-empty').style.display = 'none';
-    $('review-list').innerHTML = d.symbols.map(s => {
+    $('review-list').innerHTML = d.symbols.map((s, i) => {
       const notes = (s.warnings || []).map(w =>
         '<div class="note">' + esc(w) + '</div>').join('');
-      return '<div class="review-card"><b>' + esc(s.symbol) + '</b>' +
-        '<div>' + esc(s.reason) + '</div>' + notes + '</div>';
+      return '<div class="review-card"><div class="review-body"><b>' +
+        esc(s.symbol) + '</b><div>' + esc(s.reason) + '</div>' + notes +
+        '</div></div>';
     }).join('');
   }
 
@@ -294,8 +324,11 @@ function renderAnalysis(d) {
   $('conn').textContent = 'متصل';
 }
 
+const SKELETON = '<div class="skeleton"><i></i><i></i><i></i></div>';
+
 async function loadAnalysis() {
   $('analysis-msg').textContent = 'در حال محاسبه…';
+  $('review-list').innerHTML = SKELETON;
   try {
     renderAnalysis(await get('/api/analysis?' +
       new URLSearchParams(collectControls()).toString()));
@@ -385,7 +418,8 @@ async function loadSymbolsList() {
     S.symbols = d.symbols || [];
     const sel = $('chart-symbol');
     sel.innerHTML = S.symbols.map(s =>
-      '<option value="' + esc(s.symbol) + '">' + esc(s.symbol) + '</option>').join('');
+      '<option value="' + esc(s.symbol) + '" title="' + esc(s.summary || '') + '">' +
+      esc(symLabel(s.symbol)) + '</option>').join('');
     if (S.symbols.length) {
       S.selected = S.selected || S.symbols[0].symbol;
       sel.value = S.selected;
@@ -402,20 +436,61 @@ async function loadSymbol(sym) {
     S.detail = d;
     try { S.indicators = await get('/api/bourse/indicators?symbol=' + encodeURIComponent(sym) + '&days=180'); }
     catch (e) { S.indicators = null; }
-    try { S.codal = await get('/api/codal/news?symbols=' + encodeURIComponent(sym) + '&days=60'); }
-    catch (e) { S.codal = null; }
-    const sc = d.score || {}, q = d.quote || {};
-    $('symbol-kpis').innerHTML = [
-      ['رتبه', sc.rank ? fa(sc.rank) : '—', esc(sc.scorer || '')],
-      ['امتیاز / آستانه', fmt2(sc.score) + ' / ' + fmt2(sc.threshold), sc.gate_passed ? 'دروازه باز' : 'دروازه بسته'],
+    const bench = Boolean(d.is_benchmark);
+    if (!bench) {
+      try { S.codal = await get('/api/codal/news?symbols=' + encodeURIComponent(sym) + '&days=60'); }
+      catch (e) { S.codal = null; }
+    } else { S.codal = { ok: false, items: [], notice: 'کدال فقط برای نمادهای بورسی است.' }; }
+    renderSymbolNews(d);
+    const q = d.quote || {};
+    const prof = d.profile || {};
+    $('symbol-profile').innerHTML = prof.name
+      ? '<div class="profile-head"><b>' + esc(prof.name) + '</b>' +
+        (prof.sector ? '<span class="badge neu">' + esc(prof.sector) + '</span>' : '') +
+        (bench ? '<span class="badge observe">خط مبنا</span>' : '') +
+        '</div><p>' + esc(prof.summary || '') + '</p>'
+      : '';
+    const dataDate = bench && q.trade_date
+      ? fa(String(q.trade_date).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1/$2/$3'))
+      : null;
+    const kpis = [
       ['قیمت', fmt(q.last || q.close), pct(q.change_pct)],
+      ...(dataDate ? [['آخرین داده', dataDate, 'پایان روز']] : []),
       ['پوشش', fa((d.candles || []).length), 'کندل'],
-    ].map(([l, v, s]) => '<div class="kpi"><div class="l">' + l +
+      ['خبر مرتبط', fa((d.news || []).length), 'گزارش'],
+      ['وضعیت', d.halted ? 'توقف' : 'عادی', d.halted ? esc(d.halt_note || '') : 'قابل مشاهده'],
+    ];
+    $('symbol-kpis').innerHTML = kpis.map(([l, v, s]) => '<div class="kpi"><div class="l">' + l +
       '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>').join('');
-    $('symbol-chart-note').textContent = fa((d.candles || []).length) + ' کندل';
+    $('symbol-chart-note').textContent = fa((d.candles || []).length) + ' کندل' + (bench ? ' · خط مبنا' : '');
     drawSymbolChart();
     renderTechnicalCharts(sym);
   } catch (e) { $('symbol-chart-note').textContent = e.message; }
+}
+
+function renderSymbolNews(d) {
+  const host = $('symbol-news'), note = $('symbol-news-note');
+  if (!host || !note) return;
+  const items = d.news || [];
+  note.textContent = fa(items.length) + ' مورد · ' +
+    fa(d.news_strict || 0) + ' پیوند سختگیرانه';
+  host.innerHTML = items.length
+    ? items.map(n => {
+        const strong = (n.confidence || 0) >= 0.55;
+        const kind = strong ? 'پیوند قطعی' : (n.source === 'macro' ? 'پیوند کلان' : 'پیوند ضعیف');
+        const impact = (n.impact === 'positive' || n.impact === 'negative')
+          ? '<span class="badge neu">' +
+            (n.impact === 'positive' ? 'اثر: مثبت' : 'اثر: منفی') + '</span>'
+          : '';
+        return '<div class="news-item"><div class="news-meta">' +
+          '<span class="badge ' + (strong ? 'observe' : 'neu') + '">' + kind + '</span>' +
+          (n.source ? '<span class="badge neu">' + esc(linkSourceLabel(n.source)) + '</span>' : '') +
+          impact +
+          (n.phrase ? '<span class="mut">' + esc(n.phrase) + '</span>' : '') +
+          '<span class="mut">' + esc(newsDate(n.posted_at)) + '</span>' +
+          '</div><div class="news-text">' + esc(sentenceCut(n.text, 360)) + '</div></div>';
+      }).join('')
+    : '<div class="empty">خبر مرتبطی برای این نماد ثبت نشده است.</div>';
 }
 
 /* SVG fallback for environments where the vendor bundle is unavailable. */
@@ -719,35 +794,36 @@ function visualParams() {
   };
 }
 
-function scoreBar(value) {
-  const v = Math.max(0, Math.min(1, Number(value) || 0));
-  return '<div class="vis-track"><div class="vis-fill" style="width:' +
-    (v * 100).toFixed(1) + '%"></div></div>';
-}
-
 function renderVisual(d) {
   const items = d.items || [];
   $('vis-count').textContent = items.length
-    ? fa(items.length) + ' نماد · ' + fa(d.excluded_count || 0) + ' کنار گذاشتهشده'
+    ? fa(items.length) + ' نماد تحت بررسی · ' + fa(d.excluded_count || 0) + ' کنار گذاشتهشده'
     : 'هیچ نمادهای یافت نشد';
   $('vis-note').textContent = d.as_of ? 'تاریخ داده: ' + fa(d.as_of) : '';
   $('vis-result').innerHTML = items.length
-    ? items.map((x, i) =>
-        '<div class="vis-item"><div class="vis-head"><span class="vis-rank">' +
-        fa(i + 1) + '</span><b>' + esc(x.symbol) + '</b><span class="vis-score">' +
-        pct(x.score) + '</span></div>' + scoreBar(x.score) +
-        '<div class="vis-parts">' +
-        ['base', 'liquidity', 'quality'].map((k, j) =>
-          '<span>' + ['روند', 'نقدینگی', 'تازگی'][j] + ': ' +
-          pct(x[k]) + '</span>').join('') + '</div>' +
-        '<div class="vis-reason">' + esc(x.reason) + '</div>' +
-        ((x.warnings || []).length
-          ? '<div class="vis-warn">' + esc(x.warnings.join(' ')) + '</div>' : '') +
-        '</div>').join('')
+    ? items.map(x => {
+        const facts = [];
+        if (Number.isFinite(x.change_pct)) {
+          facts.push('تغییر مشاهدهشدهٔ روز: ' + pct(x.change_pct));
+        }
+        if (Number.isFinite(x.value_median_20)) {
+          facts.push('ارزش معاملات ۲۰ روز: ' + fmt(x.value_median_20) + ' ریال');
+        }
+        return '<div class="vis-item"><div class="vis-head"><b>' + esc(x.symbol) +
+          '</b></div>' +
+          '<div class="vis-reason">' + esc(x.reason) + '</div>' +
+          (facts.length ? '<div class="vis-facts">' + facts.map(f =>
+            '<span>' + esc(f) + '</span>').join('') + '</div>' : '') +
+          ((x.warnings || []).length
+            ? '<div class="vis-warn">' + esc(x.warnings.join(' ')) + '</div>' : '') +
+          '</div>';
+      }).join('')
     : '<div class="empty">' + esc(d.notice || 'هیچ نمادهای یافت نشد') + '</div>';
 }
 
 async function loadVisual() {
+  $('vis-result').innerHTML = SKELETON;
+  $('vis-count').textContent = 'در حال محاسبه…';
   try {
     renderVisual(await get('/api/lab/visual?' +
       new URLSearchParams(visualParams()).toString()));
@@ -929,10 +1005,10 @@ async function loadGlobalNews() {
       ? S.newsEvents.map((e, i) =>
           '<div class="news-item" role="button" tabindex="0" data-idx="' + i + '">' +
           '<div class="news-meta">' +
-          '<span class="badge neu">' + esc(e.event_type || 'خبر') + '</span>' +
+          '<span class="badge neu">' + esc(eventLabel(e.event_type)) + '</span>' +
           (e.symbol ? '<span class="badge observe">' + esc(e.symbol) + '</span>' : '') +
-          '<span class="mut">' + esc(e.channel || '') + ' · ' +
-          esc(String(e.posted_at || '').slice(0, 10)) + '</span></div>' +
+          '<span class="mut">' + esc(channelLabel(e.channel)) + ' · ' +
+          esc(newsDate(e.posted_at)) + '</span></div>' +
           '<div class="news-text">' + esc(sentenceCut(e.text, 420)) + '</div></div>').join('')
       : '<div class="empty">رویدادی استخراج نشده است</div>';
     $('global-news').onclick = ev => {
@@ -941,16 +1017,17 @@ async function loadGlobalNews() {
       const item = S.newsEvents[Number(el.dataset.idx)];
       if (!item) return;
       openNewsModal(item.title || item.event_type || 'خبر',
-        '<span class="badge neu">' + esc(item.event_type || 'خبر') + '</span>' +
+        '<span class="badge neu">' + esc(eventLabel(item.event_type)) + '</span>' +
         (item.symbol ? '<span class="badge observe">' + esc(item.symbol) + '</span>' : '') +
         '<span class="badge ' + (item.direction === 'negative' ? 'closed' : 'observe') + '">' +
-        esc(item.direction || 'خنثی') + '</span>' +
-        '<span class="mut">' + esc(item.channel || '') + ' · ' +
+        esc(directionLabel(item.direction)) + '</span>' +
+        '<span class="mut">' + esc(channelLabel(item.channel)) + ' · ' +
         esc(String(item.posted_at || '').slice(0, 16)) + '</span>',
         sentenceCut(item.text), '');
     };
   } catch (e) { $('global-news').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
+
 
 function codalUrl(value) {
   const raw = String(value || '');
@@ -1006,10 +1083,11 @@ async function loadCodalNews() {
 async function loadMarketSymbols() {
   try {
     const d = await get('/api/symbols');
-    const syms = (d.symbols || []).map(s => s.symbol);
+    const syms = (d.symbols || []).filter(x => !x.is_benchmark).map(x => x.symbol);
     $('market-symbol').innerHTML = syms.map(s =>
       '<option value="' + esc(s) + '">' + esc(s) + '</option>').join('');
     if (syms.length && !$('market-symbol').value) $('market-symbol').value = syms[0];
+    if (syms.length) loadMarketDetails();
   } catch (e) { $('market-symbol-note').textContent = e.message; }
 }
 
@@ -1224,22 +1302,47 @@ async function loadScreener() {
         '<p class="note">' + esc(d.notice || '') + '</p>'
       : '<div class="empty">نماد مطابق این فیلتر یافت نشد</div>';
 
-    const heat = $('heatmap');
-    if (heat) {
-      const items = (d.items || []).slice(0, 20);
-      const maxVal = Math.max(...items.map(x => x.value || 0), 1);
-      heat.innerHTML = items.map(x => {
-        const chg = x.change_pct || 0;
-        const strength = Math.min(0.85, 0.25 + Math.abs(chg) / 8);
-        const bg = chg >= 0 ? 'rgba(66,198,176,' + strength + ')'
-                            : 'rgba(192,42,42,' + strength + ')';
-        return '<div class="heat-tile" style="flex-grow:' +
-          Math.max(1, (x.value || 0) / maxVal * 6).toFixed(2) + ';background:' + bg + '">' +
-          '<b>' + esc(x.symbol) + '</b><span class="pct">' +
-          pct(chg / 100) + '</span></div>';
-      }).join('') || '<div class="empty">داده‌ای نیست</div>';
-    }
   } catch (e) { $('screener-msg').textContent = e.message; }
+}
+
+async function loadHeatmap() {
+  const host = $('heatmap');
+  if (!host) return;
+  host.innerHTML = '<div class="empty">در حال محاسبه…</div>';
+  try {
+    let d;
+    try { d = await get('/api/bourse/heatmap'); }
+    catch (e) {
+      // The heatmap route is added without restarting the running container;
+      // until the next image build, derive the same weights from screener.
+      const s = await get('/api/bourse/screener?preset=value&limit=35');
+      const rows = s.items || [];
+      const useEffect = rows.some(r => Math.abs(r.effect_on_index || 0) > 0);
+      const basis = useEffect ? 'effect_on_index' : 'value';
+      const total = rows.reduce((a, r) => a + Math.abs(r[basis] || 0), 0);
+      d = { items: rows.map(r => ({ ...r, weight_basis: basis,
+        weight_pct: total ? Math.abs(r[basis] || 0) / total * 100 : 0 })) };
+    }
+    const items = d.items || [];
+    if (!items.length) { host.innerHTML = '<div class="empty">داده‌ای نیست</div>'; return; }
+    // Square tiles: a 2x2 tile has ~4x the weight of a 1x1 tile, 3x3 ~9x.
+    const avg = items.reduce((a, x) => a + (x.weight_pct || 0), 0) / items.length || 1;
+    host.innerHTML = items.map(x => {
+      const chg = x.change_pct || 0;
+      const strength = Math.min(0.9, 0.28 + Math.abs(chg) / 7);
+      const bg = chg > 0 ? 'rgba(66,198,176,' + strength + ')'
+               : chg < 0 ? 'rgba(192,42,42,' + strength + ')'
+               : 'rgba(150,155,165,.35)';
+      const span = Math.max(1, Math.min(3,
+        Math.round(Math.sqrt((x.weight_pct || 0) / avg))));
+      return '<div class="heat-tile heat-' + span + '" title="' + esc(x.name || x.symbol) +
+        '" style="--heat-bg:' + bg + ';grid-column:span ' + span +
+        ';grid-row:span ' + span + '">' +
+        '<b>' + esc(symLabel(x.symbol)) + '</b>' +
+        '<span class="pct">' + pct(chg / 100) + '</span>' +
+        '<small>سهم: ' + fmt2(x.weight_pct) + '٪</small></div>';
+    }).join('');
+  } catch (e) { host.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
 
 async function loadWatchFlow() {
@@ -1264,8 +1367,8 @@ async function fillSymbolSelect(id) {
   if (!S.symbols.length) {
     try { S.symbols = (await get('/api/symbols')).symbols || []; } catch (e) {}
   }
-  sel.innerHTML = S.symbols.map(x => '<option value="' + esc(x.symbol) + '">' +
-    esc(x.symbol) + '</option>').join('');
+  sel.innerHTML = S.symbols.filter(x => !x.is_benchmark).map(x =>
+    '<option value="' + esc(x.symbol) + '">' + esc(symLabel(x.symbol)) + '</option>').join('');
 }
 
 async function putProfilePayload(payload) {

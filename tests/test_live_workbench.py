@@ -145,8 +145,14 @@ def test_ambiguous_ticker_with_market_context_is_strict():
     assert f and f[0]["confidence"] >= 0.55
 
 
-def test_macro_headline_has_no_symbol():
-    assert symbols.link("دلار در بازار آزاد بالا رفت") == []
+def test_macro_headline_is_only_a_weak_display_link():
+    # Macro words are display-only (live/symbols.py::MACRO): they may label a
+    # news item, but never at the confidence the strict trading gate needs.
+    hits = symbols.link("دلار در بازار آزاد بالا رفت")
+    assert len(hits) == 1
+    assert hits[0]["symbol"] == "USD"
+    assert hits[0]["source"] == "macro"
+    assert hits[0]["confidence"] < 0.55
 
 
 def test_best_confidence_wins_per_symbol():
@@ -278,7 +284,7 @@ def test_news_symbols_rebuild(tmp_path):
     finally:
         symbols.db.connect = orig
     assert out["headlines"] == 3
-    assert out["headlines_linked"] == 2
+    assert out["headlines_linked"] == 3      # فولاد، فارس، و دلار (نمایشی)
     assert out["strict_links"] >= 1
     with db.connect(p) as con:
         rows = con.execute(
@@ -339,7 +345,7 @@ def test_headlines_for_deduplicates_events(tmp_path):
                 " 'neutral','lexicon','lexicon')",
                 (typ, "فولاد" if typ == "halt" else "کگل"))
     with db.connect(p) as con:
-        out = symbols.headlines_for(con, "فولاد", limit=40)
+        out = symbols.headlines_for(con, "فولاد", limit=40, model_only=False)
     assert len(out) == 1
     assert out[0]["event_type"] == "halt"        # same-symbol event preferred
     assert out[0]["symbol_source"] == "lexicon"
@@ -532,7 +538,8 @@ def test_symbols_have_scores_and_history(real_client):
     s = real_client.get("/api/symbols").json()["symbols"]
     assert len(s) >= 20
     assert all("n_bars" in x for x in s)
-    assert any(x["score"] for x in s)
+    # GOLD/USD are display-only benchmarks and deliberately carry no score.
+    assert any(x.get("score") for x in s if not x.get("is_benchmark"))
 
 
 @pytest.mark.realdata
@@ -573,3 +580,23 @@ def test_config_put_validation(client, workbench):
 
     real_after = REAL_SETTINGS.read_bytes() if REAL_SETTINGS.exists() else None
     assert real_after == real_before, "the real configs/user_settings.json changed"
+
+
+def test_headlines_for_hides_legacy_name_links(tmp_path):
+    """A company-name match must not be shown beside a real model link."""
+    p = _temp_db(tmp_path)
+    with db.connect(p) as con:
+        con.execute(
+            "INSERT INTO news_raw (channel,message_id,posted_at,text) VALUES "
+            "('c','m1','2026-12-09','خبر قدیمی'),"
+            "('c','m2','2026-12-10','خبر مدل')")
+        con.executemany(
+            "INSERT INTO news_symbols (channel,message_id,symbol,source,confidence,phrase,impact) "
+            "VALUES ('c',?,'فولاد',?,?,?,?)",
+            [("m1", "company", 0.9, "فولاد مبارکه", None),
+             ("m2", "model", 0.85, "تأیید مدل", "negative")])
+    with db.connect(p) as con:
+        shown = symbols.headlines_for(con, "فولاد", limit=10)
+        all_links = symbols.headlines_for(con, "فولاد", limit=10, model_only=False)
+    assert [r["source"] for r in shown] == ["model"]
+    assert {r["source"] for r in all_links} == {"company", "model"}

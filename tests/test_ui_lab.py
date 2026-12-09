@@ -98,6 +98,10 @@ const OVERVIEW = {meta:{market:'closed', trading_enabled:false,
 const SYMBOLS = {symbols:[{symbol:'فولاد'},{symbol:'وبملت'}]};
 const DETAIL = {symbol:'فولاد', name:'فولاد', ins_code:'x',
   quote:{last:100,close:99,change_pct:0.01},
+  profile:{name:'فولاد مبارکه اصفهان',sector:'فلزات اساسی',
+    summary:'بزرگترین فولادساز کشور است.'},
+  news:[{text:'خبر تست مرتبط با فولاد',source:'company',confidence:0.9,phrase:'فولاد مبارکه',posted_at:'2026-12-05'}],
+  news_strict:1, news_weak:0,
   score:{rank:1,score:0.9,threshold:0.8,gate_passed:true,scorer:'h3'},
   coverage:{candles:60},
   candles:Array.from({length:60},(_,i)=>({date:'2026-01-'+String(i+1).padStart(2,'0'),
@@ -180,6 +184,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const analysis = document.getElementById('review-list').innerHTML;
   openView('charts');
   await wait(300);
+  const profile = document.getElementById('symbol-profile').innerHTML;
+  const symbolNews = document.getElementById('symbol-news').innerHTML;
   const price = document.getElementById('symbol-chart').innerHTML;
   const league = document.getElementById('league-chart').innerHTML;
   const sens = document.getElementById('sens-chart').innerHTML;
@@ -206,7 +212,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const typo = faTypography('نمادها,فولاد پیش تنظیم');
   const typo2 = faTypography('رصداند؛هیچ ۱۴۰۵سال نقل قول');
   const typo3 = faTypography('نمادهای پوشششده ذخیرهشده');
-  console.log('DASHSMIM analysis=' + analysis.length + ' price=' + price.length +
+  console.log('DASHSMIM analysis=' + analysis.length + ' profile=' + profile.length + ' symnews=' + symbolNews.length + ' price=' + price.length +
               ' league=' + league.length + ' sens=' + sens.length +
               ' flow=' + flow.length + ' book=' + book.length +
               ' screener=' + screener.length + ' indicators=' + indicators.length +
@@ -275,7 +281,8 @@ def test_dashboard_markup_and_ids_are_present():
                   "liquidity-importance", "watchlist", "analyze-btn",
                   "analysis-msg", "review-list", "review-empty", "whatif-box",
                   "whatif-entered", "whatif-left", "whatif-note",
-                  "chart-symbol", "symbol-chart", "freshness-panel",
+                  "chart-symbol", "symbol-chart", "symbol-profile",
+                  "symbol-news", "symbol-news-note", "freshness-panel",
                   "market-symbol", "market-load", "market-status",
                   "market-flow", "market-book", "market-holders",
                   "screener-preset", "screener-limit", "screener-run",

@@ -47,6 +47,7 @@ from live import (
     analysis,
     audit,
     benchmark,
+    benchmark_view,
     bourse,
     broker,
     corporate,
@@ -62,6 +63,7 @@ from live import (
     product,
     portfolio,
     profile,
+    profiles,
     runtime,
     scorer,
     strategies,
@@ -90,6 +92,19 @@ _worker: threading.Thread | None = None
 # Startup health is surfaced in /api/overview. A backfill failure used to be
 # swallowed here because backfill() returns {"ok": False} instead of raising.
 _startup: dict = {}
+
+
+def _warmup_scores() -> None:
+    """Import the scoring stack before the first user request.
+
+    CatBoost's first import can take over a minute on a cold container. Doing
+    it in a daemon thread keeps the first dashboard paint from looking frozen.
+    """
+    try:
+        with db.connect() as con:
+            scorer.score(con, prefer=runtime.resolve()["scorer"])
+    except Exception as e:                                        # noqa: BLE001
+        print(f"[warmup] scoring unavailable: {type(e).__name__}: {e}", flush=True)
 
 
 def _forward_loop(stop: threading.Event, seconds: int = 21600) -> None:
@@ -151,6 +166,7 @@ async def lifespan(app: FastAPI):
     _worker.start()
     _forward_worker = threading.Thread(target=_forward_loop, args=(_stop,), daemon=True)
     _forward_worker.start()
+    threading.Thread(target=_warmup_scores, daemon=True).start()
     yield
     _stop.set()
 
@@ -484,12 +500,37 @@ def symbol_list() -> list[dict]:
             d["halted"] = tradability != broker.TRADABILITY_ALLOWED
             d["halt_note"] = why
             d["score"] = scores.get(d["symbol"])
+            prof = profiles.get(d["symbol"])
+            d["sector"] = prof.get("sector")
+            d["summary"] = prof.get("summary")
             out.append(d)
+    for sym in benchmark_view.BENCHMARKS:
+        prof = profiles.get(sym)
+        q = benchmark_view.quote(sym)
+        out.append({"symbol": sym, "name": prof.get("name", sym),
+                    "ins_code": f"benchmark:{sym}", "last": q["last"],
+                    "close": q["close"], "ref": q["ref"], "volume": 0,
+                    "d_even": q["trade_date"], "h_even": None, "state": None,
+                    "change_pct": q["change_pct"], "n_bars": len(benchmark_view._series(sym)),
+                    "n_events": 0,
+                    "n_news": con.execute(
+                        "SELECT COUNT(*) FROM news_symbols WHERE symbol = ?",
+                        (sym,)).fetchone()[0],
+                    "tradability": "benchmark",
+                    "halted": False, "halt_note": "",
+                    "sector": prof.get("sector"), "summary": prof.get("summary"),
+                    "is_benchmark": True})
+    out.sort(key=lambda x: x["symbol"])
     return out
 
 
 def symbol_detail(sym: str, candles: int = 400,
                   min_confidence: float | None = None) -> dict | None:
+    if sym in benchmark_view.BENCHMARKS:
+        return benchmark_view.detail(
+            sym, candles_n=candles,
+            min_confidence=(runtime.resolve()["news_min_confidence"]
+                            if min_confidence is None else min_confidence))
     # None means "use the user's saved setting". An explicit query parameter
     # still overrides it, so tests and power users can ask for any threshold.
     if min_confidence is None:
@@ -543,6 +584,7 @@ def symbol_detail(sym: str, candles: int = 400,
     return {
         "symbol": sym,
         "name": inst["name"],
+        "profile": profiles.get(sym),
         "ins_code": ins,
         "quote": quote,
         "tradability": tradability,
@@ -1248,7 +1290,7 @@ def api_lab_visual(
     limit: int | None = None, liquidity: str | None = None,
     min_liquidity: int | None = None, cost: str | None = None,
 ):
-    """Read-only parameter playground: candidates and score parts, no shadow."""
+    """Read-only playground: explainable candidate facts, no score or rank."""
     try:
         with db.connect() as con:
             translated = analysis.translate(
@@ -1262,17 +1304,15 @@ def api_lab_visual(
     items = []
     for c in report["candidates"]:
         reason, warnings = analysis.reason_for(c)
-        parts = {x["name"]: x["value"] for x in c["ranking_contributions"]}
         items.append({
             "symbol": c["symbol"],
-            "score": c["primary_score"],
-            "base": parts.get("primary_model_or_baseline"),
-            "liquidity": parts.get("liquidity"),
-            "quality": parts.get("data_quality"),
-            "reason": reason, "warnings": warnings,
+            "reason": reason,
+            "warnings": warnings,
             "change_pct": (c.get("evidence") or {}).get("change_pct"),
             "value_median_20": (c.get("evidence") or {}).get("value_median_20"),
         })
+    # Neutral order: alphabetic by symbol. No implied outperformance.
+    items.sort(key=lambda x: x["symbol"])
     return JSONResponse({"ok": True, "view": "visual_lab",
                          "notice": analysis.NOTICE, "as_of": report.get("as_of"),
                          "choices": translated["choices"], "items": items,
@@ -1328,6 +1368,8 @@ def api_bourse_shareholders(symbol: str, limit: int = 5):
 @app.get("/api/bourse/indicators")
 def api_bourse_indicators(symbol: str, days: int = 90):
     """Locally computed technical indicators; display-only, never a signal."""
+    if symbol in benchmark_view.BENCHMARKS:
+        return JSONResponse(benchmark_view.indicators(symbol, days=days))
     return JSONResponse(bourse.indicators(_bourse_symbol(symbol), days=days))
 
 
@@ -1404,6 +1446,11 @@ def api_bourse_screener(preset: str = "gainers", limit: int = 10):
         return JSONResponse(bourse.screener(preset=preset, limit=limit))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/bourse/heatmap")
+def api_bourse_heatmap():
+    return JSONResponse(bourse.heatmap())
 
 
 @app.get("/api/bourse/watch-flow")

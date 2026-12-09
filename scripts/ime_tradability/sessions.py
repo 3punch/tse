@@ -22,7 +22,7 @@ import pandas as pd
 ROOT = None  # set by callers via path
 
 FUNDS_FILE = "data/raw/tgju/ime_funds_all.parquet"
-REF_FILE = "data/raw/tgju/gerami.parquet"
+REF_FILE = "data/raw/tgju/geram18.parquet"
 
 # Monday=0 ... Sunday=6 (pandas convention). The Iranian trading week is Sat–Wed.
 SAT, SUN, MON, TUE, WED, THU, FRI = 5, 6, 0, 1, 2, 3, 4
@@ -169,13 +169,13 @@ def attach_reference(d: pd.DataFrame, root: str = ".") -> pd.DataFrame:
     premium is built per segment, an ffill that carries across a segment
     boundary is harmless — the boundary is cut anyway.
     """
-    ref = pd.read_parquet(f"{root}/{REF_FILE}")["close"].rename("gerami")
+    ref = pd.read_parquet(f"{root}/{REF_FILE}")["close"].rename("gold18")
     ref.index = pd.to_datetime(ref.index)
     ref = ref[~ref.index.duplicated()].sort_index()
     idx = pd.DatetimeIndex(sorted(d["date"].unique()))
     ref_al = ref.reindex(idx).ffill()
     d = d.copy()
-    d["gerami"] = d["date"].map(ref_al)
+    d["gold18"] = d["date"].map(ref_al)
     return d
 
 

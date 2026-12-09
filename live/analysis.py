@@ -169,11 +169,11 @@ def reason_for(candidate: dict) -> tuple[str, list[str]]:
     quality = float(values.get("data_quality") or 0.0)
     parts = []
     if base >= 0.6:
-        parts.append("روند قیمتی اخیر آن قابل توجه است.")
+        parts.append("روند قیمتی اخیر آن در دادههای موجود ثبت شده است.")
     if liq >= 0.6:
-        parts.append("نقدینگی آن قابل بررسی است.")
+        parts.append("نقدینگی آن در سطح تنظیمشده است.")
     if quality == 1.0:
-        parts.append("تازگی اطلاعات آن قابل قبول است.")
+        parts.append("تازگی اطلاعات آن تأیید شده است.")
     if not parts:
         parts.append("بر اساس تنظیمات فعلی در فهرست بررسی قرار گرفت.")
 

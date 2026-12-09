@@ -16,6 +16,7 @@ COPY src/ ./src/
 COPY configs/frozen_rule.yaml ./configs/frozen_rule.yaml
 COPY configs/user_settings.json.example ./configs/user_settings.json.example
 COPY configs/example_rule.json ./configs/example_rule.json
+COPY configs/symbol_profiles.json ./configs/symbol_profiles.json
 COPY scripts/phase1_features.py ./scripts/phase1_features.py
 
 RUN groupadd --system tse && useradd --system --gid tse --create-home tse \

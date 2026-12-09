@@ -51,7 +51,7 @@ _state = {"last_cycle": None, "cycle_n": 0, "last_error": None, "running": False
 
 NEWS_EVERY = 600          # seconds between news refreshes (10 min)
 EVENTS_PER_CYCLE = 80     # bound the LLM work inside one cycle
-NEWS_BUDGET_S = 150       # hard wall-clock ceiling for the whole news tick
+NEWS_BUDGET_S = 240       # hard wall-clock ceiling for the whole news tick
 
 
 def state() -> dict:

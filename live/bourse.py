@@ -308,6 +308,41 @@ def screener(preset: str = "gainers", limit: int = 10) -> dict:
         return _degraded("screener", exc)
 
 
+def heatmap() -> dict:
+    """Market map: size = share of index effect, colour = daily change.
+
+    TSETMC's `effectonIndex` is a signed point contribution, not a weight.
+    For sizing we use its absolute value so a large negative contributor is
+    still a large tile. The displayed `weight_pct` is the share of total
+    absolute index effect within the 33-name tracked universe.
+    """
+    try:
+        rows = _tracked(_watch_rows())
+        use_effect = any(abs(r.get("effect_on_index") or 0) > 0 for r in rows)
+        basis = "effect_on_index" if use_effect else "value"
+        total = sum(abs(r.get(basis) or 0) for r in rows)
+        items = []
+        for r in rows:
+            eff = r.get("effect_on_index") or 0
+            size = abs(r.get(basis) or 0)
+            items.append({
+                "symbol": r["symbol"],
+                "name": r.get("name") or "",
+                "last": r.get("last"),
+                "change_pct": r.get("change_pct"),
+                "effect_on_index": _r(eff),
+                "weight_basis": basis,
+                "weight_pct": _r(size / total * 100) if total else 0.0,
+                "value": r.get("value") or 0,
+                "trades": r.get("trades") or 0,
+            })
+        items.sort(key=lambda x: (x["weight_pct"], abs(x["change_pct"] or 0)), reverse=True)
+        return {"ok": True, "view": "heatmap", "items": items,
+                "notice": _NOTICE, "error": ""}
+    except Exception as exc:                                      # noqa: BLE001
+        return _degraded("heatmap", exc)
+
+
 def watchlist_flow(symbols: list[str] | None = None) -> dict:
     """Real-net flow for the symbols the user follows (display-only)."""
     try:

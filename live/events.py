@@ -29,6 +29,7 @@ import json
 import os
 import re
 import time
+from functools import lru_cache
 from pathlib import Path
 
 import requests
@@ -243,36 +244,96 @@ def is_market_relevant(text: str) -> bool:
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3.5:4b")
 
-SYS_PROMPT = """تحلیل‌گر بازار سرمایه ایران هستی. فقط JSON بده، بدون توضیح.
+# Minimum confidence for a model-produced *display* link. Deliberately higher
+# than the strict lexicon's 0.55: a wrong label in a news tab is still a lie,
+# and the model must prove the word is the headline's subject, not a passing
+# unit or an ordinary noun.
+LINK_MIN_CONFIDENCE = float(os.environ.get("TSE_LINK_MIN_CONFIDENCE", "0.70"))
+
+# Shared by the live extraction prompt and the one-time relink command. These
+# are the two confirmed false-positive modes from production: «خودرو» as an
+# ordinary noun, and «دلار» as the unit of an oil price.
+LINK_RULES = """قواعد پیوند نماد (فقط برای نمایش):
+- دو نوع پیوند مجاز است: (۱) مستقیم: خبر صریحاً دربارهٔ همان company/nماد است؛ (۲) صنعتی: خبر دربارهٔ صنعت، کالا یا رویدادی است که بهطور مادی بر شرکتهای آن صنعت اثر میگذارد. در نوع دوم چند نماد همان صنعت مجازاند.
+- سوژهٔ اصلی خبر مهم است. «تیم فوتبال فولاد»، «باشگاه فولاد» یا «استان فارس» نماد بورسی نیستند. کلمهای که بهصورت تصادفی در متن آمده باشد کافی نیست.
+- «خودرو» تنها وقتی نماد است که خبر صریحاً درباره شرکت خودروساز یا نماد بورسی باشد یا کنار آن «نماد»، «سهم»، «بورس» بیاید. «خودروهای برقی»، «صنعت خودرو»، «خودروساز» و «فروش خودرو» بهتنهایی نمادselfرو نیستند.
+- «فارس»، «پارس»، «شتران»، «تاپیکو»، «بپاس»، «مارون» و «وامید» هم کلمات جغرافیایی/عادیاند (استان فارس، پارس جنوبی، شتران اتوبوس). بدون «نماد»، «سهم»، «بورس» یا نام کامل company کنارشان، نماد نده.
+- «دلار» وقتی واحد پول در قیمت است (مثل «نفت به ۸۸ دلار رسید» یا «۳۰۰۰ دلار») نماد USD نیست. USD تنها وقتی است که خبر درباره نرخ دلار برابر ریال یا بازار ارز ایران باشد: «دلار آزاد»، «نرخ دلار»، «قیمت دلار»، «بازار ارز».
+- «سکه امامی» معادل طلای ۱۸ عیار (GOLD) نیست. GOLD فقط برای «طلای ۱۸ عیار» یا «قیمت طلا» است.
+- اقتصاد جهانی و صنعت: اگر حمله، تحریم، کاهش عرضه یا تغییر قیمت کالایی رخ دهد که صنعت بورسی داخل کشور را بهطور مادی تحت تأثیر قرار میدهد (مثل حمله به کارخانهٔ فولاد، تحریم مس، بستهشدن پالایشگاه)، نمادهای آن صنعت را بده و impact را positive/negative/unknown تعیین کن. جهت را حدس نزن؛ اگر نامشخص است unknown بده.
+- اگر رویداد سیستمیک است (جنگ، تحریم گسترده، بحران ارز، رکود جهانی) که بهطور مادی بر اکثر صنایع اثر میگذارد، میتوانی هر تعداد از نمادهای مجاز را بدهی؛ حتی نزدیک به تمام نمادها. خودت تشخیص بده و تک تک نمادهای تحت تأثیر را بده.
+- اگر رویداد صنعتی است، تمام نمادهای همان صنعت را بده، نه فقط یکی دو تا.
+- اگر مطمئن نیستی خالی بده. دلیل ننویس؛ فقط symbol، confidence و impact بده."""
+
+LINK_EXAMPLES = """نمونههای قطعی:
+- «تیم فوتبال فولاد اصفهان باخت» -> []
+- «آمریکا کارخانه فولاد مبارکه اصفهان را زد» -> فولاد (مستقیم، negative), فخوز, کاوه, کچاد, کگل (غیرمستقیم صنعتی؛ impact هرکدام را با دلیل خودت تعیین کن)
+- «قیمت نفت به ۸۸ دلار رسید» -> USD مطلقاً نماد نیست؛ اگر اثر مادی بر پالایشگاهها دیدی شبندر/شپنا/شتران بده، در غیر این صورت خالی.
+- «فروش خودروهای برقی تهران» -> [] مگر صریحاً ایران خودرو/سایپا.
+- «جنگ گستردهای تمام بازار را تحت تأثیر قرار داد» -> تقریباً تمام نمادها مجازاند؛ impact هرکدام را با دلیل کوتاه تعیین کن.
+"""
+
+@lru_cache(maxsize=1)
+def symbol_context() -> str:
+    """Compact sector/business context for every allowed symbol."""
+    import json as _json
+    from live.config import ROOT
+
+    path = ROOT / "configs" / "symbol_profiles.json"
+    if not path.exists():
+        return ""
+    try:
+        profiles = _json.loads(path.read_text(encoding="utf-8")).get("symbols", {})
+    except Exception:                                    # noqa: BLE001
+        return ""
+    lines = []
+    for sym, p in profiles.items():
+        sector = str(p.get("sector") or "").strip()
+        summary = " ".join(str(p.get("summary") or "").split())[:70]
+        if sector or summary:
+            lines.append(f"- {sym}: {sector} | {summary}")
+    return "\n".join(lines)
+
+
+SYS_PROMPT = """تحلیلگر بازار سرمایه ایران هستی. فقط JSON بده، بدون توضیح.
 
 معیار «مرتبط» بودن را دقیق رعایت کن:
-مرتبط است اگر خبر بتواند قیمت سهام یا شاخص را جابه‌جا کند:
-- هر خبر مستقیم دربارهٔ بورس، سهام، نماد، شاخص، صندوق، عرضه، کدال
+مرتبط است اگر خبر بتواند قیمت سهام یا شاخص را جابهجا کند:
+- هر خبر مستقیم درباره بورس، سهام، نماد، شاخص، صندوق، عرضه، کدال
 - هر خبر کلان اقتصادی: ارز، دلار، طلا، تورم، نرخ بهره، بودجه، نفت، پتروشیمی
-- هر خبر امنیتی و سیاسی که ریسک کل بازار را عوض می‌کند: جنگ، حمله، رزمایش،
-  تحریم، تنش منطقه‌ای، هشدار امنیتی، مذاکرات هسته‌ای
-  (این‌ها مرتبط‌اند چون ریسک کل بازار و نرخ ارز را حرکت می‌دهند)
+- هر خبر امنیتی و سیاسی که ریسک کل بازار را عوض میکند: جنگ، حمله، رزمایش،
+  تحریم، تنش منطقهای، هشدار امنیتی، مذاکرات هستهای
 
 نامرتبط است اگر صرفاً اداری، رفاهی، ورزشی، فرهنگی یا تشریفاتی است:
-- پرداخت مطالبات، وام کشاورزان، طرح‌های عمرانی محلی
-- دیدار و سفر تشریفاتی، گفت‌وگوی تلفنی دیپلماتیک بدون نتیجهٔ اقتصادی
+- پرداخت مطالبات، وام کشاورزان، طرحهای عمرانی محلی
+- دیدار و سفر تشریفاتی، گفتگوی تلفنی دیپلماتیک بدون نتیجه اقتصادی
 - حوادث، جنایت، ورزش، هوا
 
-اگر خبر به بازار سرمایه ایران مربوط نیست:
-{"relevant": false}
+اگر خبر به بازار سرمایه ایران مربوط نیست، دقیقاً برگردان:
+{"relevant": false, "symbols": []}
 
 اگر مربوط است:
-{"relevant": true, "event_type": "...", "symbol": null, "direction": "...", "confidence": 0.0}
+{"relevant": true, "event_type": "...", "symbol": null, "direction": "...",
+ "confidence": 0.0,
+ "symbols": [{"symbol": "...", "confidence": 0.0-1.0,
+              "impact": "positive|negative|unknown"}]}
 
 event_type یکی از: capital_increase, dividend, earnings, halt, price_limit,
 offering, sanction, war, currency, gold, rate, legal_flow, market_move, other
 قاعده capital_increase: فقط افزایش سرمایه ثبتشده شرکت (افزایش سرمایه، تجدید ارزیابی داراییها، سهام جایزه). هرگز آنرا برای «افزایش ظرفیت»، «افزایش تولید»، «بشکه در روز» یا گسترش عملیاتی استفاده نکن؛ آن موارد otherاند.
 direction یکی از: positive, negative, neutral
 
-قاعده مهم برای symbol: فقط یکی از این نماد‌های فارسی را برگردان، دقیقاً همان‌طور که نوشته شده:
+قاعده مهم برای symbol: فقط یکی از نمادهای فارسی زیر را برگردان، دقیقاً همانطور که نوشته شده:
 {tickers}
-اگر خبر به هیچ‌کدام مربوط نیست، symbol را null بگذار. هرگز نماد را به لاتین ننویس."""
+همچنین GOLD و USD مجازاند. اگر خبر به هیچکدام مربوط نیست، symbol را null بگذار. هرگز نماد را به لاتین ننویس.
 
+اطلاعات صنعت و کسبوکار نمادها (برای تشخیص پیوند غیرمستقیم):
+{context}
+
+{focus_rules}
+
+{examples}
+"""
 
 _OLLAMA_TTL = 300.0
 _OLLAMA_STATE: dict = {"ok": None, "ts": 0.0, "reason": ""}
@@ -285,13 +346,13 @@ _OLLAMA_STATE: dict = {"ok": None, "ts": 0.0, "reason": ""}
 # loading") and the model never became resident — every tick repeated the same
 # 52 s attempt and fell back to the lexicon.
 OLLAMA_PROBE_TIMEOUT_S = float(
-    os.environ.get("TSE_OLLAMA_PROBE_TIMEOUT_S", "90"))
+    os.environ.get("TSE_OLLAMA_PROBE_TIMEOUT_S", "300"))
 # News ticks are 600 s apart. A 5 m default (and the old 10 m probe value) let
 # the model unload between ticks, forcing a cold load every time.
 OLLAMA_KEEP_ALIVE = os.environ.get("TSE_OLLAMA_KEEP_ALIVE", "30m")
 # Hard ceiling for a single extraction request, and the floor of remaining
 # budget below which we will not start another headline.
-EVENTS_REQUEST_TIMEOUT_S = 30.0
+EVENTS_REQUEST_TIMEOUT_S = 180.0
 EVENTS_MIN_ITEM_S = 12.0
 # Reserved for the final database write and cleanup.
 EVENTS_WRITE_MARGIN_S = 10.0
@@ -360,6 +421,61 @@ def ollama_available(force: bool = False) -> bool:
     return ok
 
 
+def normalise_model_links(raw, *, text: str = "", max_links: int | None = None) -> list[dict]:
+    """Validate model-proposed display links against hard guards.
+
+    The model proposes; this function disposes. A symbol must be allowed,
+    confident, and -- for ambiguous tickers and benchmarks -- supported by the
+    headline itself. This is what stops «استان فارس» becoming فارس, «پارس
+    جنوبی» becoming پارس, and a dollar amount becoming USD.
+    """
+    from live.config import BENCHMARKS, UNIVERSE
+
+    allowed = set(UNIVERSE) | set(BENCHMARKS)
+    out: list[dict] = []
+    if not isinstance(raw, list):
+        return out
+    t = _normalise(text)
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        sym = item.get("symbol")
+        if sym not in allowed:
+            continue
+        try:
+            conf = float(item.get("confidence") or 0.0)
+        except (TypeError, ValueError):
+            continue
+        if conf < LINK_MIN_CONFIDENCE:
+            continue
+        if text:
+            # A model may be confidently wrong about a word that is also a
+            # place, a product or a unit. Keep the strict trading gate here:
+            # display links must not be looser than the engine's own rule.
+            if sym in AMBIGUOUS and not trusted_symbol(text, sym):
+                continue
+            if sym == "USD":
+                fx_terms = ("دلار آزاد", "نرخ دلار", "قیمت دلار", "بازار ارز",
+                            "ریال", "دلار تهران", "دلار در بازار")
+                if not any(_has_word(t, _normalise(k)) for k in fx_terms):
+                    continue
+            if sym == "GOLD":
+                gold_terms = ("طلای ۱۸ عیار", "طلای 18 عیار", "قیمت طلا",
+                              "گرم طلا", "طلای داخلی", "بازار طلا")
+                if not any(_has_word(t, _normalise(k)) for k in gold_terms):
+                    continue
+        reason = str(item.get("reason") or "مدل")[:80]
+        impact = str(item.get("impact") or "unknown").lower()
+        if impact not in ("positive", "negative", "unknown"):
+            impact = "unknown"
+        out.append({"symbol": sym, "source": "model",
+                    "confidence": round(min(conf, 0.95), 2),
+                    "impact": impact, "phrase": reason})
+        if len(out) >= (max_links or len(allowed)):
+            break
+    return out
+
+
 def extract_ollama(text: str) -> list[dict]:
     """Model-backed extraction. Raises on failure so the caller can fall back."""
     from live.config import UNIVERSE
@@ -370,10 +486,13 @@ def extract_ollama(text: str) -> list[dict]:
         "format": "json",
         "think": False,
         "keep_alive": OLLAMA_KEEP_ALIVE,
-        "options": {"temperature": 0, "num_predict": 160},
+        "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 4096},
         "messages": [
             {"role": "system",
-             "content": SYS_PROMPT.replace("{tickers}", "، ".join(UNIVERSE))},
+             "content": SYS_PROMPT.replace("{focus_rules}", LINK_RULES)
+             .replace("{context}", symbol_context())
+             .replace("{examples}", LINK_EXAMPLES)
+             .replace("{tickers}", "، ".join(list(UNIVERSE) + ["GOLD", "USD"]))},
             {"role": "user", "content": text[:1500]},
         ],
     }
@@ -384,7 +503,9 @@ def extract_ollama(text: str) -> list[dict]:
     try:
         d = json.loads(content)
     except json.JSONDecodeError:
+        _TRACE["links"] = []
         return []
+    _TRACE["links"] = normalise_model_links(d.get("symbols"), text=text)
     if not d.get("relevant"):
         return []
 
@@ -420,6 +541,16 @@ AMBIGUOUS = {"فارس", "خودرو", "پارس", "بپاس", "مارون", "ش
 STRONG_MARKET = ["بورس", "فرابورس", "سهام", "سهم", "نماد", "شاخص",
                  "بازار سرمایه", "کدال", "مجمع", "کارگزاری"]
 
+# A market word within 70 characters is NOT enough for the worst offenders:
+# «صنعت خودرو در بورس» and «صندوق بخشی خودرو» both pass that test while being
+# about the sector, not the listed company. These anchors must be present too.
+TICKER_ANCHORS: dict[str, tuple[str, ...]] = {
+    "خودرو": ("نماد خودرو", "#خودرو", "ایران خودرو", "شرکت خودرو",
+              "سهم خودرو", "نماد معاملاتی خودرو"),
+    "فارس": ("نماد فارس", "#فارس", "سهم فارس", "شرکت فارس"),
+    "پارس": ("نماد پارس", "#پارس", "سهم پارس", "شرکت پارس"),
+}
+
 
 def trusted_symbol(text: str, sym: str | None, window: int = 70) -> str | None:
     """Return sym only if it is safe to attach to this headline."""
@@ -431,6 +562,9 @@ def trusted_symbol(text: str, sym: str | None, window: int = 70) -> str | None:
 
     # Ambiguous: require a market term close to the ticker, so "بورس تهران"
     # does not become شتران and "خودرو‌های برقی" does not become خودرو.
+    anchors = TICKER_ANCHORS.get(sym)
+    if anchors and not any(_has_word(t, _normalise(a)) for a in anchors):
+        return None
     needle = _normalise(sym)
     for m in re.finditer(re.escape(needle), t):
         lo, hi = max(0, m.start() - window), min(len(t), m.end() + window)
@@ -545,7 +679,7 @@ def extract_llm(text: str, llm=None) -> list[dict]:
 # `news_backend="auto"` used to be indistinguishable from "the model worked":
 # the pipeline reported success while silently running the regex lexicon for
 # eleven days. This records the truth per call; `run_detailed()` aggregates it.
-_TRACE: dict = {"backend": None, "reason": ""}
+_TRACE: dict = {"backend": None, "reason": "", "links": None}
 
 
 def _trace(backend: str, reason: str = "") -> None:
@@ -583,6 +717,7 @@ def extract(text: str, backend: str = "auto") -> list[dict]:
     which backend genuinely ran.
     """
     reason = ""
+    _TRACE["links"] = None
     if backend in ("auto", "ollama"):
         if ollama_available():
             try:
@@ -688,7 +823,7 @@ def _run_batch(backend: str, limit: int, deadline: float | None,
             seen_fingerprints.add(fingerprint)
             continue
         seen_fingerprints.add(fingerprint)
-        _TRACE["backend"], _TRACE["reason"] = None, ""
+        _TRACE["backend"], _TRACE["reason"], _TRACE["links"] = None, "", None
         try:
             evs = extract(r["text"], backend)
             links = link_symbols(r["text"])
@@ -696,6 +831,12 @@ def _run_batch(backend: str, limit: int, deadline: float | None,
             evs, links = [], []
         used = _TRACE["backend"] or "unknown"
         reason = _TRACE["reason"]
+        # Model-backed extraction already asked the same question in one call.
+        # Use its validated display links when present; the regex linker stays
+        # the fallback for lexicon runs, failed inference and older tests.
+        model_links = _TRACE.get("links")
+        if used in ("ollama", "llm") and model_links is not None:
+            links = model_links
         backends[used] = backends.get(used, 0) + 1
         if reason:
             fallback_reason = reason
@@ -727,10 +868,11 @@ def _run_batch(backend: str, limit: int, deadline: float | None,
             for h in links:
                 con.execute(
                     "INSERT OR REPLACE INTO news_symbols "
-                    "(channel,message_id,symbol,source,confidence,phrase) "
-                    "VALUES (?,?,?,?,?,?)",
+                    "(channel,message_id,symbol,source,confidence,phrase,impact) "
+                    "VALUES (?,?,?,?,?,?,?)",
                     (r["channel"], r["message_id"], h["symbol"],
-                     h["source"], h["confidence"], h["phrase"]))
+                     h["source"], h["confidence"], h["phrase"],
+                     h.get("impact")))
 
             for ev in evs:
                 # Backends are ollama / llm / lexicon. Both model-backed paths

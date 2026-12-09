@@ -43,6 +43,7 @@ def temp_db(tmp_path, monkeypatch):
 def _reset_ollama_state():
     events._OLLAMA_STATE.update(ok=None, ts=0.0, reason="")
     events._TRACE["backend"], events._TRACE["reason"] = None, ""
+    events._TRACE["links"] = None
     events._BUDGET["deadline"] = None
     yield
     events._OLLAMA_STATE.update(ok=None, ts=0.0, reason="")
@@ -498,3 +499,61 @@ def test_events_with_an_event_row_are_never_reprocessed(temp_db, monkeypatch):
 
     again = events.run_detailed("auto", limit=5)
     assert again["processed"] == 0     # e.id IS NULL no longer matches
+
+
+def test_model_link_guards_reject_unit_and_generic_word():
+    oil = [{"symbol": "USD", "confidence": 0.95, "reason": "دلار"}]
+    car = [{"symbol": "خودرو", "confidence": 0.95, "reason": "خودرو"}]
+    assert events.normalise_model_links(oil, text="قیمت نفت به ۸۸ دلار رسید") == []
+    assert events.normalise_model_links(car, text="خودروهای برقی عرضه شد") == []
+    ok = events.normalise_model_links(
+        car, text="نماد خودرو در بورس تهران متوقف شد")
+    assert ok and ok[0]["symbol"] == "خودرو"
+
+
+def test_model_links_are_written_to_news_symbols(temp_db, monkeypatch):
+    monkeypatch.setattr(events, "ollama_available", lambda force=False: True)
+
+    def fake_extract(text):
+        events._TRACE["backend"] = "ollama"
+        events._TRACE["reason"] = ""
+        events._TRACE["links"] = [{
+            "symbol": "USD", "source": "model", "confidence": 0.9,
+            "phrase": "دلار آزاد", "impact": "negative"}]
+        return []
+
+    monkeypatch.setattr(events, "extract_ollama", fake_extract)
+    with db.session() as con:
+        _seed(con, 1, text="دلار آزاد بالا رفت")
+    events.run_detailed("auto", limit=5)
+    with db.connect() as con:
+        rows = con.execute(
+            "SELECT symbol, source, confidence, impact FROM news_symbols").fetchall()
+    assert len(rows) == 1
+    assert rows[0]["symbol"] == "USD" and rows[0]["source"] == "model"
+    assert rows[0]["impact"] == "negative"
+
+
+def test_clean_links_removes_legacy_false_positives(temp_db):
+    from live import symbols
+
+    with db.session() as con:
+        _seed(con, 3)
+        con.execute(
+            "INSERT INTO news_symbols (channel,message_id,symbol,source,confidence,phrase)"
+            " VALUES ('sena','m0','USD','macro',0.45,'دلار'),"
+            "('sena','m1','فارس','ticker_weak',0.25,'فارس'),"
+            "('sena','m2','فولاد','company',0.9,'فولاد مبارکه')")
+    out = symbols.clean_deterministic_links(verbose=False)
+    assert out["checked"] == 3 and out["removed"] == 2
+    with db.connect() as con:
+        left = [r[0] for r in con.execute("SELECT symbol FROM news_symbols")]
+    assert left == ["فولاد"]
+
+
+def test_symbol_context_carries_sector_information():
+    ctx = events.symbol_context()
+    assert "فولاد: فلزات اساسی" in ctx
+    assert "کاوه: فلزات اساسی" in ctx
+    assert "صنعتی" in events.LINK_RULES
+    assert "فولاد مبارکه" in events.LINK_EXAMPLES

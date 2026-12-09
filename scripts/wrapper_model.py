@@ -1,12 +1,12 @@
 """Wrapper model on 13 years of TGJU data (2013-07 .. 2026-10).
 
 coin = sekee (Emami, 7.3197 g fine gold)
-18k  = gerami (per gram, 0.750 fine)
+18k  = geram18 (per gram, 0.750 fine)
 
 Both are quoted rial prices, so the relative value is unit-free once normalised
 per gram of fine gold:
 
-    ratio  = (coin / 7.3197) / (gerami / 0.750)
+    ratio  = (coin / 7.3197) / (geram18 / 0.750)
     spread = log(ratio)
 
 Hold the coin when the spread is rising (momentum) or cheap (value); otherwise
@@ -25,7 +25,7 @@ G18_FINE = 0.750
 
 def load() -> pd.DataFrame:
     coin = pd.read_parquet("data/raw/tgju/sekee.parquet")["close"].rename("coin")
-    g18 = pd.read_parquet("data/raw/tgju/gerami.parquet")["close"].rename("g18")
+    g18 = pd.read_parquet("data/raw/tgju/geram18.parquet")["close"].rename("g18")
     d = pd.concat([coin, g18], axis=1).dropna()
     d = d[d.index >= "2013-07-22"]
     d["ratio"] = (d["coin"] / COIN_FINE) / (d["g18"] / G18_FINE)

@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>همراه سرمایه — ابزار رصد بورس</title>
 <link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icons/icon-192.png">
 <meta name="theme-color" content="#0b1017">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-<link rel="stylesheet" href="/static/app.css?v=20261208mvp8">
-<link rel="stylesheet" href="/static/dashboard.css?v=20261208mvp8">
+<link rel="stylesheet" href="/static/app.css?v=20261209mvp29">
+<link rel="stylesheet" href="/static/dashboard.css?v=20261209mvp29">
 </head>
 <body>
 <div class="shell dash-shell">
@@ -20,7 +21,7 @@
         <small>داشبورد رصد و بررسی · فقط کاغذی</small>
       </div>
     </div>
-    <nav class="dash-nav" id="dash-nav">
+    <nav class="dash-nav" id="dash-nav" aria-label="ناوبری اصلی">
       <button data-view="analysis" class="active">تحلیل من</button>
       <button data-view="charts">نمودارها</button>
       <button data-view="market">بازار</button>
@@ -40,7 +41,15 @@
 
     <!-- ============ analysis ============ -->
     <section class="dash-view active" id="section-analysis">
-      <div class="hero-note" id="analysis-notice">—
+      <header class="view-head">
+        <div class="view-head-main">
+          <span class="view-kicker">رصد و بررسی</span>
+          <h1>تحلیل من</h1>
+          <p>فهرست نمادها را با تنظیمات ساده ببینید و دلیل هر ردیف را بخوانید.</p>
+        </div>
+        <div class="view-head-aside"><span class="view-chip">فقط کاغذی</span></div>
+      </header>
+      <div class="hero-note info" id="analysis-notice">—
         <span id="analysis-notice-text"></span>
       </div>
 
@@ -63,7 +72,7 @@
                   <option value="high">بالا</option>
                 </select>
               </label>
-              <label>سختگیری امتیاز
+              <label>سختگیری فیلتر
                 <select id="vis-score">
                   <option value="easy">آسان</option>
                   <option value="normal" selected>معمولی</option>
@@ -110,8 +119,9 @@
         </div>
 
         <div class="glass">
-          <div class="card-head"><h2>نمادهای متناسب با تنظیمات</h2><span class="note" id="vis-count"></span></div>
-          <div class="card-body" id="vis-result"><div class="empty"> هنوز اجرایی نشده است</div></div>
+          <div class="card-head"><h2>نماد‌های تحت بررسی</h2><span class="note" id="vis-count"></span></div>
+          <div class="card-body" id="vis-result"><div class="skeleton"><i></i><i></i><i></i></div></div>
+          <p class="note">ترتیب نماد‌ها فقط برای مرور است و دلالت بر برتری، توصیه یا پیشبینی سود ندارد.</p>
         </div>
       </div>
 
@@ -153,7 +163,7 @@
                 <option value="long">بلند</option>
               </select>
             </label>
-            <label>سختگیری امتیاز
+            <label>سختگیری فیلتر
               <select id="score-strictness">
                 <option value="easy">آسان</option>
                 <option value="normal" selected>معمولی</option>
@@ -204,9 +214,10 @@
 
       <div class="dash-grid">
         <div class="glass">
-          <div class="card-head"><h2>نماد‌های قابل بررسی</h2><span class="note" id="review-count"></span></div>
-          <div class="card-body" id="review-list"><div class="loading">در حال بارگذاری…</div></div>
+          <div class="card-head"><h2>نماد‌های تحت بررسی</h2><span class="note" id="review-count"></span></div>
+          <div class="card-body" id="review-list"><div class="skeleton"><i></i><i></i><i></i></div></div>
           <div class="empty" id="review-empty" style="display:none"></div>
+          <p class="note">فهرست فقط بر اساس تنظیمات شماست؛ ترتیب آن دلالت بر برتری یا توصیه ندارد.</p>
         </div>
         <div class="glass">
           <div class="card-head"><h2>اگر تنظیم را عوض کنم؟</h2><span class="note" id="whatif-setting"></span></div>
@@ -231,6 +242,14 @@
 
     <!-- ============ charts ============ -->
     <section class="dash-view" id="section-charts">
+      <header class="view-head">
+        <div class="view-head-main">
+          <span class="view-kicker">روند و اندیکاتور</span>
+          <h1>قیمت و نمودارها</h1>
+          <p>قیمت، اندیکاتورها و عملکرد نسبی نماد را در یک نگاه دنبال کنید.</p>
+        </div>
+        <div class="view-head-aside"><span class="view-chip">آخرین جلسه</span></div>
+      </header>
       <div class="glass">
         <div class="card-head"><h2>قیمت و رتبهٔ نماد</h2><span class="note" id="symbol-chart-note"></span></div>
         <div class="card-body">
@@ -248,12 +267,18 @@
             <label class="chk"><input type="checkbox" id="overlay-sma" checked> میانگین ۲۰</label>
             <label class="chk"><input type="checkbox" id="overlay-bb"> باند بولینگر</label>
           </div>
+          <div class="symbol-profile" id="symbol-profile"></div>
           <div class="dash-kpis" id="symbol-kpis"></div>
           <div class="chart-wrap">
             <div class="chart-tip" id="chart-tip"></div>
             <div id="symbol-chart"></div>
           </div>
         </div>
+      </div>
+
+      <div class="glass">
+        <div class="card-head"><h2>خبرهای مرتبط با نماد</h2><span class="note" id="symbol-news-note"></span></div>
+        <div class="card-body" id="symbol-news"><div class="empty">برای نماد انتخابی خبری ثبت نشده است.</div></div>
       </div>
 
       <div class="dash-grid">
@@ -283,6 +308,14 @@
 
     <!-- ============ market ============ -->
     <section class="dash-view" id="section-market">
+      <header class="view-head">
+        <div class="view-head-main">
+          <span class="view-kicker">زنده</span>
+          <h1>نبض بازار</h1>
+          <p>جریان پول، دفتر سفارش و وضعیت نمادها فقط برای رصد نمایش داده میشود.</p>
+        </div>
+        <div class="view-head-aside"><span class="view-chip">۳۳ نماد</span></div>
+      </header>
       <div class="hero-note"> اطلاعات لحظهای بازار و جزئیات نماد، فقط برای رصد است؛
         وارد رتبه‌بندی نمیشود و توصیهٔ خرید یا فروش نیست. مقادیر تخمینی برچسب میخورند.
       </div>
@@ -324,8 +357,8 @@
           <div class="card-body"><div id="breadth-chart"></div></div>
         </div>
         <div class="glass">
-          <div class="card-head"><h2>نقشهٔ حرارتی بازار</h2><span class="note">اندازه = ارزش معاملات</span></div>
-          <div class="card-body"><div id="heatmap"></div></div>
+          <div class="card-head"><h2>نقشهٔ حرارتی بازار</h2><span class="note">اندازه = سهم (اثر شاخص / ارزش معاملات) · رنگ = تغییر روز</span></div>
+          <div class="card-body"><div id="heatmap" class="heatmap"></div></div>
         </div>
       </div>
 
@@ -385,6 +418,14 @@
 
     <!-- ============ sandbox ============ -->
     <section class="dash-view" id="section-sandbox">
+      <header class="view-head">
+        <div class="view-head-main">
+          <span class="view-kicker">آزمایشگاه</span>
+          <h1>محیط اسکریپت‌نویسی</h1>
+          <p>قاعده یا اسکریپت بنویسید و نتیجه را بهصورت کاغذی بررسی کنید.</p>
+        </div>
+        <div class="view-head-aside"><span class="view-chip">تأییدنشده</span></div>
+      </header>
       <div class="hero-note">محیط اسکریپت‌نویسی: قاعدهٔ JSON/YAML یا اسکریپت پایتون بنویسید،
         اعتبارسنجی و اجرا کنید. تمام خروجیها پژوهشی و تأییدنشدهاند و هیچ سفارش واقعی ثبت نمیکنند.
       </div>
@@ -456,9 +497,17 @@
 
     <!-- ============ news ============ -->
     <section class="dash-view" id="section-news">
+      <header class="view-head">
+        <div class="view-head-main">
+          <span class="view-kicker">اخبار</span>
+          <h1>جریان خبر و کدال</h1>
+          <p>رویدادها و اطلاعیهها را همراه متن کامل و لینک اصل ببینید.</p>
+        </div>
+        <div class="view-head-aside"><span class="view-chip">متن کامل</span></div>
+      </header>
       <div class="hero-note" id="news-notice"></div>
       <div class="glass">
-        <div class="card-head"><h2>جریان اخبار و رویداد‌ها</h2><span class="note" id="news-count"></span></div>
+        <div class="card-head"><h2>جریان اخبار و رویدادها</h2><span class="note" id="news-count"></span></div>
         <div class="card-body" id="global-news"></div>
       </div>
 
@@ -505,7 +554,7 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
   }
 </script>
-<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261208mvp8"></script>
-<script src="/static/app.js?v=20261208mvp8"></script>
+<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261209mvp29"></script>
+<script src="/static/app.js?v=20261209mvp29"></script>
 </body>
 </html>

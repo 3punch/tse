@@ -73,7 +73,7 @@ def premium_by_segment(close: pd.Series, ref: pd.Series,
 
 
 def premium_from_frame(df: pd.DataFrame, price_col: str = "close",
-                       ref_col: str = "gerami",
+                       ref_col: str = "gold18",
                        forced: list[pd.Timestamp] | None = None,
                        **kw) -> pd.DataFrame:
     """Convenience wrapper for a single fund's frame (already one row per session)."""

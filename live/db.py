@@ -254,6 +254,7 @@ CREATE TABLE IF NOT EXISTS news_symbols (
     source      TEXT NOT NULL,
     confidence  REAL NOT NULL,
     phrase      TEXT,
+    impact      TEXT,
     PRIMARY KEY (channel, message_id, symbol)
 );
 CREATE INDEX IF NOT EXISTS ix_news_symbols_symbol ON news_symbols(symbol);
@@ -310,6 +311,9 @@ def init(path: Path | str = DB_PATH) -> None:
         ev_cols = {r[1] for r in con.execute("PRAGMA table_info(events)")}
         if "symbol_source" not in ev_cols:
             con.execute("ALTER TABLE events ADD COLUMN symbol_source TEXT")
+        ns_cols = {r[1] for r in con.execute("PRAGMA table_info(news_symbols)")}
+        if "impact" not in ns_cols:
+            con.execute("ALTER TABLE news_symbols ADD COLUMN impact TEXT")
 
 
 @contextmanager

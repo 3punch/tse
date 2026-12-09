@@ -24,7 +24,7 @@ def test_mvp_branding_and_four_tabs():
     assert 'id="lab-editor"' in sandbox and 'id="lab-run"' in sandbox
     assert "همراه سرمایه" in html
     assert api.app.title.startswith("همراه سرمایه")
-    assert "v=20261208mvp8" in html
+    assert "v=20261209mvp29" in html
 
 
 def test_mvp_visual_controls_live_in_analysis():
@@ -65,8 +65,9 @@ def test_delivery_docs_exist_without_secret():
 
 def test_delivery_archive_has_no_secrets():
     import zipfile
-    archive = ROOT / "همراه_سرمایه_MVP_2026-12-08.zip"
-    assert archive.exists()
+    archives = sorted(ROOT.glob("همراه_سرمایه_MVP_*.zip"))
+    assert archives, "delivery archive is missing"
+    archive = archives[-1]
     names = zipfile.ZipFile(archive).namelist()
     assert "START.txt" in names and "HANDOVER.md" in names
     assert not any("session_secret" in n or n.endswith(".env") for n in names)
@@ -84,7 +85,10 @@ def test_visual_lab_is_read_only_preview(monkeypatch, tmp_path):
     assert d["ok"] and d["view"] == "visual_lab"
     assert isinstance(d["items"], list) and len(d["items"]) <= 3
     for item in d["items"]:
-        assert set(("symbol", "score", "base", "liquidity", "quality", "reason")) <= set(item)
+        assert set(("symbol", "reason", "warnings")) <= set(item)
+        assert not ({"score", "base", "liquidity", "quality"} & set(item))
+    symbols = [x["symbol"] for x in d["items"]]
+    assert symbols == sorted(symbols)
 
 
 def test_sandbox_has_json_and_python_examples():
@@ -147,3 +151,70 @@ def test_traded_symbols_label_has_half_space():
     js = (ROOT / "live" / "static" / "app.js").read_text(encoding="utf-8")
     assert "معاملهشده" not in js
     assert "معامله\u200cشده" in js
+
+
+def test_professional_ui_tokens_and_view_headers():
+    html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
+    css = (ROOT / "live" / "static" / "dashboard.css").read_text(encoding="utf-8")
+    login = (ROOT / "live" / "static" / "login.html").read_text(encoding="utf-8")
+    assert html.count('class="view-head"') == 5
+    assert 'aria-label="ناوبری اصلی"' in html
+    assert "--ui-radius-xl" in css and ".view-head h1" in css
+    assert "prefers-reduced-motion" in css
+    assert 'class="login-shell"' in login and 'aria-live="polite"' in login
+
+
+def test_loading_states_are_professional():
+    html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
+    js = (ROOT / "live" / "static" / "app.js").read_text(encoding="utf-8")
+    css = (ROOT / "live" / "static" / "dashboard.css").read_text(encoding="utf-8")
+    assert html.count('class="skeleton"') >= 2
+    assert "const SKELETON" in js
+    assert "@keyframes skeleton-slide" in css
+
+
+def test_news_meta_and_market_details_are_localised():
+    js = (ROOT / "live" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "const EVENT_LABEL" in js and "sanction: 'تحریم'" in js
+    assert "const CHANNEL_LABEL" in js and "mehrnews: 'مه نیوز'" in js
+    assert "const DIRECTION_LABEL" in js
+    assert "if (syms.length) loadMarketDetails();" in js
+
+
+def test_favicon_is_declared():
+    for name in ("index.html", "login.html"):
+        html = (ROOT / "live" / "static" / name).read_text(encoding="utf-8")
+        assert 'rel="icon"' in html and '/static/icons/icon-192.png' in html
+
+
+def test_no_score_or_rank_in_product_ui():
+    js = (ROOT / "live" / "static" / "app.js").read_text(encoding="utf-8")
+    html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
+    assert "scoreBar" not in js
+    assert "review-rank" not in js
+    assert "x.score" not in js
+    assert "vis-score" in js  # the saved strictness setting id remains
+    assert "دلالت بر برتری" in html
+
+
+def test_symbol_profile_ui_is_wired():
+    html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
+    js = (ROOT / "live" / "static" / "app.js").read_text(encoding="utf-8")
+    assert 'id="symbol-profile"' in html
+    assert "const prof = d.profile || {};" in js
+    assert "['وضعیت', d.halted ? 'توقف' : 'عادی'" in js
+    assert "['رتبه'" not in js
+
+
+def test_gold_and_usd_are_display_instruments():
+    from live.config import BENCHMARKS
+    from live import profiles
+    assert set(BENCHMARKS) == {"GOLD", "USD"}
+    for sym in BENCHMARKS:
+        assert profiles.get(sym)["benchmark"] is True
+        assert profiles.get(sym)["summary"]
+    js = (ROOT / "live" / "static" / "app.js").read_text(encoding="utf-8")
+    html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
+    assert "renderSymbolNews(d)" in js
+    assert "is_benchmark" in js
+    assert 'id="symbol-news"' in html

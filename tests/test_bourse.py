@@ -191,3 +191,20 @@ def test_endpoints_and_validation(monkeypatch):
     assert client.get("/api/bourse/indicators", params={"symbol": "bad"}).status_code == 422
     assert client.get("/api/bourse/index").status_code == 200
     assert client.get("/api/bourse/supervisor", params={"symbol": "فولاد"}).status_code == 200
+
+
+def test_heatmap_weights_by_absolute_index_effect(monkeypatch):
+    rows = [
+        {"symbol": "فولاد", "name": "فولاد مبارکه", "last": 100, "change_pct": 2.4,
+         "effect_on_index": 60.0, "value": 10_000, "trades": 10},
+        {"symbol": "کاوه", "name": "فولاد کاوه", "last": 80, "change_pct": -1.2,
+         "effect_on_index": -40.0, "value": 5_000, "trades": 8},
+    ]
+    monkeypatch.setattr(bourse, "_watch_rows", lambda: rows)
+    out = bourse.heatmap()
+    assert out["ok"] and out["view"] == "heatmap"
+    items = {x["symbol"]: x for x in out["items"]}
+    assert items["فولاد"]["weight_pct"] == 60.0
+    assert items["کاوه"]["weight_pct"] == 40.0
+    assert items["فولاد"]["change_pct"] > 0 > items["کاوه"]["change_pct"]
+    assert "score" not in str(out) and "signal" not in str(out)

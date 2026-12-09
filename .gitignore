@@ -164,3 +164,7 @@ reports/evaluation/
 *.bak-*
 *.bak
 !reports/tg_sentiment_month.parquet
+
+# Local UI state and verification screenshots are not part of the source tree.
+runtime_config/dashboard_profile.json
+ui_heatmap_*.png

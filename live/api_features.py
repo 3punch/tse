@@ -37,7 +37,7 @@ from live import alerts as alerts_mod
 from live import bars as bars_mod
 from live import features_ta as ft
 from live import screener as screener_mod
-from live.config import ROOT, UNIVERSE
+from live.config import BARS_DIR, ROOT, UNIVERSE, product_universe
 
 router = APIRouter()
 
@@ -50,7 +50,16 @@ ALERT_LOG_PATH = Path(os.environ.get(
     "TSE_ALERT_LOG_PATH", ROOT / "runtime_config" / "alert_log.json"))
 
 MAX_RULES = 200
-MAX_WATCHLIST = len(UNIVERSE)
+MAX_WATCHLIST = 200  # the grown universe is 150+; do not tie a cap to a constant
+
+
+def _universe() -> list[str]:
+    """Symbols the product can serve: frozen UNIVERSE + whatever is stored.
+
+    Kept behind a function because it is read from disk, and a module-level
+    snapshot would go stale the moment a refresh writes a new store.
+    """
+    return product_universe()
 
 NOTICE = ("داده از انبار محلی خوانده می‌شود و ممکن است کهنه باشد؛ تاریخ هر ردیف "
           "کنارش آمده است. هیچ‌کدام از این خروجی‌ها توصیهٔ خرید یا فروش نیست.")
@@ -87,7 +96,7 @@ def _write_json(path: Path, payload) -> None:
 
 
 def _require_symbol(symbol: str) -> str:
-    if symbol not in UNIVERSE:
+    if symbol not in _universe():
         raise HTTPException(status_code=422, detail="symbol: not in the live universe")
     return symbol
 
@@ -113,7 +122,7 @@ def api_bars_store_health():
         "newest_mtime": (datetime.fromtimestamp(newest).isoformat(timespec="seconds")
                          if newest else None),
         "timeframes": sorted(bars_mod.TIMEFRAMES),
-        "universe": len(UNIVERSE),
+        "universe": len(_universe()),
         "notice": NOTICE,
     })
 
@@ -274,7 +283,7 @@ def _load_watchlist() -> list[str]:
     out = []
     for s in (raw or []):
         s = str(s).strip()
-        if s in UNIVERSE and s not in out:
+        if s in _universe() and s not in out:
             out.append(s)
     return out[:MAX_WATCHLIST]
 
@@ -301,7 +310,7 @@ async def api_watchlist_put(payload: dict):
     clean, errors = [], []
     for s in raw:
         s = str(s).strip()
-        if s not in UNIVERSE:
+        if s not in _universe():
             errors.append(f"unknown symbol: {s}")
             continue
         if s not in clean:
@@ -326,7 +335,7 @@ def _load_rules() -> list[alerts_mod.Rule]:
     out = []
     for item in (raw or [])[:MAX_RULES]:
         try:
-            out.append(alerts_mod.validate(item, UNIVERSE))
+            out.append(alerts_mod.validate(item, _universe()))
         except alerts_mod.RuleError:
             continue                       # a saved rule that no longer validates
     return out
@@ -354,7 +363,7 @@ async def api_alert_rules_put(payload: dict):
     clean, errors = [], []
     for item in raw:
         try:
-            clean.append(alerts_mod.validate(item, UNIVERSE).to_dict())
+            clean.append(alerts_mod.validate(item, _universe()).to_dict())
         except alerts_mod.RuleError as exc:
             errors.append(str(exc))
     if errors:

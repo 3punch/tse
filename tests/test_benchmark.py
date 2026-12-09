@@ -213,13 +213,51 @@ def test_settings_preset_is_not_claimed_comparable():
 
 # ---------------------------------------------------------------------------
 # 7. HTTP surface
+#
+# The old fixture was `with TestClient(app)`, which runs the real `lifespan`:
+# db.init() on live/paper.db, history.backfill(), symbols.rebuild() and a
+# daemon engine.loop -> tsetmc.snapshot(). Two of the three tests below only
+# need a status code or a static payload, so none of that startup belongs here.
+# Starlette runs lifespan only inside `TestClient.__enter__`, so a client built
+# without `with` serves requests through the real app with no startup work.
 # ---------------------------------------------------------------------------
 @pytest.fixture(scope="module")
-def client():
+def client(tmp_path_factory):
     from fastapi.testclient import TestClient
+
+    from live import db, engine, strategies
     from live.api import app
-    with TestClient(app) as c:
-        yield c
+    from live.sources import tsetmc
+
+    tmp = tmp_path_factory.mktemp("benchmark_api")
+    db_path = tmp / "paper.db"
+    db.init(db_path)
+    settings_path = tmp / "user_settings.json"
+
+    mp = pytest.MonkeyPatch()
+    real_connect, real_session = db.connect, db.session
+    # db.init/connect/session bind their DB_PATH default at import time, so the
+    # module functions must be patched; changing the constant alone does nothing.
+    mp.setattr(db, "init", lambda *a, **k: None)
+    mp.setattr(db, "connect", lambda *a, **k: real_connect(db_path))
+    mp.setattr(db, "session", lambda *a, **k: real_session(db_path))
+    mp.setattr(strategies, "SETTINGS_PATH", settings_path)
+
+    calls: dict[str, list] = {"market": [], "engine": []}
+
+    def _no_market(*a, **k):
+        calls["market"].append((a, k))
+        raise AssertionError("test isolation breached: live market access")
+
+    mp.setattr(tsetmc, "snapshot", _no_market)
+    mp.setattr(engine, "loop", lambda *a, **k: calls["engine"].append((a, k)))
+    try:
+        yield TestClient(app)      # no `with`: the real lifespan must not run
+    finally:
+        mp.undo()
+
+    assert calls["engine"] == [], "engine.loop was started by the test suite"
+    assert calls["market"] == [], "a live market-data call was attempted"
 
 
 @pytest.mark.realdata

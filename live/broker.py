@@ -22,26 +22,108 @@ real order. That is intentional and should stay true.
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime
 
-from live import db
 from live.config import COST_RT_MAIN
+
+TRADABILITY_ALLOWED = "ALLOWED"
+TRADABILITY_HALTED = "HALTED"
+TRADABILITY_UNKNOWN = "UNKNOWN"
+_ALLOWED_STATE = "مجاز"
+_HALT_MARKERS = ("ممنوع", "توقف")
+_RESUME_MARKER = "بازگشایی"
 
 START_CASH = 1_000_000_000        # 1 billion rial, arbitrary but fixed
 COST_SIDE = COST_RT_MAIN / 2      # 0.625% per side
 
 
-def _halted(con: sqlite3.Connection, symbol: str) -> tuple[bool, str]:
-    """True if the symbol's latest supervisor event is a halt."""
-    rows = con.execute(
+def _event_date(value) -> object | None:
+    text = str(value or "").strip()
+    for fmt in ("%Y-%m-%d", "%Y%m%d"):
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def tradability(con: sqlite3.Connection, symbol: str, *, at=None,
+                expected_session: int | None = None) -> tuple[str, str]:
+    """Single tradability decision from the latest current-session quote.
+
+    The live exchange ``quotes.state`` is primary. ``symbol_events`` is a
+    secondary veto only when a halt/resume event is newer than the quote date.
+    Missing, stale or unrecognised state is UNKNOWN and never silently allowed.
+    """
+    from live import scorer
+
+    if expected_session is None:
+        expected_session = scorer.price_freshness(con, at=at)["expected_session"]
+    session = int(expected_session)
+
+    row = con.execute(
+        "SELECT q.state, COALESCE(q.last, q.close) px, q.d_even, q.h_even, "
+        "COALESCE(q.volume,0), COALESCE(q.trade_count,0), "
+        "COALESCE(q.open,0), COALESCE(q.high,0), COALESCE(q.low,0), "
+        "COALESCE(q.ref,0), COALESCE(q.close,0), COALESCE(q.last,0) "
+        "FROM quotes q JOIN instruments i USING(ins_code) "
+        "WHERE i.symbol = ? AND q.d_even = ? "
+        "ORDER BY q.h_even DESC, q.id DESC LIMIT 1", (symbol, session)).fetchone()
+    if row is None:
+        return TRADABILITY_UNKNOWN, "no current-session quote"
+    state = str(row[0] or "").strip()
+    px = row[1]
+    if px is None or float(px) <= 0:
+        return TRADABILITY_UNKNOWN, "no usable current price"
+    if any(marker in state for marker in _HALT_MARKERS):
+        return TRADABILITY_HALTED, f"quote state: {state}"
+    if state != _ALLOWED_STATE:
+        return TRADABILITY_UNKNOWN, f"unknown quote state: {state or 'empty'}"
+    # A quote can carry a positive price while having no trading at all
+    # (observed on a watch symbol: close=last=ref=2125, volume=0,
+    # trade_count=0, all OHLC zero). Treating that placeholder as ALLOWED
+    # advertised a tradable symbol with no executable market. UNKNOWN is
+    # conservative and never silently permits an entry.
+    volume, trades = float(row[4]), float(row[5])
+    o, h, l = float(row[6]), float(row[7]), float(row[8])
+    ref, close, last = float(row[9]), float(row[10]), float(row[11])
+    if (volume <= 0 and trades <= 0 and o <= 0 and h <= 0 and l <= 0
+            and close > 0 and abs(close - last) < 1e-9
+            and abs(close - ref) < 1e-9):
+        return TRADABILITY_UNKNOWN, "placeholder quote: no trading activity"
+
+    event = con.execute(
         "SELECT gregorian, title FROM symbol_events "
         "WHERE symbol = ? AND (title LIKE '%توقف%' OR title LIKE '%بازگشایی%') "
-        "ORDER BY gregorian DESC, event_id DESC LIMIT 2", (symbol,)).fetchall()
-    if not rows:
-        return False, ""
-    latest = rows[0]
-    if "توقف" in (latest["title"] or ""):
-        return True, f"halted: {latest['title'][:60]}"
-    return False, ""
+        "ORDER BY gregorian DESC, event_id DESC LIMIT 1", (symbol,)).fetchone()
+    if event is not None:
+        event_day = _event_date(event[0])
+        title = str(event[1] or "")
+        if event_day is None:
+            return TRADABILITY_UNKNOWN, "ambiguous supervisor event date"
+        quote_day = datetime.strptime(str(session), "%Y%m%d").date()
+        # Only a halt/resume on the expected session may override the quote;
+        # a later event is in the future relative to this evaluation.
+        if event_day == quote_day:
+            if any(marker in title for marker in _HALT_MARKERS):
+                return TRADABILITY_HALTED, f"halt event: {title[:60]}"
+            if _RESUME_MARKER in title:
+                return TRADABILITY_ALLOWED, "quote state مجاز; resumed"
+
+    return TRADABILITY_ALLOWED, "quote state مجاز"
+
+
+def _halted(con: sqlite3.Connection, symbol: str, *, at=None,
+            expected_session: int | None = None) -> tuple[bool, str]:
+    """Backward-compatible boolean wrapper over centralized tradability.
+
+    UNKNOWN is treated as not tradable for all existing boolean consumers.
+    Callers that need to distinguish a clear halt from missing evidence should
+    call :func:`tradability` directly.
+    """
+    state, why = tradability(con, symbol, at=at,
+                             expected_session=expected_session)
+    return state != TRADABILITY_ALLOWED, why
 
 
 def _cash(con: sqlite3.Connection) -> float:
@@ -113,10 +195,13 @@ def buy(con: sqlite3.Connection, symbol: str, price: float, sleeve: float,
         return _order(con, decision_id, symbol, "BUY", 0, price,
                       "NO_FILL_NO_SIZE", "budget too small for one share")
 
-    halted, why = _halted(con, symbol)
-    if halted:
+    state, why = tradability(con, symbol)
+    if state == TRADABILITY_HALTED:
         return _order(con, decision_id, symbol, "BUY", qty, price,
                       "NO_FILL_HALTED", why)
+    if state == TRADABILITY_UNKNOWN:
+        return _order(con, decision_id, symbol, "BUY", qty, price,
+                      "NO_FILL_UNVERIFIED", why)
 
     gross = qty * price
     fee = gross * side
@@ -153,15 +238,20 @@ def sell(con: sqlite3.Connection, symbol: str, price: float,
         return _order(con, decision_id, symbol, "SELL", 0, price,
                       "NO_FILL_NO_POSITION", "nothing to close")
 
-    halted, why = _halted(con, symbol)
-    if halted:
+    state, why = tradability(con, symbol)
+    if state == TRADABILITY_HALTED:
         return _order(con, decision_id, symbol, "SELL", pos["qty"], price,
                       "NO_FILL_HALTED", why)
+    # UNKNOWN must not create a permanent exit lock: preserve the intended
+    # risk-reducing exit, but make the uncertainty explicit in the audit trail.
+    exit_reason = (reason if state == TRADABILITY_ALLOWED else
+                   f"{reason} (tradability unverified: {why})")
 
     gross = pos["qty"] * price
     fee = gross * side
     con.execute("UPDATE account SET cash = cash + ? WHERE id = 1", (gross - fee,))
-    order = _order(con, decision_id, symbol, "SELL", pos["qty"], price, "FILLED", reason)
+    order = _order(con, decision_id, symbol, "SELL", pos["qty"], price,
+                   "FILLED", exit_reason)
     # Use the fee actually charged at entry. Recomputing it from the exit rate
     # would silently change historical P&L when the user switches scenarios.
     entry_cost = pos["entry_cost"]
@@ -170,7 +260,7 @@ def sell(con: sqlite3.Connection, symbol: str, price: float,
     con.execute(
         "UPDATE positions SET exit_price=?, closed_at=datetime('now','localtime'), "
         "exit_cost=?, pnl=?, exit_reason=? WHERE id=?",
-        (price, fee, pnl, reason, pos["id"]))
+        (price, fee, pnl, exit_reason, pos["id"]))
     con.execute(
         "INSERT INTO fills (order_id, symbol, side, qty, price, slippage, cost) "
         "VALUES (?,?,?,?,?,?,?)",

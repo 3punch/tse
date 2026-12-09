@@ -68,7 +68,7 @@ def _node(node: Any, thresholds: dict[str, float], path: str,
         errors.append(f"{path}: condition must be an object")
         return
     if not node:
-        return                                   # empty condition = always true
+        return                                   # empty = inactive/unknown, never True
     unknown = set(node) - NODE_KEYS
     if unknown:
         errors.append(f"{path}: unknown keys {sorted(unknown)}")
@@ -221,26 +221,42 @@ def _value(v: Any, thresholds: dict[str, float]) -> Any:
 
 
 def _evaluate(node: dict, ctx: dict, thresholds: dict[str, float],
-              reasons: list[str]) -> bool:
+              reasons: list[str]) -> bool | None:
+    """Tri-state evaluation: True, False, or None (unknown/unusable).
+
+    Missing data must never be negated into a pass. An omitted/empty condition
+    is also unknown here; `compile_rule` decides what that means for each of
+    regime/entry/exit. An empty exit is inactive, not an always-on SELL.
+    """
     if not node:
-        return True
+        reasons.append("empty-condition")
+        return None
     if "all" in node:
-        return all(_evaluate(c, ctx, thresholds, reasons) for c in node["all"])
+        vals = [_evaluate(c, ctx, thresholds, reasons) for c in node["all"]]
+        if any(v is False for v in vals):
+            return False
+        return None if any(v is None for v in vals) else True
     if "any" in node:
-        return any(_evaluate(c, ctx, thresholds, reasons) for c in node["any"])
+        vals = [_evaluate(c, ctx, thresholds, reasons) for c in node["any"]]
+        if any(v is True for v in vals):
+            return True
+        return None if any(v is None for v in vals) else False
     if "not" in node:
-        return not _evaluate(node["not"], ctx, thresholds, reasons)
+        inner = _evaluate(node["not"], ctx, thresholds, reasons)
+        if inner is None:
+            return None
+        return not inner
 
     metric = node["metric"]
     raw = ctx.get(metric)
     if raw is None or not _is_number(raw):
         reasons.append(f"missing:{metric}")
-        return False
+        return None
     try:
         return bool(_OPS[node["op"]](float(raw), _value(node["value"], thresholds)))
     except (KeyError, TypeError, ValueError):        # defensive: validated spec
         reasons.append(f"eval_error:{metric}")
-        return False
+        return None
 
 
 def compile_rule(spec: dict) -> Callable[[dict], dict]:
@@ -256,10 +272,16 @@ def compile_rule(spec: dict) -> Callable[[dict], dict]:
 
     def decide(context: dict) -> dict:
         reasons: list[str] = []
-        if _evaluate(norm["exit"], context, thresholds, reasons):
+
+        # An omitted/empty exit is inactive. Only a definite True exits.
+        if norm["exit"] and _evaluate(norm["exit"], context, thresholds, reasons) is True:
             return {"action": "SELL", "reason": "|".join(reasons) or "exit rule"}
-        if (not _evaluate(norm["regime"], context, thresholds, reasons)
-                or not _evaluate(norm["entry"], context, thresholds, reasons)):
+
+        # Entry/regime gates require a definite True. None (missing/unknown)
+        # is not silently converted into a pass by `not` or `any`.
+        regime = _evaluate(norm["regime"], context, thresholds, reasons)
+        entry = _evaluate(norm["entry"], context, thresholds, reasons)
+        if regime is not True or entry is not True:
             return {"action": "HOLD", "reason": "|".join(reasons) or "entry closed"}
         return {"action": "BUY", "reason": "entry open"}
 

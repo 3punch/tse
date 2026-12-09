@@ -119,3 +119,41 @@ def test_custom_rule_adds_one_unvalidated_arm_without_changing_default_arms():
 def test_unknown_rule_key_raises_value_error():
     with pytest.raises(ValueError, match="unknown rule"):
         benchmark.run("1y", "settings", rule_hash="no-such-rule")
+
+
+# ---------------------------------------------------------------------------
+# Review fixes: tri-state gates and inactive exit
+# ---------------------------------------------------------------------------
+def test_missing_exit_is_inactive_not_an_automatic_sell():
+    spec = rules.example()
+    spec.pop("exit")
+    fn = rules.compile_rule(spec)
+    full = {"rank": 0.95, "excess_5d": 0.02, "cost_rt": 0.01,
+            "gold_trend": 0.01}
+    assert fn(full)["action"] == "BUY"
+    assert fn({"held_sessions": 3, **full})["action"] == "BUY"
+
+
+def test_not_with_missing_metric_cannot_open_entry():
+    spec = rules.example()
+    spec["entry"] = {"not": {"metric": "cost_rt", "op": "gt",
+                             "value": "max_cost"}}
+    fn = rules.compile_rule(spec)
+    ctx = {"rank": 0.95, "excess_5d": 0.02, "gold_trend": 0.01}
+    out = fn(ctx)
+    assert out["action"] == "HOLD"
+    assert "missing:cost_rt" in out["reason"]
+
+
+def test_all_and_any_propagate_unknown_instead_of_passing():
+    spec = rules.example()
+    spec["entry"] = {"all": [
+        {"metric": "rank", "op": "gte", "value": "min_rank"},
+        {"any": [{"metric": "cost_rt", "op": "gt", "value": "max_cost"},
+                 {"metric": "held_sessions", "op": "gte", "value": 3}]},
+    ]}
+    fn = rules.compile_rule(spec)
+    out = fn({"rank": 0.95, "excess_5d": 0.02, "gold_trend": 0.01})
+    assert out["action"] == "HOLD"
+    assert "missing:cost_rt" in out["reason"]
+    assert "missing:held_sessions" in out["reason"]

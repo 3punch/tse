@@ -1,5 +1,10 @@
 # TGJU model — 13.6 years, real data, built and tested
 
+> **Corrected 2026-12-09.** The series previously used here as “18k gold” was
+> `gerami`, which is TGJU’s **1-gram coin** (سکه گرمی), not 18k gold per gram.
+> The correct key is `geram18`. The table and formula below are corrected;
+> result tables produced before this date must be re-run before being quoted.
+
 **What changed:** we finally have an API that works. TGJU publishes daily history
 for the whole gold complex, back to 2010. The model below runs on 3,263 real
 trading days instead of the 952 we had.
@@ -13,7 +18,8 @@ trading days instead of the 952 we had.
 | `sekee` | Emami coin, rial | **4,320** | 2010-04-04 | 2026-10-20 |
 | `sekeb` | Bahar coin, rial | 3,515 | 2013-07-22 | 2026-10-20 |
 | `coin_blubber` | **TGJU's own published bubble**, rial | 2,012 | 2019-01-05 | 2026-10-20 |
-| `gerami` | 18k gold, rial per gram | 3,378 | 2013-07-22 | 2026-10-19 |
+| `geram18` | 18k gold, rial per gram | 3,576 | 2013-07-22 | 2026-12-08 |
+| `gerami` | 1-gram coin, rial per coin | 3,419 | 2013-07-22 | 2026-12-08 |
 | `mesghal` | gold mesghal | 3,536 | 2013-07-22 | 2026-10-20 |
 | `price_dollar_rl` | USD/IRR | 3,982 | 2011-11-26 | 2026-10-20 |
 | `ons` | gold spot, USD/oz | 12,171 | 1979-12-26 | 2026-10-20 |
@@ -37,7 +43,7 @@ bid/ask for coins in this API.** The spread remains the one missing input.
 
 ```
 coin  = sekee / 7.3197          (rial per gram of fine gold)
-18k   = gerami / 0.750          (rial per gram of fine gold)
+18k   = geram18 / 0.750         (rial per gram of fine gold)
 spread = log(coin / 18k)        unit-free relative value
 signal = spread_t - spread_{t-60} > 0  -> hold the coin, else hold 18k
 rebalance weekly, cost charged on the switch

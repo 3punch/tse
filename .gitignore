@@ -153,4 +153,18 @@ final_5min/.git/
 !data/interim/*.parquet
 !data/raw/tgju/*.parquet
 !merged_stock_news_5m.parquet
+
+# ---- handover workspace: never commit secrets or generated artifacts ----
+runtime_config/session_secret
+.pytest_*/
+delivery/
+backups/
+runtime_db/cache/
+reports/evaluation/
+*.bak-*
+*.bak
 !reports/tg_sentiment_month.parquet
+
+# Local UI state and verification screenshots are not part of the source tree.
+runtime_config/dashboard_profile.json
+ui_heatmap_*.png

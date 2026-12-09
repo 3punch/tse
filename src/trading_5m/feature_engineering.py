@@ -25,7 +25,7 @@ import config_5m as C
 logger = logging.getLogger("trading_5m.features")
 
 # ---------------------------------------------------------------------------
-# کمک‌افزارهای indicators (تمامی‌ها trailing)
+# کمک‌افزار‌های indicators (تمامی‌ها trailing)
 # ---------------------------------------------------------------------------
 def _rsi(close: pd.Series, window: int = 14) -> pd.Series:
     """RSI trailed ( Wilder smoothingApproximation )."""

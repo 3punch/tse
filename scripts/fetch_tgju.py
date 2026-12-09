@@ -8,7 +8,8 @@ Keys used here
   sekee            Emami coin, rial
   sekeb            Bahar coin, rial
   coin_blubber     TGJU's own published bubble (premium over melt), rial
-  gerami           18k gold, rial per gram
+  geram18          18k gold, rial per gram  <- the GOLD benchmark
+  gerami           1-gram coin (سکه گرمی), rial per coin (NOT 18k gold)
   mesghal          gold mesghal
   price_dollar_rl  USD/IRR
   ons              gold spot, USD/oz
@@ -30,8 +31,8 @@ OUT.mkdir(parents=True, exist_ok=True)
 H = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
 BASE = "https://api.tgju.org/v1/market/indicator/summary-table-data/"
 
-KEYS = ["sekee", "sekeb", "coin_blubber", "gerami", "mesghal",
-        "price_dollar_rl", "ons", "gold_18k"]
+KEYS = ["sekee", "sekeb", "coin_blubber", "geram18", "gerami", "mesghal",
+        "price_dollar_rl", "ons"]
 
 
 def clean_num(x: str) -> float:
@@ -82,9 +83,12 @@ def main() -> None:
             got[k] = df
         time.sleep(0.4)
     print(f"\nwrote {len(got)} series to {OUT}")
-    if "sekee" in got and "price_dollar_rl" in got:
+    if "sekee" in got:
         s = got["sekee"]
         print(f"\nEmami coin: {s.close.iloc[-1]:,.0f} rial on {s.index[-1].date()}")
+    if "geram18" in got:
+        g = got["geram18"]
+        print(f"18k gold:   {g.close.iloc[-1]:,.0f} rial/gram on {g.index[-1].date()}")
 
 
 if __name__ == "__main__":

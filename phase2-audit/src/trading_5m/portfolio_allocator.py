@@ -12,7 +12,7 @@ portfolio_allocator.py — تخصیص سبد ۵-دقیقه‌ای (All-in vs Top
 
 محدودیت‌ها:
   • Damaneh Nosan: سهم در سقف→خريذ ممنوع؛ در کف→فروش ممنوع.
-  • بافر نقد: حداقل CASH_BUFFER همیشه حفظ شود.
+  • بافر نقد: حداقل CASH_BUFFER همی‌شه حفظ شود.
   • حداکثر وزن هر سهم: MAX_POSITION_PER_STOCK.
 """
 from __future__ import annotations
@@ -25,7 +25,7 @@ import pandas as pd
 import config_5m as C
 
 # ---------------------------------------------------------------------------
-# کمک‌افزارها
+# کمک‌افزار‌ها
 # ---------------------------------------------------------------------------
 def _normalize_weights(w: Dict[str, float],
                        cash_buffer: float = C.CASH_BUFFER,
@@ -88,7 +88,7 @@ def _apply_price_limit_constraints(w: Dict[str, float],
     return out
 
 # ---------------------------------------------------------------------------
-# فاز ۲ — کمک‌افزارهای ریسک-آف و انتخاب سهام
+# فاز ۲ — کمک‌افزار‌های ریسک-آف و انتخاب سهام
 # ---------------------------------------------------------------------------
 def risk_off_equity_fraction(regime_info: Tuple[float, float, float],
                              sensitivity: float | None = None) -> float:

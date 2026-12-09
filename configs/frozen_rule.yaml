@@ -1,16 +1,96 @@
 frozen_at: '2026-10-21T19:40:00+03:30'
 purpose: paper trading on data after 2026-09-23; NOT funded capital
 model:
-  persisted_artifact: none — the h3 model was never saved as .cbm
+  # ---- training recipe: reproduce from this, never tune it ----
   reproduce_with: python scripts/m3_train.py --tag h3 --h 3 --up 0.03 --dn -0.015
   params_file: reports/phase4_params.json
   seed: 42
   features: 22
   label: triple barrier +3%/-1.5% over 3 sessions vs gold
   training: purged walk-forward, purge=5, 16 folds
+
+  # ---- artifact identity (measured from the file on disk, 2026-12-01) ----
+  # This supersedes the earlier `persisted_artifact: none`. That line was true
+  # when the rule was frozen (2026-10-21T19:40): the .cbm did not exist yet and
+  # was produced by the recipe above on 2026-10-27. The claim went stale, the
+  # model did not.
+  persisted_artifact: models/h3.cbm
+  artifact_sha256: b49b61e56fbb47abed66a4bf8d8ff8110f17f302e6660583717395a4ee4146f7
+  artifact_size_bytes: 156936
+  artifact_recorded_at: '2026-12-01'
+  provenance_status: traceable_to_recipe_not_byte_reproducible
+  provenance_note: >-
+    models/h3.cbm and models/h3_features.json were written 86 s after
+    data/processed/oos_proba_h3.parquet by the same `m3_train.py --tag h3` run.
+    The .cbm is a full-sample refit over resolved rows (see m3_train.py), while
+    the walk-forward folds are evaluation only — so the .cbm is NOT reproducible
+    from the OOS predictions and cannot be validated against
+    predictions_sha256_16. Identity is enforced by artifact_sha256 alone.
+
+  # ---- feature schema: the model's input contract ----
+  feature_schema:
+    count: 22
+    ordering: exact
+    source: live/features.py::FEATURES
+    artifact: models/h3_features.json
+    artifact_sha256: 3a57a7e380f5e1a9539a7368406ec6212c036a2fe57a30a63b396f6b6f021af3
+    features:
+      - ret_1d
+      - ret_vs_gold
+      - ret_vs_usd
+      - ret_vs_index
+      - ret_vs_sector
+      - mom_5d_vs_gold
+      - mom_20d_vs_gold
+      - close_loc
+      - body_ratio
+      - vol_ratio_20d
+      - dist_to_up_limit
+      - dist_to_dn_limit
+      - is_locked_up
+      - is_locked_dn
+      - gap_open
+      - vol_1d
+      - vol_1h
+      - vol_ratio_1h_1d
+      - rv_day
+      - turnover_rial
+      - avg_trade_size
+      - weekday
+
+  # ---- historical OOS evaluation artifact: evaluation only, not deployed ----
+  predictions_artifact: data/processed/oos_proba_h3.parquet
+  predictions_artifact_sha256: 5db05452d958716a72c0d760e363062627f8d3223e21b34ca7fbb45464818b65
+  # Value kept verbatim from the 2026-10-21 freeze. It is NOT reinterpreted.
   predictions_sha256_16: 0d5b6bfec30b19ff
+  predictions_sha256_16_derivation: >-
+    unverified — no code in this repository computes or checks this value, and it
+    does not match the sha256 of the current predictions file (5db05452...).
+    Recorded here as an unresolved pin, not as a working check.
+
+  # ---- runtime verification ----
+  verification:
+    status: verified
+    verified_at: '2026-12-01'
+    enforced_by: live/scorer.py::verify_model
+    checks: [exists, sha256, feature_count, feature_order, features_module]
+    on_failure: momentum_fallback
+
+  # ---- known limitations ----
+  known_limitations:
+    - Trained on the 20-name research panel; the live universe is 34 names, so
+      cross-sectional features are computed over a different pool. Decisions
+      carry the __expanded34_UNVALIDATED suffix.
+    - The deployed .cbm is a full-sample refit, not the artifact behind
+      predictions_sha256_16.
+    - Verification is file-level (hash + ordered schema). It cannot prove the
+      weights reproduce the frozen OOS predictions.
+    - A hash or schema failure degrades to the momentum baseline; the engine
+      keeps running and decisions.rule_hash records what actually ran.
+
   note: paper trading must retrain deterministically from the recipe; do not reuse
     a stale .cbm
+
 calibration:
   method: isotonic
   fit: prior years only

@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import re
 import sqlite3
+import time
 
 from live import db, events as E
 from live.config import UNIVERSE
@@ -58,6 +59,13 @@ COMPANY: dict[str, list[str]] = {
     "کگهر": ["گهر زمین", "گهرزمین", "معدنی و صنعتی گهرزمین"],
 }
 
+# Display-only macro benchmarks. Deliberately lower confidence than a
+# company-name match: a generic word like «طلا» or «دلار» is a weak signal.
+MACRO: dict[str, list[str]] = {
+    "GOLD": ["طلا", "سکه", "اونس طلا", "قیمت طلا", "gold"],
+    "USD": ["دلار", "دلار آمریکا", "نرخ دلار", "USD"],
+}
+
 # Tickers that are also everyday words. Kept in sync with events.AMBIGUOUS.
 AMBIGUOUS = set(E.AMBIGUOUS)
 
@@ -66,6 +74,7 @@ SOURCE_CONFIDENCE = {
     "ticker": 0.70,
     "ticker_context": 0.55,
     "ticker_weak": 0.25,
+    "macro": 0.45,
 }
 
 SCHEMA = """
@@ -76,6 +85,7 @@ CREATE TABLE IF NOT EXISTS news_symbols (
     source      TEXT NOT NULL,
     confidence  REAL NOT NULL,
     phrase      TEXT,
+    impact      TEXT,
     PRIMARY KEY (channel, message_id, symbol)
 );
 CREATE INDEX IF NOT EXISTS ix_news_symbols_symbol ON news_symbols(symbol);
@@ -109,6 +119,12 @@ def link(text: str) -> list[dict]:
                 _add(sym, "company", name)
                 break
 
+    for sym, names in MACRO.items():
+        for name in names:
+            if E._has_word(t, _normalise(name)):
+                _add(sym, "macro", name)
+                break
+
     for sym, aliases in E.SYMBOL_ALIASES.items():
         for a in aliases:
             n = _normalise(a)
@@ -135,6 +151,9 @@ def rebuild(verbose: bool = True) -> dict:
         have = {r[1] for r in con.execute("PRAGMA table_info(events)")}
         if "symbol_source" not in have:
             con.execute("ALTER TABLE events ADD COLUMN symbol_source TEXT")
+        ns_have = {r[1] for r in con.execute("PRAGMA table_info(news_symbols)")}
+        if "impact" not in ns_have:
+            con.execute("ALTER TABLE news_symbols ADD COLUMN impact TEXT")
         con.execute("DELETE FROM news_symbols")
 
         news = con.execute(
@@ -183,11 +202,15 @@ def rebuild(verbose: bool = True) -> dict:
 
 
 def headlines_for(con: sqlite3.Connection, symbol: str, limit: int = 40,
-                  min_confidence: float = 0.0) -> list[dict]:
+                  min_confidence: float = 0.0,
+                  model_only: bool = True) -> list[dict]:
     """Per-symbol news feed: raw headline + extracted event, if any.
 
-    Falls back to `symbol_events` (official exchange notices) through the API
-    layer; this function handles only the news corpus.
+    By default only Ollama-validated links are shown. The deterministic
+    company/ticker/macro linker is kept in the database for provenance and
+    backfill, but its name matches were the source of false positives (a
+    football team called فولاد, «دلار» as the unit of an oil price). Pass
+    ``model_only=False`` explicitly for rebuilds and hermetic tests.
     """
     # One headline can produce several `events` rows (one per matched lexicon
     # rule), and `events` has no unique key. A plain LEFT JOIN therefore
@@ -197,6 +220,7 @@ def headlines_for(con: sqlite3.Connection, symbol: str, limit: int = 40,
     # SQLite 3.46 (the python:3.13-slim image) cannot resolve the outer `ns`
     # alias inside a subquery in the LEFT JOIN ... ON clause. Pick the event
     # with a window function instead; it needs no correlated outer reference.
+    source_clause = " AND ns.source = 'model'" if model_only else ""
     rows = con.execute(
         "WITH picked AS ("
         "  SELECT e.*, ROW_NUMBER() OVER ("
@@ -206,21 +230,238 @@ def headlines_for(con: sqlite3.Connection, symbol: str, limit: int = 40,
         "  FROM events e"
         ")"
         " SELECT n.channel, n.message_id, n.posted_at, n.text, n.views,"
-        " ns.source, ns.confidence, ns.phrase,"
+        " ns.source, ns.confidence, ns.phrase, ns.impact,"
         " e.event_type, e.direction, e.magnitude, e.confidence AS ev_conf,"
         " e.model, e.symbol_source"
         " FROM news_symbols ns"
         " JOIN news_raw n ON n.channel = ns.channel AND n.message_id = ns.message_id"
         " LEFT JOIN picked e ON e.channel = n.channel"
         "   AND e.message_id = n.message_id AND e.rn = 1"
-        " WHERE ns.symbol = ? AND ns.confidence >= ?"
+        " WHERE ns.symbol = ? AND ns.confidence >= ?" + source_clause +
         " ORDER BY n.posted_at DESC, ns.confidence DESC LIMIT ?",
         (symbol, symbol, min_confidence, limit)).fetchall()
     return [dict(r) for r in rows]
 
 
+def clean_deterministic_links(verbose: bool = True) -> dict:
+    """Remove legacy links that the new hard guards would reject.
+
+    This is the fast, offline half of the fix: it cleans the existing corpus
+    immediately, while Ollama handles every new headline. It uses the same
+    guards as ``events.normalise_model_links`` so the two paths cannot drift.
+    """
+    from live import events as E
+
+    with db.connect() as con:
+        have = {r[1] for r in con.execute("PRAGMA table_info(news_symbols)")}
+        if "impact" not in have:
+            con.execute("ALTER TABLE news_symbols ADD COLUMN impact TEXT")
+        rows = con.execute(
+            "SELECT ns.channel, ns.message_id, ns.symbol, n.text "
+            "FROM news_symbols ns JOIN news_raw n "
+            "ON n.channel = ns.channel AND n.message_id = ns.message_id "
+            ).fetchall()
+        removed = 0
+        for r in rows:
+            sym, text = r["symbol"], str(r["text"] or "")
+            drop = False
+            if sym in E.AMBIGUOUS and not E.trusted_symbol(text, sym):
+                drop = True
+            if sym == "USD":
+                t = E._normalise(text)
+                fx = ("دلار آزاد", "نرخ دلار", "قیمت دلار", "بازار ارز",
+                      "ریال", "دلار تهران", "دلار در بازار")
+                drop = not any(E._has_word(t, E._normalise(k)) for k in fx)
+            if sym == "GOLD":
+                t = E._normalise(text)
+                gold = ("طلای ۱۸ عیار", "طلای 18 عیار", "قیمت طلا",
+                        "گرم طلا", "طلای داخلی", "بازار طلا")
+                drop = not any(E._has_word(t, E._normalise(k)) for k in gold)
+            if drop:
+                con.execute(
+                    "DELETE FROM news_symbols WHERE channel = ? "
+                    "AND message_id = ? AND symbol = ?",
+                    (r["channel"], r["message_id"], sym))
+                removed += 1
+    out = {"checked": len(rows), "removed": removed}
+    if verbose:
+        print(f"checked {out['checked']} legacy links, removed {removed}")
+    return out
+
+
+def relink_llm(limit: int | None = None, batch_size: int = 8,
+               verbose: bool = True) -> dict:
+    """Relink stored headlines with Ollama (display-only, high precision).
+
+    The live tick asks the model for display links in the same call that
+    extracts events. This applies that judgement to historical links that were
+    produced by the deterministic linker, which attached «دلار» from an oil
+    price and the ticker «خودرو» from an ordinary noun. Only headlines that
+    already carry a link are revisited; a failed batch keeps its old links.
+    """
+    import json as _json
+    import requests as _requests
+    from live import events as E
+    from live.config import BENCHMARKS, UNIVERSE
+
+    available = False
+    for attempt in range(4):
+        available = E.ollama_available(force=True)
+        if available:
+            break
+        if verbose:
+            print(f"  ollama probe failed ({E._OLLAMA_STATE.get('reason', '')}), "
+                  f"retry {attempt + 1}/4")
+        time.sleep(10 * (attempt + 1))
+    if not available:
+        return {"ok": False, "error": "ollama unavailable",
+                "reason": E._OLLAMA_STATE.get("reason", "")}
+
+    allowed = list(UNIVERSE) + list(BENCHMARKS)
+    with db.connect() as con:
+        have = {r[1] for r in con.execute("PRAGMA table_info(news_symbols)")}
+        if "impact" not in have:
+            con.execute("ALTER TABLE news_symbols ADD COLUMN impact TEXT")
+        q = (
+            "SELECT n.channel, n.message_id, n.text FROM news_raw n "
+            "JOIN news_symbols ns ON ns.channel = n.channel "
+            "AND ns.message_id = n.message_id "
+            "WHERE NOT EXISTS (SELECT 1 FROM news_symbols done "
+            "  WHERE done.channel = n.channel AND done.message_id = n.message_id "
+            "  AND done.source = 'model') "
+            "GROUP BY n.channel, n.message_id, n.text "
+            "ORDER BY n.id DESC" + (" LIMIT ?" if limit else "")
+        )
+        rows = con.execute(q, (int(limit),) if limit else ()).fetchall()
+
+    # A JSON schema is not optional here: with plain "format": "json" the model
+    # returned a single object for the first headline and stopped. The schema
+    # forces one result per headline in every batch.
+    link_schema = {
+        "type": "object",
+        "properties": {
+            "results": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "i": {"type": "integer"},
+                        "symbols": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "symbol": {"type": "string"},
+                                    "confidence": {"type": "number"},
+                                    "impact": {
+                                        "type": "string",
+                                        "enum": ["positive", "negative", "unknown"],
+                                    },
+                                },
+                                "required": ["symbol", "confidence", "impact"],
+                            },
+                        },
+                    },
+                    "required": ["i", "symbols"],
+                },
+            }
+        },
+        "required": ["results"],
+    }
+
+    out = {"ok": True, "headlines": len(rows), "relinked": 0,
+           "links": 0, "skipped_batches": 0, "empty": 0}
+    batch = max(1, min(int(batch_size), 12))
+    for start in range(0, len(rows), batch):
+        chunk = rows[start:start + batch]
+        n = len(chunk)
+        items = "\n".join(
+            f"{i}. " + str(r["text"] or "").replace("\n", " ")[:500]
+            for i, r in enumerate(chunk, 1))
+        prompt = (
+            f"برای هر {n} خبر نمادهای مرتبط را مشخص کن. حتماً آرایه results "
+            f"با {n} آیتم برگردان، حتی اگر symbols خالی است. فقط JSON.\n"
+            "نامهای مجاز (دقیقاً همانطور برگردان): " + "، ".join(allowed) +
+            "\n\n" + E.LINK_RULES + "\n\n" + E.symbol_context() +
+            "\n\n" + E.LINK_EXAMPLES + "\n\nخبرها:\n" + items)
+        payload = {
+            "model": E.OLLAMA_MODEL, "stream": False, "format": link_schema,
+            "think": False, "keep_alive": E.OLLAMA_KEEP_ALIVE,
+            "options": {"temperature": 0, "num_predict": 768},
+            "messages": [{"role": "system", "content": prompt}],
+        }
+        try:
+            r = _requests.post(f"{E.OLLAMA_URL}/api/chat", json=payload,
+                               timeout=180)
+            r.raise_for_status()
+            content = (r.json().get("message") or {}).get("content") or ""
+            decisions = (_json.loads(content).get("results")
+                         if content.strip().startswith("{") else None)
+        except Exception:                                   # noqa: BLE001
+            out["skipped_batches"] += 1
+            continue
+        if not isinstance(decisions, list):
+            out["skipped_batches"] += 1
+            continue
+        by_index = {}
+        for d in decisions:
+            if isinstance(d, dict) and str(d.get("i")).isdigit():
+                by_index[int(d["i"])] = d.get("symbols")
+        # The model's schema output is 0-based even though the prompt numbers
+        # headlines from 1. Accept either convention, never mix them.
+        if by_index and max(by_index) == n - 1 and 0 in by_index:
+            by_index = {k + 1: v for k, v in by_index.items()}
+        changed = 0
+        for attempt in range(3):
+            try:
+                with db.session() as con:
+                    for i, row in enumerate(chunk, 1):
+                        if i not in by_index:
+                            continue
+                        links = E.normalise_model_links(
+                            by_index[i], text=str(row["text"] or ""))
+                        con.execute(
+                            "DELETE FROM news_symbols WHERE channel = ? AND message_id = ?",
+                            (row["channel"], row["message_id"]))
+                        for h in links:
+                            con.execute(
+                                "INSERT OR REPLACE INTO news_symbols "
+                                "(channel,message_id,symbol,source,confidence,phrase,impact) "
+                                "VALUES (?,?,?,?,?,?,?)",
+                                (row["channel"], row["message_id"], h["symbol"],
+                                 h["source"], h["confidence"], h["phrase"],
+                                 h.get("impact")))
+                        changed += 1
+                        out["links"] += len(links)
+                        if not links:
+                            out["empty"] += 1
+                break
+            except sqlite3.OperationalError as exc:
+                if "locked" not in str(exc).lower() or attempt == 2:
+                    raise
+                if verbose:
+                    print(f"  database locked, retry {attempt + 1}/3")
+                time.sleep(5 * (attempt + 1))
+        out["relinked"] += changed
+        if verbose:
+            print(f"  relinked {out['relinked']}/{min(start + batch, len(rows))} "
+                  f"headlines, {out['links']} links")
+    return out
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
+    ap.add_argument("--clean-links", action="store_true",
+                    help="remove legacy links rejected by the new guards")
+    ap.add_argument("--relink-llm", action="store_true",
+                    help="relink stored headlines with Ollama (display only)")
+    ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--batch-size", type=int, default=8)
     a = ap.parse_args()
     db.init()
-    rebuild()
+    if a.clean_links:
+        print(clean_deterministic_links())
+    elif a.relink_llm:
+        print(relink_llm(limit=a.limit, batch_size=a.batch_size))
+    else:
+        rebuild()

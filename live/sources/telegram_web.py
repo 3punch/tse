@@ -125,10 +125,17 @@ def fetch_rsshub(channel: str) -> list[dict]:
                 if not text:
                     continue
                 key = (link.group(1) if link else text).strip()
+                # RSSHub pubDate is RFC-822 while parse_web() emits ISO-8601.
+                # Storing the raw string put 45 mixed-format timestamps into
+                # news_raw on 2026-11-24, which silently broke MAX()/ORDER BY
+                # posted_at. Normalise at write time; existing rows are left
+                # untouched (no backfill in this phase).
+                from live.sources.rss import _iso
+                posted = _iso(date.group(1).strip()) if date else None
                 out.append({
                     "channel": channel,
                     "message_id": f"{channel}/{hashlib.sha1(key.encode()).hexdigest()[:16]}",
-                    "posted_at": date.group(1).strip() if date else None,
+                    "posted_at": posted,
                     "text": text[:1200],
                 })
             if out:
@@ -138,35 +145,86 @@ def fetch_rsshub(channel: str) -> list[dict]:
     return []
 
 
-def fetch(channels: list[str] | None = None, verbose: bool = True) -> int:
+# Per-source outcome vocabulary, shared with the engine. `failed` means the
+# channel could not be read by either path; `empty` means both paths answered
+# but had nothing to say. Conflating those two is what made a broken scraper
+# look like a quiet channel.
+STATUS_OK = "ok"
+STATUS_EMPTY = "empty"
+STATUS_FAILED = "failed"
+
+SUCCESS_STATUSES = (STATUS_OK, STATUS_EMPTY)
+
+
+def fetch_detailed(channels: list[str] | None = None,
+                   verbose: bool = True) -> dict:
+    """Collect every channel and report which path produced the messages.
+
+    An HTTP 200 whose HTML no longer matches the widget markup parses to an
+    empty list, which used to be indistinguishable from a quiet channel and
+    never triggered the RSSHub mirror. An empty primary result is now treated
+    as a soft failure and the fallback runs; only when both paths come back
+    empty *and* the primary raised do we call the channel failed.
+    """
     db.init()
     channels = channels or CHANNELS["market"] + CHANNELS["general"]
     total = 0
+    sources: list[dict] = []
     for ch in channels:
-        rows, source = [], "web"
+        rec = {"name": ch, "kind": "telegram_web", "status": STATUS_OK,
+               "items": 0, "new": 0, "error": None, "path": None,
+               "fallback_reason": None}
+        rows: list[dict] = []
+        primary_error = None
         try:
             rows = fetch_web(ch)
         except Exception as e:                                    # noqa: BLE001
-            if verbose:
-                print(f"  {ch:18s} web failed ({type(e).__name__}), trying RSSHub")
+            primary_error = f"{type(e).__name__}: {str(e)[:60]}"
+
+        if rows:
+            rec["path"] = "web"
+        else:
+            # Soft failure: either the request raised, or it succeeded but we
+            # could not recognise a single message in the response.
+            rec["path"] = "rsshub"
+            rec["fallback_reason"] = (
+                f"primary failed ({primary_error})" if primary_error
+                else "primary returned no usable messages")
             rows = fetch_rsshub(ch)
-            source = "rsshub"
-        if not rows:
-            if verbose:
-                print(f"  {ch:18s} 0 messages")
-            continue
-        payload = [(r["channel"], r["message_id"], r["posted_at"], r["text"], None)
-                   for r in rows]
-        with db.session() as con:
-            before = con.total_changes
-            con.executemany(
-                "INSERT OR IGNORE INTO news_raw "
-                "(channel,message_id,posted_at,text,views) VALUES (?,?,?,?,?)", payload)
-            new = con.total_changes - before
-        total += new
+            if not rows:
+                rec["status"] = STATUS_FAILED if primary_error else STATUS_EMPTY
+                rec["error"] = (primary_error or
+                                "no messages from web preview or RSSHub")
+
+        if rows:
+            rec["items"] = len(rows)
+            payload = [(r["channel"], r["message_id"], r["posted_at"],
+                        r["text"], None) for r in rows]
+            with db.session() as con:
+                before = con.total_changes
+                con.executemany(
+                    "INSERT OR IGNORE INTO news_raw "
+                    "(channel,message_id,posted_at,text,views)"
+                    " VALUES (?,?,?,?,?)", payload)
+                new = con.total_changes - before
+            rec["new"] = new
+            total += new
+        sources.append(rec)
         if verbose:
-            print(f"  {ch:18s} {len(rows):3d} posts, {new:3d} new  ({source})")
-    return total
+            if rec["status"] in SUCCESS_STATUSES:
+                extra = (f"  ({rec['path']})" if rec["path"] == "rsshub"
+                         else "")
+                print(f"  {ch:18s} {rec['items']:3d} posts,"
+                      f" {rec['new']:3d} new{extra}")
+            else:
+                print(f"  {ch:18s} FAIL {rec['status']}:"
+                      f" {str(rec['error'])[:50]}")
+    return {"new": total, "sources": sources}
+
+
+def fetch(channels: list[str] | None = None, verbose: bool = True) -> int:
+    """Backward-compatible wrapper: number of newly stored rows."""
+    return fetch_detailed(channels, verbose)["new"]
 
 
 def check() -> None:

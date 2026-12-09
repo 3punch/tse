@@ -74,7 +74,7 @@ def fetch_all() -> pd.DataFrame:
 
 def main() -> None:
     df = fetch_all()
-    g = pd.read_parquet("data/raw/tgju/gerami.parquet")["close"].rename("gold")
+    g = pd.read_parquet("data/raw/tgju/geram18.parquet")["close"].rename("gold")
     df = df[df["fund"] != "ime_fund_lotus"]        # dead + noisy, 20% CV
     df = df[df["date"] >= "2026-02-22"]            # the live cross-section
     wide = df.pivot(index="date", columns="fund", values="close").sort_index()

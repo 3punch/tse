@@ -1,382 +1,560 @@
 <!DOCTYPE html>
-<html lang="fa" dir="rtl">
+<html lang="fa" dir="rtl" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>دستیار پژوهش بورس تهران</title>
-<link rel="stylesheet" href="/static/app.css">
+<title>همراه سرمایه — ابزار رصد بورس</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icons/icon-192.png">
+<meta name="theme-color" content="#0b1017">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<link rel="stylesheet" href="/static/app.css?v=20261209mvp29">
+<link rel="stylesheet" href="/static/dashboard.css?v=20261209mvp29">
 </head>
 <body>
-<div class="shell">
+<div class="shell dash-shell">
 
-  <header class="topbar">
-    <div class="brand">
-      <div class="brand-mark">ب</div>
-      <div>دستیار پژوهش بورس تهران
-        <small>TSE research workbench · paper only</small>
+  <header class="topbar dash-topbar">
+    <div class="dash-brand">
+      <div class="dash-mark">ب</div>
+      <div class="dash-title">همراه سرمایه
+        <small>داشبورد رصد و بررسی · فقط کاغذی</small>
       </div>
     </div>
-    <span class="badge observe" id="mode-badge">فقط رصد</span>
-    <span class="badge closed" id="market-badge">بازار بسته</span>
-    <span class="badge live" id="scorer-badge">—</span>
-    <span class="badge observe" id="decision-badge">تصمیم: —</span>
+    <nav class="dash-nav" id="dash-nav" aria-label="ناوبری اصلی">
+      <button data-view="analysis" class="active">تحلیل من</button>
+      <button data-view="charts">نمودارها</button>
+      <button data-view="market">بازار</button>
+      <button data-view="sandbox">آزمایشگاه</button>
+      <button data-view="news">اخبار</button>
+    </nav>
     <div class="topbar-spacer"></div>
-    <span class="clock" id="clock">—</span>
+    <button class="btn btn-sm" id="print-btn" title="چاپ یا ذخیرهٔ PDF">چاپ / PDF</button>
+    <button class="btn btn-sm" id="logout-btn" style="display:none" title="خروج از حساب">خروج</button>
+    <span class="badge observe" id="mode-badge">فقط رصد</span>
+    <span class="badge closed" id="market-badge">وضعیت بازار: —</span>
+    <span class="badge neu" id="freshness-badge">داده: —</span>
     <span class="badge neu" id="conn">اتصال…</span>
-    <button class="icon-btn" id="theme-btn" title="تغییر پوسته">◐</button>
   </header>
 
-  <aside class="sidebar">
-    <div class="side-head">
-      <div class="side-title"><span>نمادها</span><span id="sym-count">—</span></div>
-      <input class="search" id="search" placeholder="جستجوی نماد یا شرکت…" autocomplete="off">
-    </div>
-    <div class="sym-list" id="sym-list"><div class="loading">در حال بارگذاری…</div></div>
-    <div class="side-foot" id="side-foot">همهٔ اعداد از دیتابیس خوانده میشوند</div>
-  </aside>
+  <main class="dash-main">
 
-  <main class="content">
-    <nav class="tabs">
-      <button class="tab active" data-panel="assistant">دستیار و استراتژی</button>
-      <button class="tab" data-panel="advisor">مشاور من</button>
-      <button class="tab" data-panel="advisor-core">Advisor Core</button>
-      <button class="tab" data-panel="league">محک استراتژیها</button>
-      <button class="tab" data-panel="lab">قواعد و اسکریپت</button>
-      <button class="tab" data-panel="symbol">نماد</button>
-      <button class="tab" data-panel="portfolio">پرتفو و تصمیمها</button>
-      <button class="tab" data-panel="news">جریان اخبار</button>
-    </nav>
-
-    <!-- ============ assistant ============ -->
-    <section class="panel active" id="panel-assistant">
-      <div class="notice" id="research-notice">
-        <b>پیش از انتخاب استراتژی.</b> <span id="research-text">—</span>
-      </div>
-
-      <div class="card">
-        <div class="card-head"><h2>کاتالوگ استراتژیها</h2>
-          <span class="note" id="strategy-count">—</span></div>
-        <div class="card-body">
-          <div class="grid-2" id="strategy-grid"></div>
+    <!-- ============ analysis ============ -->
+    <section class="dash-view active" id="section-analysis">
+      <header class="view-head">
+        <div class="view-head-main">
+          <span class="view-kicker">رصد و بررسی</span>
+          <h1>تحلیل من</h1>
+          <p>فهرست نمادها را با تنظیمات ساده ببینید و دلیل هر ردیف را بخوانید.</p>
         </div>
+        <div class="view-head-aside"><span class="view-chip">فقط کاغذی</span></div>
+      </header>
+      <div class="hero-note info" id="analysis-notice">—
+        <span id="analysis-notice-text"></span>
       </div>
 
-      <div class="card">
-        <div class="card-head"><h2>از کجا شروع کنیم؟</h2>
-          <span class="note">هدف خودت را انتخاب کن؛ تنظیمات پیشنهادی روی فرم میآید</span></div>
-        <div class="card-body">
-          <div class="goal-grid" id="goal-grid"></div>
-          <div class="goal-note" id="goal-note">یک هدف انتخاب کن تا ببینی کدام پارامترها مناسباند. چیزی ذخیره نمیشود مگر خودت دکمهٔ ذخیره را بزنی.</div>
-        </div>
-      </div>
-
-      <div class="card" id="preview-card">
-        <div class="card-head"><h2>پیشنمایش اثر تنظیمات</h2>
-          <span class="note">replay تاریخی — نه وعدهٔ سود</span></div>
-        <div class="card-body" id="goal-preview"></div>
-      </div>
-
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-head"><h2>پارامترهای قابل تنظیم</h2>
-            <span class="note">فقط اجرای کاغذی را تغییر میدهد</span></div>
-          <div class="card-body" id="config-form"></div>
-          <div class="card-body" style="border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <button class="btn primary" id="save-config">ذخیره تنظیمات</button>
-            <button class="btn" id="preview-config">پیشنمایش بدون ذخیره</button>
-            <button class="btn" id="reset-config">بازگشت به آخرین ذخیره</button>
-            <span id="config-msg" style="font-size:11px;color:var(--ink-3)"></span>
+      <div class="dash-grid">
+        <div class="glass">
+          <div class="card-head"><h2>تنظیمات بصری</h2><span class="note" id="vis-note"></span></div>
+          <div class="card-body">
+            <div class="controls">
+              <label>هدف
+                <select id="vis-goal">
+                  <option value="calm">آرام</option>
+                  <option value="balanced" selected>متعادل</option>
+                  <option value="responsive">پاسخگو</option>
+                </select>
+              </label>
+              <label>تحمل ریسک
+                <select id="vis-risk">
+                  <option value="low">کم</option>
+                  <option value="medium" selected>متوسط</option>
+                  <option value="high">بالا</option>
+                </select>
+              </label>
+              <label>سختگیری فیلتر
+                <select id="vis-score">
+                  <option value="easy">آسان</option>
+                  <option value="normal" selected>معمولی</option>
+                  <option value="strict">سختگیرانه</option>
+                </select>
+              </label>
+              <label>حداکثر نمادها
+                <select id="vis-limit">
+                  <option value="3">۳</option>
+                  <option value="5" selected>۵</option>
+                  <option value="8">۸</option>
+                </select>
+              </label>
+              <label>اهمیت نقدینگی
+                <select id="vis-liquidity">
+                  <option value="low">کم</option>
+                  <option value="medium" selected>متوسط</option>
+                  <option value="high">زیاد</option>
+                </select>
+              </label>
+              <label>حداقل ارزش معاملات
+                <select id="vis-min-liquidity">
+                  <option value="0" selected>بدون محدودیت</option>
+                  <option value="5000000000">۵ میلیارد ریال</option>
+                  <option value="10000000000">۱۰ میلیارد ریال</option>
+                  <option value="20000000000">۲۰ میلیارد ریال</option>
+                </select>
+              </label>
+              <label>سناریوی هزینه
+                <select id="vis-cost">
+                  <option value="main" selected>عادی</option>
+                  <option value="stress">تنش</option>
+                </select>
+              </label>
+              <button class="btn primary" id="vis-run">نمایش نمادها</button>
+              <label>دنبال کردن نمادها (اختیاری)
+                <input id="watchlist" type="text" placeholder="مثلاً: فولاد، وبملت" autocomplete="off">
+              </label>
+              <button class="btn" id="save-watchlist">ذخیرهٔ فهرست نمادها</button>
+              <button class="btn" id="export-analysis">خروجی CSV</button>
+            </div>
+            <p class="note">همهٔ تغییرات فقط پیشنمایشاند؛ ذخیره نمیشوند و سفارشی ثبت نمیکنند.</p>
           </div>
         </div>
 
-        <div class="card">
-          <div class="card-head"><h2>پارامترهای قفلشده</h2>
-            <span class="note">تغییر آنها حکم بکتست را باطل میکند</span></div>
-          <div class="card-body frozen" id="frozen-box"></div>
+        <div class="glass">
+          <div class="card-head"><h2>نماد‌های تحت بررسی</h2><span class="note" id="vis-count"></span></div>
+          <div class="card-body" id="vis-result"><div class="skeleton"><i></i><i></i><i></i></div></div>
+          <p class="note">ترتیب نماد‌ها فقط برای مرور است و دلالت بر برتری، توصیه یا پیشبینی سود ندارد.</p>
         </div>
       </div>
-    </section>
 
-    <!-- ============ advisor core (deterministic paper review) ============ -->
-    <section class="panel" id="panel-advisor-core">
-      <div class="advisor-head" id="ac-head">
-        <div class="loading">در حال بارگذاری Advisor Core…</div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>پارامترهای قابل تغییر</h2>
-          <span class="note">همهٔ خروجیها قابل replayاند؛ هیچ سفارش واقعی وجود ندارد</span></div>
+      <div class="glass">
+        <div class="card-head"><h2>تنظیمات تحلیل</h2><span class="note" id="analysis-msg"></span></div>
         <div class="card-body">
+          <details class="advanced">
+            <summary>تنظیمات پیشرفته</summary>
           <div class="controls">
-            <label>محدوده
-              <select id="ac-universe">
-                <option value="live">زنده / ۳۴ نماد</option>
-                <option value="research">پژوهشی frozen / ۲۰ نماد</option>
-              </select></label>
-            <label>افق (جلسه)
-              <select id="ac-horizon">
-                <option>1</option><option>2</option><option selected>3</option>
-                <option>5</option><option>10</option>
-              </select></label>
-            <label>امتیازدهنده
-              <select id="ac-scorer">
-                <option value="h3">h3</option>
-                <option value="momentum">momentum</option>
-              </select></label>
-            <label>حداکثر کاندید
-              <select id="ac-max">
-                <option>3</option><option selected>5</option><option>10</option>
-              </select></label>
-            <label>وزن امتیاز اصلی
-              <input id="ac-w-primary" type="number" min="0" max="1" step="0.05" value="0.65"></label>
-            <label>وزن نقدینگی
-              <input id="ac-w-liq" type="number" min="0" max="1" step="0.05" value="0.20"></label>
-            <label>وزن کیفیت داده
-              <input id="ac-w-quality" type="number" min="0" max="1" step="0.05" value="0.15"></label>
-            <label>تحمل ریسک
-              <select id="ac-risk">
-                <option value="conservative">محافظهکار</option>
+            <label>هدف
+              <select id="goal">
+                <option value="calm">آرام</option>
                 <option value="balanced" selected>متعادل</option>
-                <option value="aggressive">جسور</option>
-              </select></label>
-            <label>حداقل نقدینگی
-              <input id="ac-min-liq" type="number" min="0" step="1" value="0"></label>
-            <label>اجازهٔ halted
-              <select id="ac-allow-halted">
+                <option value="responsive">پاسخگو</option>
+              </select>
+            </label>
+            <label>تحمل ریسک
+              <select id="risk">
+                <option value="low">کم</option>
+                <option value="medium" selected>متوسط</option>
+                <option value="high">بالا</option>
+              </select>
+            </label>
+            <label>حداکثر تعداد نماد‌ها
+              <select id="max-candidates">
+                <option value="3">۳</option>
+                <option value="5" selected>۵</option>
+                <option value="8">۸</option>
+              </select>
+            </label>
+            <button class="btn" id="analyze-btn">بازسازی فهرست</button>
+          </div>
+
+            <div class="controls" style="margin-top:10px">
+            <label>افق (فقط بازهٔ بررسی)
+              <select id="horizon">
+                <option value="short">کوتاه</option>
+                <option value="medium" selected>متوسط</option>
+                <option value="long">بلند</option>
+              </select>
+            </label>
+            <label>سختگیری فیلتر
+              <select id="score-strictness">
+                <option value="easy">آسان</option>
+                <option value="normal" selected>معمولی</option>
+                <option value="strict">سختگیرانه</option>
+              </select>
+            </label>
+            <label>فقط نقل‌قول روزانه
+              <select id="complete-data-only">
+                <option value="true" selected>بله</option>
+                <option value="false">خیر</option>
+              </select>
+            </label>
+            <label>نماد‌های متوقف هم نشان بده
+              <select id="show-halted">
                 <option value="false" selected>خیر</option>
-                <option value="true">بله (فقط علامت ریسک)</option>
-              </select></label>
-            <label>as_of (YYYYMMDD)
-              <input id="ac-asof" type="text" placeholder="اختیاری"></label>
-            <button class="btn" id="ac-load">محاسبه</button>
-            <button class="btn" id="ac-preview">پیشنمایش تغییر پارامتر</button>
-            <button class="btn" id="ac-save">ذخیرهٔ audit</button>
-          </div>
-          <div id="ac-msg" class="note"></div>
+                <option value="true">بله (با هشدار)</option>
+              </select>
+            </label>
+            <label>اهمیت به نقدینگی
+              <select id="liquidity-importance">
+                <option value="low">کم</option>
+                <option value="medium" selected>متوسط</option>
+                <option value="high">زیاد</option>
+              </select>
+            </label>
+              <label>حداقل ارزش معاملات
+                <select id="min-liquidity">
+                  <option value="0" selected>بدون محدودیت</option>
+                  <option value="5000000000">۵ میلیارد ریال</option>
+                  <option value="10000000000">۱۰ میلیارد ریال</option>
+                  <option value="20000000000">۲۰ میلیارد ریال</option>
+                </select>
+              </label>
+              <label>سناریوی هزینه
+                <select id="cost-scenario">
+                  <option value="main" selected>عادی</option>
+                  <option value="stress">تنش</option>
+                </select>
+              </label>
+              <label>تاریخ مبنا (بازپخش)
+                <input id="as-of" type="date">
+              </label>
+            </div>
+          </details>
+          <p class="note">هدف پیش‌تنظیم سریع است؛ هر تنظیم دیگری را عوض کنید همان مقدار میماند. افق فقط بازهٔ بررسی است و رتبهها را عوض نمیکند.</p>
         </div>
       </div>
-      <div id="ac-preview-result"></div>
-      <div id="ac-candidates"></div>
+
+      <div class="dash-grid">
+        <div class="glass">
+          <div class="card-head"><h2>نماد‌های تحت بررسی</h2><span class="note" id="review-count"></span></div>
+          <div class="card-body" id="review-list"><div class="skeleton"><i></i><i></i><i></i></div></div>
+          <div class="empty" id="review-empty" style="display:none"></div>
+          <p class="note">فهرست فقط بر اساس تنظیمات شماست؛ ترتیب آن دلالت بر برتری یا توصیه ندارد.</p>
+        </div>
+        <div class="glass">
+          <div class="card-head"><h2>اگر تنظیم را عوض کنم؟</h2><span class="note" id="whatif-setting"></span></div>
+          <div class="card-body" id="whatif-box">
+            <div id="whatif-entered"></div>
+            <div id="whatif-left"></div>
+            <div class="note" id="whatif-note"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass">
+        <div class="card-head"><h2>پیش از هر تصمیم</h2></div>
+        <div class="card-body" id="checklist">
+          <p>۱. آیا تاریخ داده‌ها روزآمد است؟</p>
+          <p>۲. آیا هزینهٔ معامله و نقدینگی را در نظر گرفتهایم؟</p>
+          <p>۳. این فهرست فقط رصد است؛ هیچ سفارش واقعی ثبت نمیشود.</p>
+          <p>۴. عملکرد گذشته تضمینی برای آینده نیست.</p>
+        </div>
+      </div>
     </section>
 
-    <!-- ============ advisor (plain language) ============ -->
-    <section class="panel" id="panel-advisor">
-      <div class="advisor-head" id="advisor-head">
-        <div class="loading">در حال بارگذاری مشاور…</div>
-      </div>
-      <div class="grid-3" id="advisor-numbers"></div>
-      <div id="advisor-sections"></div>
-
-      <div class="card">
-        <div class="card-head"><h2>اگر یک پارامتر را عوض کنم چه میشود؟</h2>
-          <span class="note">همهٔ نقاط با همان داده و فقط با تغییر یک پارامتر محاسبه میشوند</span></div>
+    <!-- ============ charts ============ -->
+    <section class="dash-view" id="section-charts">
+      <header class="view-head">
+        <div class="view-head-main">
+          <span class="view-kicker">روند و اندیکاتور</span>
+          <h1>قیمت و نمودارها</h1>
+          <p>قیمت، اندیکاتورها و عملکرد نسبی نماد را در یک نگاه دنبال کنید.</p>
+        </div>
+        <div class="view-head-aside"><span class="view-chip">آخرین جلسه</span></div>
+      </header>
+      <div class="glass">
+        <div class="card-head"><h2>قیمت و رتبهٔ نماد</h2><span class="note" id="symbol-chart-note"></span></div>
         <div class="card-body">
           <div class="controls">
-            <label>پارامتر
-              <select id="sens-param">
-                <option value="sleeve">سهم سهام از پول</option>
-                <option value="rebalance_sessions">دورهٔ بازنگری</option>
-                <option value="cost_rt">هزینهٔ معامله</option>
-              </select></label>
-            <label>پنجره
-              <select id="sens-window">
-                <option value="all">کل دوره</option>
-                <option value="1y">یک سال</option>
-                <option value="3y">سه سال</option>
-                <option value="5y">پنج سال</option>
-              </select></label>
-            <button class="btn primary" id="sens-run">محاسبه کن</button>
-            <span class="note" id="sens-msg"></span>
+            <label>نماد
+              <select id="chart-symbol"></select>
+            </label>
+            <div class="chart-ranges" id="chart-ranges">
+              <button data-range="20">۱ ماه</button>
+              <button data-range="60">۳ ماه</button>
+              <button data-range="120" class="active">۶ ماه</button>
+              <button data-range="240">۱ سال</button>
+              <button data-range="1500">همه</button>
+            </div>
+            <label class="chk"><input type="checkbox" id="overlay-sma" checked> میانگین ۲۰</label>
+            <label class="chk"><input type="checkbox" id="overlay-bb"> باند بولینگر</label>
           </div>
-          <div class="explain-box" id="sens-explain"></div>
-          <div class="chart-wrap" id="sens-chart"></div>
-          <div class="scroll" id="sens-table"></div>
+          <div class="symbol-profile" id="symbol-profile"></div>
+          <div class="dash-kpis" id="symbol-kpis"></div>
+          <div class="chart-wrap">
+            <div class="chart-tip" id="chart-tip"></div>
+            <div id="symbol-chart"></div>
+          </div>
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-head"><h2>چکلیست پیش از هر تصمیم</h2>
-          <span class="note">این سؤالها را خودت جواب بده، ابزار جای تو تصمیم نمیگیرد</span></div>
-        <div class="card-body" id="advisor-checklist"></div>
+      <div class="glass">
+        <div class="card-head"><h2>خبرهای مرتبط با نماد</h2><span class="note" id="symbol-news-note"></span></div>
+        <div class="card-body" id="symbol-news"><div class="empty">برای نماد انتخابی خبری ثبت نشده است.</div></div>
       </div>
 
-      <div class="card">
-        <div class="card-head"><h2>واژهنامه به زبان ساده</h2>
-          <span class="note" id="gloss-count"></span></div>
-        <div class="card-body">
-          <input class="search" id="gloss-search" placeholder="جستجوی اصطلاح…" autocomplete="off">
-          <div class="chips" id="gloss-groups"></div>
-          <div id="glossary"></div>
+      <div class="dash-grid">
+        <div class="glass">
+          <div class="card-head"><h2>RSI ۱۴</h2><span class="note">۳۰ / ۷۰</span></div>
+          <div class="card-body"><div id="rsi-chart" class="mini-chart"></div></div>
+        </div>
+        <div class="glass">
+          <div class="card-head"><h2>MACD</h2><span class="note">۱۲ / ۲۶</span></div>
+          <div class="card-body"><div id="macd-chart" class="mini-chart"></div></div>
+        </div>
+        <div class="glass">
+          <div class="card-head"><h2>افت از سقف</h2><span class="note">Drawdown</span></div>
+          <div class="card-body"><div id="drawdown-chart" class="mini-chart"></div></div>
+        </div>
+        <div class="glass">
+          <div class="card-head"><h2>عملکرد نسبی</h2><span class="note">نماد در برابر شاخص</span></div>
+          <div class="card-body"><div id="relative-chart" class="mini-chart"></div></div>
         </div>
       </div>
-      <div class="notice" id="advisor-disclaimer"></div>
+
+      <div class="glass">
+        <div class="card-head"><h2>تازگی و پوشش داده</h2><span class="note">گزارش وضعیت بازار</span></div>
+        <div class="card-body" id="freshness-panel"></div>
+      </div>
     </section>
 
-    <!-- ============ strategy league ============ -->
-    <section class="panel" id="panel-league">
-      <div class="notice" id="league-notice"></div>
-
-      <div class="card">
-        <div class="card-head"><h2>تنظیمات محک</h2>
-          <span class="note" id="league-meta"></span></div>
+    <!-- ============ market ============ -->
+    <section class="dash-view" id="section-market">
+      <header class="view-head">
+        <div class="view-head-main">
+          <span class="view-kicker">زنده</span>
+          <h1>نبض بازار</h1>
+          <p>جریان پول، دفتر سفارش و وضعیت نمادها فقط برای رصد نمایش داده میشود.</p>
+        </div>
+        <div class="view-head-aside"><span class="view-chip">۳۳ نماد</span></div>
+      </header>
+      <div class="hero-note"> اطلاعات لحظهای بازار و جزئیات نماد، فقط برای رصد است؛
+        وارد رتبه‌بندی نمیشود و توصیهٔ خرید یا فروش نیست. مقادیر تخمینی برچسب میخورند.
+      </div>
+      <div class="glass">
+        <div class="card-head"><h2>جزئیات نماد</h2><span class="note" id="market-symbol-note"></span></div>
         <div class="card-body">
           <div class="controls">
-            <label>پنجرهٔ ارزیابی
-              <select id="league-window">
-                <option value="all">کل دورهٔ قابل ارزیابی</option>
-                <option value="1y">یک سال اخیر</option>
-                <option value="3y">سه سال اخیر</option>
-                <option value="5y">پنج سال اخیر</option>
-              </select></label>
-            <label>مبنای پارامترها
-              <select id="league-preset">
-                <option value="settings">تنظیمات من</option>
-                <option value="frozen">قاعدهٔ قفلشدهٔ پژوهش</option>
-              </select></label>
-            <button class="btn primary" id="league-run">اجرای دوباره</button>
-            <span class="note" id="league-msg"></span>
+            <label>نماد
+              <select id="market-symbol"></select>
+            </label>
+            <button class="btn primary" id="market-load">بارگذاری جزئیات</button>
           </div>
-          <div class="grid-3" id="league-kpis"></div>
-          <div id="league-validation"></div>
+          <div class="dash-kpis" id="market-status"></div>
+          <div class="dash-grid" style="margin-top:14px">
+            <div>
+              <h3>جریان پول حقیقی</h3>
+              <div id="market-flow-chart" class="mini-chart"></div>
+              <div id="market-flow"></div>
+            </div>
+            <div>
+              <h3>دفتر سفارش</h3>
+              <div id="market-book"></div>
+            </div>
+            <div>
+              <h3>سهامداران عمده</h3>
+              <div id="market-holders"></div>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-head"><h2>جدول ردهبندی — بر حسب طلا</h2>
-          <span class="note">۱٫۰۰ یعنی هماندازهٔ طلا ماندهاید</span></div>
-        <div class="scroll" id="league-table"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-head"><h2>مسیر سرمایه بر حسب طلا</h2>
-          <span class="note" id="league-chart-note"></span></div>
-        <div class="chart-wrap" id="league-chart"></div>
-      </div>
-
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-head"><h2>نتیجهٔ سالبهسال</h2>
-            <span class="note">اضافه بازده نسبت به طلا</span></div>
-          <div class="scroll" id="league-years"></div>
+      <div class="dash-grid">
+        <div class="glass">
+          <div class="card-head"><h2>عمق دفتر سفارش</h2><span class="note">تجمعی</span></div>
+          <div class="card-body"><div id="market-depth"></div></div>
         </div>
-        <div class="card">
-          <div class="card-head"><h2>آنچه باید بدانید پیش از برداشت نتیجه</h2></div>
-          <div class="card-body disclosure" id="league-disclosure"></div>
+        <div class="glass">
+          <div class="card-head"><h2>نبض بازار</h2><span class="note">رشد / افت / صف</span></div>
+          <div class="card-body"><div id="breadth-chart"></div></div>
+        </div>
+        <div class="glass">
+          <div class="card-head"><h2>نقشهٔ حرارتی بازار</h2><span class="note">اندازه = سهم (اثر شاخص / ارزش معاملات) · رنگ = تغییر روز</span></div>
+          <div class="card-body"><div id="heatmap" class="heatmap"></div></div>
+        </div>
+      </div>
+
+      <div class="dash-grid">
+        <div class="glass">
+          <div class="card-head"><h2>اندیکاتورهای نماد</h2><span class="note" id="indicators-note"></span></div>
+          <div class="card-body">
+            <div id="indicators-chart" class="mini-chart"></div>
+            <div class="dash-kpis" id="indicators-summary"></div>
+          </div>
+        </div>
+        <div class="glass">
+          <div class="card-head"><h2>شاخص کل</h2><span class="note" id="index-note"></span></div>
+          <div class="card-body"><div id="index-chart" class="mini-chart"></div></div>
+        </div>
+        <div class="glass">
+          <div class="card-head"><h2>اطلاعیه و وضعیت نماد</h2></div>
+          <div class="card-body" id="supervisor-list"></div>
+        </div>
+      </div>
+
+      <div class="dash-grid">
+        <div class="glass">
+          <div class="card-head"><h2>پالایش بازار</h2><span class="note" id="screener-msg"></span></div>
+          <div class="card-body">
+            <div class="controls">
+              <label>فیلتر
+                <select id="screener-preset">
+                  <option value="gainers">بیشترین رشد</option>
+                  <option value="losers">بیشترین افت</option>
+                  <option value="value">بیشترین ارزش معاملات</option>
+                  <option value="buy_queue">صف خرید</option>
+                  <option value="index_effect">اثر بر شاخص</option>
+                </select>
+              </label>
+              <label>تعداد
+                <select id="screener-limit">
+                  <option value="5">۵</option><option value="10" selected>۱۰</option>
+                  <option value="20">۲۰</option>
+                </select>
+              </label>
+              <button class="btn" id="screener-run">اجرا</button>
+            </div>
+            <div id="screener-list"></div>
+          </div>
+        </div>
+        <div class="glass">
+          <div class="card-head"><h2>نماد‌های دنبال‌شده — جریان حقیقی</h2>
+            <span class="note" id="watch-flow-msg"></span></div>
+          <div class="card-body">
+            <button class="btn" id="watch-flow-run">محاسبه</button>
+            <div id="watch-flow-list" style="margin-top:12px"></div>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- ============ user rules / scripts ============ -->
-    <section class="panel" id="panel-lab">
+    <!-- ============ sandbox ============ -->
+    <section class="dash-view" id="section-sandbox">
+      <header class="view-head">
+        <div class="view-head-main">
+          <span class="view-kicker">آزمایشگاه</span>
+          <h1>محیط اسکریپت‌نویسی</h1>
+          <p>قاعده یا اسکریپت بنویسید و نتیجه را بهصورت کاغذی بررسی کنید.</p>
+        </div>
+        <div class="view-head-aside"><span class="view-chip">تأییدنشده</span></div>
+      </header>
+      <div class="hero-note">محیط اسکریپت‌نویسی: قاعدهٔ JSON/YAML یا اسکریپت پایتون بنویسید،
+        اعتبارسنجی و اجرا کنید. تمام خروجیها پژوهشی و تأییدنشدهاند و هیچ سفارش واقعی ثبت نمیکنند.
+      </div>
+
       <div class="notice" id="lab-notice"></div>
-
-      <div class="card">
-        <div class="card-head"><h2>قاعده یا اسکریپت تازه</h2>
-          <span class="note" id="lab-count"></span></div>
-        <div class="card-body">
-          <div class="controls">
-            <label>نوع
-              <select id="lab-kind">
-                <option value="dsl">قاعده (بدون کد پایتون)</option>
-                <option value="python">اسکریپت پایتون</option>
-              </select></label>
-            <label>قالب
-              <select id="lab-fmt">
-                <option value="json">JSON</option>
-                <option value="yaml">YAML</option>
-                <option value="py">Python</option>
-              </select></label>
-            <label>شناسه <input id="lab-id" placeholder="my_rule" autocomplete="off"></label>
-            <label>نام <input id="lab-name" placeholder="نام قاعده" autocomplete="off"></label>
+        <div class="glass">
+          <div class="card-head"><h2>قاعده یا اسکریپت تازه</h2><span class="note" id="lab-count"></span></div>
+          <div class="card-body">
+            <div class="controls">
+              <label>نوع
+                <select id="lab-kind">
+                  <option value="dsl">قاعده (بدون کد پایتون)</option>
+                  <option value="python">اسکریپت پایتون</option>
+                </select>
+              </label>
+              <label>قالب
+                <select id="lab-fmt">
+                  <option value="json">JSON</option>
+                  <option value="yaml">YAML</option>
+                  <option value="py">Python</option>
+                </select>
+              </label>
+              <label>شناسه <input id="lab-id" placeholder="my_rule" autocomplete="off"></label>
+              <label>نام <input id="lab-name" placeholder="نام قاعده" autocomplete="off"></label>
+            </div>
+            <div class="lab-editor-wrap">
+              <textarea id="lab-editor" spellcheck="false" dir="ltr"
+                placeholder="قاعدهٔ JSON/YAML یا اسکریپت پایتون بنویسید…"></textarea>
+            </div>
+            <div class="controls" style="margin-top:12px">
+              <button class="btn" id="lab-example-json">مثال JSON</button>
+              <button class="btn" id="lab-example-python">مثال پایتون</button>
+              <button class="btn" id="lab-validate">بررسی صحت</button>
+              <button class="btn primary" id="lab-save">ذخیره</button>
+              <button class="btn primary" id="lab-run">اجرا</button>
+              <label>پنجره
+                <select id="lab-window">
+                  <option value="all">کل دوره</option>
+                  <option value="1y">یک سال</option>
+                  <option value="3y">سه سال</option>
+                  <option value="5y">پنج سال</option>
+                </select>
+              </label>
+              <span class="note" id="lab-msg"></span>
+            </div>
+            <div id="lab-errors"></div>
           </div>
-          <div class="lab-editor-wrap">
-            <textarea id="lab-editor" spellcheck="false" dir="ltr"
-              placeholder="قاعدهٔ JSON/YAML یا اسکریپت پایتون بنویسید…"></textarea>
-          </div>
-          <div class="controls" style="margin-top:12px">
-            <button class="btn" id="lab-example">بارگذاری مثال</button>
-            <button class="btn" id="lab-validate">بررسی صحت</button>
-            <button class="btn primary" id="lab-save">ذخیره</button>
-            <button class="btn primary" id="lab-run">اجرا</button>
-            <label>پنجره
-              <select id="lab-window">
-                <option value="all">کل دوره</option>
-                <option value="1y">یک سال</option>
-                <option value="3y">سه سال</option>
-                <option value="5y">پنج سال</option>
-              </select></label>
-            <span class="note" id="lab-msg"></span>
-          </div>
-          <div id="lab-errors"></div>
         </div>
-      </div>
 
-      <div class="card">
-        <div class="card-head"><h2>نتیجهٔ اجرا</h2>
-          <span class="note">همیشه UNVALIDATED — پژوهش کاربر</span></div>
-        <div class="card-body" id="lab-result"><div class="empty">هنوز اجرایی نشده</div></div>
-      </div>
-
-      <div class="card">
-        <div class="card-head"><h2>سیاههٔ ذخیرهشده</h2>
-          <span class="note">برای اجرا روی یک مورد کلیک کنید</span></div>
-        <div class="scroll" id="lab-list"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-head"><h2>سیاههٔ ممیزی</h2>
-          <span class="note" id="lab-audit-count"></span></div>
-        <div class="scroll" id="lab-audit"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-head"><h2>راهنمای نوشتن قاعده</h2>
-          <span class="note">همان توضیح سادهٔ بقیهٔ پارامترها</span></div>
-        <div class="card-body" id="lab-help"></div>
-      </div>
-    </section>
-
-    <!-- ============ symbol ============ -->
-    <section class="panel" id="panel-symbol">
-      <div id="symbol-body"><div class="loading">نمادی انتخاب کنید</div></div>
-    </section>
-
-    <!-- ============ portfolio ============ -->
-    <section class="panel" id="panel-portfolio">
-      <div class="grid-3" id="kpis" style="margin-bottom:16px"></div>
-      <div class="card">
-        <div class="card-head"><h2>پوزیشنهای باز</h2>
-          <span class="note">هزینهٔ رفتوبرگشت ۱٫۲۵٪ اعمال شده</span></div>
-        <div id="positions"></div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>تصمیمها</h2>
-          <span class="note">ردشدهها هم ثبت میشوند</span></div>
-        <div class="scroll"><table><thead><tr>
-          <th>زمان</th><th>نماد</th><th>امتیاز</th><th>آستانه</th>
-          <th>اقدام</th><th>دلیل</th><th>قاعده</th>
-        </tr></thead><tbody id="decisions"></tbody></table></div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>سفارشها</h2><span class="note">شامل پرنشدهها</span></div>
-        <div class="scroll"><table><thead><tr>
-          <th>زمان</th><th>نماد</th><th>سمت</th><th>تعداد</th>
-          <th>قیمت</th><th>وضعیت</th><th>یادداشت</th>
-        </tr></thead><tbody id="orders"></tbody></table></div>
-      </div>
+        <div class="dash-grid">
+          <div class="glass">
+            <div class="card-head"><h2>نتیجهٔ اجرا</h2><span class="note">همیشه تأییدنشده</span></div>
+            <div class="card-body" id="lab-result"><div class="empty"> هنوز اجرایی نشده است</div></div>
+          </div>
+          <div class="glass">
+            <div class="card-head"><h2>قواعد ذخیرهشده</h2><span class="note" id="lab-audit-count"></span></div>
+            <div class="card-body scroll" id="lab-list"></div>
+          </div>
+        </div>
+        <div class="glass">
+          <div class="card-head"><h2>سیاههٔ ممیزی</h2></div>
+          <div class="card-body scroll" id="lab-audit"></div>
+        </div>
+        <div class="glass">
+          <div class="card-head"><h2>راهنمای نوشتن قاعده</h2></div>
+          <div class="card-body" id="lab-help"></div>
+        </div>
     </section>
 
     <!-- ============ news ============ -->
-    <section class="panel" id="panel-news">
-      <div class="notice info" id="news-notice">—</div>
-      <div class="card">
-        <div class="card-head"><h2>رویدادهای استخراجشده</h2>
-          <span class="note" id="news-count">—</span></div>
-        <div id="global-news"></div>
+    <section class="dash-view" id="section-news">
+      <header class="view-head">
+        <div class="view-head-main">
+          <span class="view-kicker">اخبار</span>
+          <h1>جریان خبر و کدال</h1>
+          <p>رویدادها و اطلاعیهها را همراه متن کامل و لینک اصل ببینید.</p>
+        </div>
+        <div class="view-head-aside"><span class="view-chip">متن کامل</span></div>
+      </header>
+      <div class="hero-note" id="news-notice"></div>
+      <div class="glass">
+        <div class="card-head"><h2>جریان اخبار و رویدادها</h2><span class="note" id="news-count"></span></div>
+        <div class="card-body" id="global-news"></div>
+      </div>
+
+      <div class="glass" id="codal-news">
+        <div class="card-head"><h2>اخبار کدال</h2><span class="note" id="codal-msg"></span></div>
+        <div class="card-body">
+          <div class="controls">
+            <label>بازه
+              <select id="codal-days">
+                <option value="3">۳ روز</option>
+                <option value="7" selected>۷ روز</option>
+                <option value="14">۱۴ روز</option>
+              </select>
+            </label>
+            <button class="btn" id="codal-load">بارگذاری اخبار کدال</button>
+            <button class="btn" id="export-codal">خروجی CSV</button>
+          </div>
+          <div id="codal-list"></div>
+          <div class="empty" id="codal-empty" style="display:none"></div>
+          <p class="note" id="codal-notice"></p>
+        </div>
       </div>
     </section>
 
+    <p class="note" id="disclaimer"></p>
+    <p class="note">نمودارها توسط TradingView Lightweight Charts رندر میشوند.</p>
+
+    <div class="modal-backdrop" id="news-modal" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-label="جزئیات خبر">
+        <button class="modal-close" id="news-modal-close" aria-label="بستن">×</button>
+        <h2 id="news-modal-title"></h2>
+        <div class="news-meta" id="news-modal-meta"></div>
+        <div class="news-text" id="news-modal-body"></div>
+        <a class="btn" id="news-modal-link" target="_blank" rel="noopener noreferrer"
+           style="display:none;margin-top:14px">مشاهدهٔ اصل خبر</a>
+      </div>
+    </div>
   </main>
 </div>
-<script src="/static/app.js"></script>
+<script>
+  // A stale service worker must never keep serving an old app.js after an update.
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
+    navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
+  }
+</script>
+<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261209mvp29"></script>
+<script src="/static/app.js?v=20261209mvp29"></script>
 </body>
 </html>

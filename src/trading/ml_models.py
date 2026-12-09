@@ -81,10 +81,10 @@ class AssetScorer:
 
 def walkforward_scores(X: pd.DataFrame, y: pd.DataFrame,
                        test_years: List[int]) -> pd.DataFrame:
-    """امتیاز ML هر دارایی برای روزهای آزمون، آموزش‌دیده فقط بر داده گذشته.
+    """امتیاز ML هر دارایی برای روز‌های آزمون، آموزش‌دیده فقط بر داده گذشته.
 
     برای هر سال آزمون Y: آموزش روی index < شروع سال Y، سپس امتیازدهی به
-    روزهای سال Y. (تعمیم دانش به سبق Phase-8/10/14).
+    روز‌های سال Y. (تعمیم دانش به سبق Phase-8/10/14).
     """
     assets = [c for c in C.ASSETS if c in y.columns]
     all_scores: Dict[str, pd.Series] = {a: pd.Series(dtype=float)

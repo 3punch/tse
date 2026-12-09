@@ -8,6 +8,14 @@ The stack has three services:
 | `ollama` | local `qwen3.5:4b` used for news event extraction | `frontend` only |
 | `sandbox` | HTTP wrapper around the restricted-subprocess runner | `frontend` only, no published port |
 
+The web port is published on `127.0.0.1` by default. The API has no
+authentication, so do not expose it on a LAN address unless an authenticated
+reverse proxy is in front of it. To override deliberately:
+
+```bash
+BIND_HOST=0.0.0.0 docker compose up -d web
+```
+
 `frontend` is an **internal** bridge: no container on it can reach the internet.
 `web` alone joins `egress` because the market-data collector fetches public
 TSETMC pages. The sandbox container additionally runs with `cap_drop: ALL`,

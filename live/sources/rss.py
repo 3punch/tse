@@ -123,37 +123,97 @@ def _iso(published: str) -> str | None:
     return None
 
 
-def fetch(feeds: list[dict] | None = None, verbose: bool = True) -> int:
+# Per-source outcome vocabulary. Shared with the engine so the dashboard can
+# distinguish "the feed answered and had nothing" from "the feed is broken".
+# Before this, `fetch()` swallowed every per-feed failure into `continue`, so a
+# dead feed and a quiet feed were both invisible (entekhab produced zero rows
+# for fifteen days without a single warning).
+STATUS_OK = "ok"
+STATUS_EMPTY = "empty"
+STATUS_HTTP_ERROR = "http_error"
+STATUS_TIMEOUT = "timeout"
+STATUS_REQUEST_ERROR = "request_error"
+STATUS_PARSE_ERROR = "parse_error"
+
+SUCCESS_STATUSES = (STATUS_OK, STATUS_EMPTY)
+
+
+def fetch_detailed(feeds: list[dict] | None = None,
+                   verbose: bool = True) -> dict:
+    """Collect every feed and report what happened to each one.
+
+    Returns ``{"new": int, "sources": [record, ...]}`` where a record is::
+
+        {"name", "kind", "status", "items", "new", "error"}
+
+    Collection behaviour is unchanged: a failing feed is still skipped and the
+    remaining feeds still run. Only the reporting is new.
+    """
     db.init()
     feeds = feeds or [f for f in FEEDS if f["enabled"]]
     total = 0
+    sources: list[dict] = []
     for f in feeds:
+        rec = {"name": f["name"], "kind": "rss", "status": STATUS_OK,
+               "items": 0, "new": 0, "error": None}
         try:
             r = requests.get(f["url"], headers=HEADERS, timeout=20)
             if r.status_code != 200:
-                if verbose:
-                    print(f"  {f['name']:16s} HTTP {r.status_code}")
-                continue
-            items = _parse(r.text)
-            rows = [(f["name"], it["message_id"], _iso(it["published"]),
-                     it["text"], None) for it in items]
-            if rows:
-                with db.session() as con:
-                    before = con.total_changes
-                    con.executemany(
-                        "INSERT OR IGNORE INTO news_raw "
-                        "(channel,message_id,posted_at,text,views) VALUES (?,?,?,?,?)",
-                        rows)
-                    new = con.total_changes - before
-                total += new
-                if verbose:
-                    print(f"  {f['name']:16s} {len(items):3d} items, {new:3d} new")
-            elif verbose:
-                print(f"  {f['name']:16s} 0 items parsed")
+                rec["status"] = STATUS_HTTP_ERROR
+                rec["error"] = f"HTTP {r.status_code}"
+            else:
+                body = r.text or ""
+                items = _parse(body)
+                rec["items"] = len(items)
+                if not items:
+                    # An XML document with no <item> is a genuinely quiet feed.
+                    # Anything else (an HTML error page served with 200, or an
+                    # XML body whose items we failed to parse) is a failure.
+                    low = body.lower()
+                    looks_xml = ("<rss" in low or "<feed" in low
+                                 or "<?xml" in low)
+                    has_items = "<item" in low or "<entry" in low
+                    rec["status"] = (STATUS_PARSE_ERROR
+                                     if has_items or not looks_xml
+                                     else STATUS_EMPTY)
+                    if rec["status"] == STATUS_PARSE_ERROR:
+                        rec["error"] = "unrecognised response body"
+                else:
+                    rows = [(f["name"], it["message_id"], _iso(it["published"]),
+                             it["text"], None) for it in items]
+                    with db.session() as con:
+                        before = con.total_changes
+                        con.executemany(
+                            "INSERT OR IGNORE INTO news_raw "
+                            "(channel,message_id,posted_at,text,views)"
+                            " VALUES (?,?,?,?,?)",
+                            rows)
+                        new = con.total_changes - before
+                    rec["new"] = new
+                    total += new
+        except requests.Timeout as e:
+            rec["status"] = STATUS_TIMEOUT
+            rec["error"] = f"{type(e).__name__}"
+        except requests.RequestException as e:
+            rec["status"] = STATUS_REQUEST_ERROR
+            rec["error"] = f"{type(e).__name__}"
         except Exception as e:                                    # noqa: BLE001
-            if verbose:
-                print(f"  {f['name']:16s} FAIL {type(e).__name__}: {str(e)[:44]}")
-    return total
+            rec["status"] = STATUS_REQUEST_ERROR
+            rec["error"] = f"{type(e).__name__}"
+        sources.append(rec)
+        if verbose:
+            if rec["status"] in SUCCESS_STATUSES:
+                print(f"  {f['name']:16s} {rec['items']:3d} items,"
+                      f" {rec['new']:3d} new")
+            else:
+                print(f"  {f['name']:16s} FAIL {rec['status']}:"
+                      f" {str(rec['error'])[:44]}")
+    return {"new": total, "sources": sources}
+
+
+def fetch(feeds: list[dict] | None = None, verbose: bool = True) -> int:
+    """Backward-compatible wrapper: number of newly stored rows."""
+    return fetch_detailed(feeds, verbose)["new"]
 
 
 def check() -> None:

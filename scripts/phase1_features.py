@@ -33,7 +33,7 @@ SECTOR = {
     "پارسان": "Petrochemic", "کچاد": "Felez", "کگل": "Felez", "کگهر": "Felez",
     # Expanded live watch universe. Sectors are display/feature defaults only;
     # none of these names are in the frozen research panel.
-    "دجابر": "Drug", "وبصادر": "Bank", "وتجارت": "Bank", "وزمین": "Bank",
+    "دجابر": "Drug", "وبصادر": "Bank", "وتجارت": "Bank",
     "وپارس": "Bank", "خساپا": "Khodro", "فخوز": "Felez", "کاوه": "Felez",
     "شبصیر": "Petrochemic", "شمس": "Energy", "زنگان": "Felez", "لوتوس": "Other",
     "سینرژی": "Other", "عیار": "GoldFund",

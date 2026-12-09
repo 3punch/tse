@@ -97,7 +97,7 @@ def extreme_stress(data):
     survives = extreme["stats"]["cum_pct"] > 0 and extreme["stats"]["sharpe"] > 0
     print(f"  → در شرایط شدید سودآور می‌ماند؟ {'بله' if survives else 'خیر'}")
 
-    # ---- Multi-Asset Rotation: همان سناریوها با سوییچ TSE↔طلا ----
+    # ---- Multi-Asset Rotation: همان سناریو‌ها با سوییچ TSE↔طلا ----
     rot_base = run_rotation_only(data, YEARS, rebalance=REBAL, use_risk=True,
                                  execution_delay=1, cost_multiplier=1.0)
     rot_ext = run_rotation_only(data, YEARS, rebalance=REBAL, use_risk=True,

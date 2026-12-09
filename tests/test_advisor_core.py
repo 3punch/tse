@@ -40,7 +40,7 @@ def _seed(tmp_path: Path) -> Path:
                 " trade_count,state) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (f"code-{sym}", 20261107, 123000, closes[-1], closes[-1] + 1,
                  closes[-2], closes[-1], closes[-1], closes[-2], 107,
-                 (value + 7) * closes[-1], 10, "normal"))
+                 (value + 7) * closes[-1], 10, "مجاز"))
     return path
 
 
@@ -85,13 +85,13 @@ def test_parameter_bounds_and_horizon_validation(tmp_path):
     assert p["risk_tolerance"] == "aggressive" and p["allow_halted"] is True
 
 
-def test_frozen_twenty_vs_live_thirtyfour(tmp_path):
+def test_frozen_twenty_vs_live_universe(tmp_path):
     path = _seed(tmp_path)
     r = _report(path, {"universe_mode": "research", "scorer": "momentum"})
     l = _report(path, {"universe_mode": "live", "scorer": "momentum"})
-    assert len(RESEARCH_UNIVERSE) == 20 and len(NEW_SYMBOLS) == 14
-    assert len(UNIVERSE) == 34
-    assert r["universe_size"] == 20 and l["universe_size"] == 34
+    assert len(RESEARCH_UNIVERSE) == 20 and len(NEW_SYMBOLS) == 13
+    assert len(UNIVERSE) == 33
+    assert r["universe_size"] == 20 and l["universe_size"] == 33
     assert set(RESEARCH_UNIVERSE).isdisjoint(NEW_SYMBOLS)
 
 
@@ -307,3 +307,104 @@ def test_future_halt_event_does_not_change_report(tmp_path):
     after = _report(path, {"universe_mode": "research", "scorer": "momentum",
                            "as_of": 20261107})
     assert before["explanation_hash"] == after["explanation_hash"]
+
+
+def test_stale_bars_are_flagged_not_silently_relabelled(tmp_path):
+    path = _seed(tmp_path)
+    with db.connect(path) as con:
+        con.execute(
+            "INSERT INTO quotes (ins_code,d_even,h_even,open,high,low,close,"
+            "last,ref,volume,value,trade_count,state)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            ("code-فولاد", 20261205, 123000, 112, 113, 111, 112, 112, 112,
+             107, 11200, 10, "مجاز"))
+        con.commit()
+    report = _report(path, {"universe_mode": "research", "scorer": "momentum"})
+    f = next(r for r in report["candidates"] + report["excluded"]
+             if r["symbol"] == "فولاد")
+    assert "stale_bars" in f["risk_flags"]
+    assert f["evidence"]["last_bar_session"] == 20261107
+    assert any("stale_bars" in w for w in report["warnings"])
+
+
+def test_status_only_shadow_is_not_attached_to_every_candidate(tmp_path):
+    """An unavailable shadow response must not look like per-name review."""
+    path = _seed(tmp_path)
+    params = {"universe_mode": "research", "scorer": "momentum"}
+
+    def _unavailable(context):
+        return {"status": "unavailable", "proposals": [
+            {"status": "unavailable", "symbol": None,
+             "action": None, "reason": "model not loaded"}]}
+
+    with db.connect(path) as con:
+        report = advisor.build_report(con, params, shadow_fn=_unavailable)
+    assert report["candidates"]
+    assert report["shadow_proposals"]
+    assert all(c["shadow_qwen_proposal"]["status"] == "not_requested"
+               for c in report["candidates"])
+
+
+def test_resave_does_not_duplicate_shadow_audit_rows(tmp_path):
+    path = _seed(tmp_path)
+    params = {"universe_mode": "research", "scorer": "momentum"}
+
+    def _shadow(context):
+        return {"proposals": [{
+            "status": "responded",
+            "symbol": context["candidates"][0]["symbol"],
+            "action": "BUY", "reason": "shadow only"}]}
+
+    with db.connect(path) as con:
+        report = advisor.build_report(con, params, shadow_fn=_shadow)
+        advisor.save_report(con, report)
+        advisor.save_report(con, report)
+        n = con.execute(
+            "SELECT COUNT(*) FROM advisor_shadow_proposals"
+            " WHERE report_hash = ?", (report["report_hash"],)).fetchone()[0]
+    assert n == 1
+
+
+def test_empty_as_of_is_null_not_a_validation_error():
+    for value in ("", "   ", None):
+        params, errors = advisor.validate_params({"as_of": value})
+        assert not errors, (value, errors)
+        assert params["as_of"] is None
+
+
+def test_api_core_accepts_empty_as_of_and_honours_all_controls(tmp_path, monkeypatch):
+    """The UI sends empty as_of plus six controls on this GET."""
+    from live import api
+
+    path = _seed(tmp_path)
+    original_connect = db.connect
+    monkeypatch.setattr(
+        db, "connect", lambda p=None: original_connect(path if p is None else p))
+
+    r = api.api_advisor_core(
+        universe="research", horizon=5, scorer_name="momentum",
+        max_candidates=2, as_of="", risk_tolerance="conservative",
+        min_liquidity=100000.0, allow_halted=False)
+    body = json.loads(r.body)
+    assert body["ok"]
+    assert body["params"]["as_of"] is None
+    assert body["params"]["horizon_sessions"] == 5
+    assert body["params"]["max_candidates"] == 2
+    assert body["params"]["risk_tolerance"] == "conservative"
+    assert body["params"]["min_liquidity"] == 100000.0
+    assert all(c["horizon_sessions"] == 5 for c in body["candidates"])
+
+    weighted = api.api_advisor_core(
+        universe="research", as_of="",
+        weights=json.dumps({"primary": 1, "liquidity": 0, "quality": 0}))
+    wbody = json.loads(weighted.body)
+    assert wbody["ok"]
+    assert wbody["params"]["weights"] == {
+        "primary": 1.0, "liquidity": 0.0, "quality": 0.0}
+
+    import pytest
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as exc:
+        api.api_advisor_core(as_of="", weights="not-json")
+    assert exc.value.status_code == 422

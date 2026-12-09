@@ -205,3 +205,22 @@ def test_all_contracts_defined():
         "risk_forecasts", "weights", "ledger", "equity",
     }
     assert set(ALL_CONTRACTS.keys()) == expected
+
+def test_compose_binds_web_to_loopback_by_default():
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    txt = (root / "docker-compose.yml").read_text(encoding="utf-8")
+    assert "${BIND_HOST:-127.0.0.1}:${PORT:-8000}:8000" in txt
+    assert "${PORT:-8000}:8000" not in txt.replace(
+        "${BIND_HOST:-127.0.0.1}:${PORT:-8000}:8000", "")
+
+
+
+def test_workbench_exposes_data_freshness_badge():
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    html = (root / "live" / "static" / "index.html").read_text(encoding="utf-8")
+    js = (root / "live" / "static" / "app.js").read_text(encoding="utf-8")
+    assert 'id="freshness-badge"' in html
+    # The simplified view derives the badge from the analysis snapshot date.
+    assert "freshness-badge" in js

@@ -29,7 +29,7 @@ def _panel(fund_close: np.ndarray, gold: np.ndarray,
     g = pd.DataFrame({
         "date": idx,
         "close": fund_close,
-        "gerami": gold,
+        "gold18": gold,
         "premium": premium,
         "segment": 0,
         "primary": primary,

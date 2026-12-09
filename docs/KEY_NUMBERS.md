@@ -12,7 +12,7 @@ All dates are Gregorian. Currency is rial unless stated.
 | | value | period | source |
 |---|---|---|---|
 | Gold 18k, CAGR | **+83.4%/yr** | 2021-10 → 2026-10 (panel window) | `data/raw/iran_market_daily.parquet` |
-| Gold 18k, CAGR (long) | **+45.6%/yr** | 2013 → 2026, 13.6 y | `data/raw/tgju/gerami.parquet` |
+| Gold 18k, CAGR (long) | **+45.6%/yr** — needs re-run | 2013 → 2026, 13.6 y | old run used `gerami` (1-gram coin); corrected source is `data/raw/tgju/geram18.parquet` |
 | Gold, total multiple | **23.91×** | 2021-10 → 2026-10 | panel |
 | EW 20-stock universe, cumulative | **−11.7%** | 2021 → 2026 | `panel_v2.parquet` |
 | Gold, cumulative same window | **+2,291%** | 2021 → 2026 | `gold_daily.csv` |

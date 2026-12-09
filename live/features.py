@@ -55,7 +55,12 @@ def _load_macro() -> tuple[pd.Series, pd.Series]:
 
 
 MIN_HISTORY_SESSIONS = 20
-DAILY_CACHE = ROOT / "data" / "processed" / "daily_from_bars_cache.parquet"
+# The derived cache is disposable. Compose mounts ./data read-only, so allow a
+# writable runtime directory to be supplied; default to the historical path for
+# local runs and tests.
+_CACHE_DIR = Path(os.environ.get("TSE_FEATURE_CACHE_DIR")
+                  or (ROOT / "data" / "processed"))
+DAILY_CACHE = _CACHE_DIR / "daily_from_bars_cache.parquet"
 _DAILY_CACHE_LOCK = threading.Lock()
 
 
@@ -128,22 +133,56 @@ def _daily_history(symbols: list[str]) -> dict[str, pd.DataFrame]:
             daily = p1.daily_from_bars(str(f))
             if len(daily) >= MIN_HISTORY_SESSIONS:
                 out[s] = daily
-        _write_daily_cache(out, sigs)
+        # Cache is an optimisation, not a correctness dependency. A read-only
+        # mount or a full disk used to raise here, which bubbled up through
+        # build() and made score() silently fall back to momentum even though
+        # the verified h3 model and all 5-minute history were available.
+        try:
+            _write_daily_cache(out, sigs)
+        except Exception as exc:                                  # noqa: BLE001
+            print(f"[features] daily cache not written "
+                  f"({type(exc).__name__}); continuing without it", flush=True)
         return out
 
 
-def _append_live(per_symbol: dict[str, pd.DataFrame]) -> None:
-    """Attach sessions from the live DB that the 5-minute history lacks."""
+def _append_live(per_symbol: dict[str, pd.DataFrame],
+                 as_of: int | None = None) -> None:
+    """Attach sessions from the live DB that the 5-minute history lacks.
+
+    Daily bars are refreshed only by an explicit backfill, while quotes arrive
+    every poll. The newest quote per symbol is therefore appended as a fresh
+    daily row so h3 features do not silently lag behind the live tape.
+    """
     from live import db
 
     with db.connect() as con:
         rows = con.execute(
             "SELECT i.symbol, b.d_even, b.open, b.high, b.low, b.close, b.volume,"
             " b.value, b.trade_count FROM bars_daily b JOIN instruments i USING(ins_code)"
-        ).fetchall()
-    if not rows:
+            " WHERE (? IS NULL OR b.d_even <= ?)", (as_of, as_of)).fetchall()
+        quotes = con.execute(
+            "SELECT i.symbol, q.d_even, q.open, q.high, q.low, q.close,"
+            " q.last, q.ref, q.volume, q.value, q.trade_count"
+            " FROM quotes q JOIN instruments i USING(ins_code)"
+            " WHERE q.id = (SELECT q2.id FROM quotes q2"
+            "               WHERE q2.ins_code = q.ins_code"
+            "               ORDER BY q2.d_even DESC, q2.h_even DESC LIMIT 1)"
+            " AND (? IS NULL OR q.d_even <= ?)", (as_of, as_of)).fetchall()
+    if not rows and not quotes:
         return
-    live = pd.DataFrame([dict(r) for r in rows])
+    frames = []
+    if rows:
+        frames.append(pd.DataFrame([dict(r) for r in rows]))
+    if quotes:
+        qd = pd.DataFrame([dict(r) for r in quotes])
+        qd["close"] = qd["last"].fillna(qd["close"])
+        qd = qd[qd["close"] > 0]
+        qd["open"] = qd["open"].fillna(qd["ref"]).fillna(qd["close"])
+        qd["high"] = qd["high"].fillna(qd["close"])
+        qd["low"] = qd["low"].fillna(qd["close"])
+        frames.append(qd[["symbol", "d_even", "open", "high", "low", "close",
+                          "volume", "value", "trade_count"]])
+    live = pd.concat(frames, ignore_index=True)
     live["date"] = pd.to_datetime(live["d_even"].astype(str), format="%Y%m%d")
 
     for sym, g in live.groupby("symbol"):
@@ -153,6 +192,7 @@ def _append_live(per_symbol: dict[str, pd.DataFrame]) -> None:
         new = g.set_index("date")[["open", "high", "low", "close", "volume",
                                    "value", "trade_count"]].sort_index()
         new = new[~new.index.isin(hist.index)]
+        new = new[~new.index.duplicated(keep="last")]
         if new.empty:
             continue
         # Garman-Klass: a daily-bar estimator of realised variance. Used only for
@@ -170,7 +210,8 @@ def _append_live(per_symbol: dict[str, pd.DataFrame]) -> None:
         per_symbol[sym] = pd.concat([hist, new]).sort_index()
 
 
-def _all_features(include_live: bool = True) -> pd.DataFrame:
+def _all_features(include_live: bool = True,
+                  as_of: int | None = None) -> pd.DataFrame:
     """Every session for every symbol — the raw feature frame."""
     from live.config import UNIVERSE
 
@@ -178,7 +219,7 @@ def _all_features(include_live: bool = True) -> pd.DataFrame:
     if not per_symbol:
         return pd.DataFrame()
     if include_live:
-        _append_live(per_symbol)
+        _append_live(per_symbol, as_of=as_of)
 
     gold, usd = _load_macro()
     close = pd.DataFrame({s: d["close"] for s, d in per_symbol.items()}).sort_index()
@@ -235,9 +276,10 @@ def _all_features(include_live: bool = True) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True).sort_values("session_date")
 
 
-def build(verbose: bool = False, include_live: bool = True) -> pd.DataFrame:
+def build(verbose: bool = False, include_live: bool = True,
+          as_of: int | None = None) -> pd.DataFrame:
     """Latest feature row per symbol — what the scorer needs."""
-    allf = _all_features(include_live)
+    allf = _all_features(include_live, as_of=as_of)
     latest = allf.groupby("symbol").tail(1)
     if verbose:
         print(f"features for {len(latest)} symbols, session "

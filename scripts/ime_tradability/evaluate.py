@@ -51,7 +51,7 @@ def build_panel(root: str = ".", ref_lag: int = 1) -> tuple[dict[str, pd.DataFra
     for f, g in d.groupby("fund", sort=True):
         g = g.sort_values("date").reset_index(drop=True)
         p, seg = prem_mod.premium_by_segment(
-            g.set_index("date")["close"], g.set_index("date")["gerami"],
+            g.set_index("date")["close"], g.set_index("date")["gold18"],
             forced=sess.forced_splits(f), ref_lag=ref_lag)
         g["premium"] = p.to_numpy()
         g["segment"] = seg.to_numpy()
@@ -69,7 +69,7 @@ def trades_for_fund(g: pd.DataFrame, thresh: float, variant: str) -> list[dict]:
     """One fund's trade list. `variant` in {"primary","sensitivity"}."""
     n = len(g)
     close = g["close"].to_numpy(float)
-    gold = g["gerami"].to_numpy(float)
+    gold = g["gold18"].to_numpy(float)
     prem = g["premium"].to_numpy(float)
     prim = g["primary"].to_numpy(bool)
     fill = g["fill_day"].to_numpy(bool)
@@ -168,7 +168,7 @@ def random_baseline(panel: dict[str, pd.DataFrame], variant: str, n_trades: int,
     pools = []
     for f, g in panel.items():
         close = g["close"].to_numpy(float)
-        gold = g["gerami"].to_numpy(float)
+        gold = g["gold18"].to_numpy(float)
         seg = g["segment"].to_numpy()
         prim = g["primary"].to_numpy(bool)
         fill = g["fill_day"].to_numpy(bool)

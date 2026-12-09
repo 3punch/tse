@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ورود — همراه سرمایه</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icons/icon-192.png">
+<meta name="theme-color" content="#0b1017">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<link rel="stylesheet" href="/static/app.css?v=20261209mvp29">
+<link rel="stylesheet" href="/static/dashboard.css?v=20261209mvp29">
+<style>
+  .login-shell {
+    min-height: 100vh; display: grid; place-items: center; padding: 24px;
+    position: relative; overflow: hidden;
+  }
+  .login-shell::before {
+    content: ""; position: absolute; width: 480px; height: 480px; border-radius: 50%;
+    inset-block-start: -220px; inset-inline-end: -180px;
+    background: radial-gradient(circle, rgba(111,146,245,.24), transparent 66%);
+  }
+  .login-shell::after {
+    content: ""; position: absolute; width: 420px; height: 420px; border-radius: 50%;
+    inset-block-end: -240px; inset-inline-start: -160px;
+    background: radial-gradient(circle, rgba(66,198,176,.16), transparent 66%);
+  }
+  .login-wrap { width: min(440px, 100%); position: relative; z-index: 1; }
+  .login-identity {
+    display: flex; align-items: center; gap: 12px; margin-bottom: 18px;
+    padding: 0 4px;
+  }
+  .login-identity .dash-mark { width: 44px; height: 44px; border-radius: 15px; }
+  .login-identity h1 { margin: 0; font-size: 17px; font-weight: 700; }
+  .login-identity p { margin: 2px 0 0; font-size: 10.5px; color: var(--ink-3); }
+  .login-card { border-radius: var(--ui-radius-xl); }
+  .login-card > .card-head {
+    padding: 18px 22px;
+    background: linear-gradient(90deg, rgba(111,146,245,.09), rgba(66,198,176,.03), transparent);
+  }
+  .login-card > .card-head h2 { font-size: 14px; }
+  .login-card > .card-body { padding: 22px; }
+  .login-field { display: block; margin-bottom: 14px; }
+  .login-field > span {
+    display: block; margin-bottom: 6px; font-size: 10.5px; color: var(--ink-3);
+  }
+  .login-field input {
+    width: 100%; padding: 12px 14px; border-radius: 12px;
+    background: var(--surface-2); color: var(--ink); border: 1px solid var(--line-strong);
+    font-family: var(--font); direction: ltr; text-align: right; font-size: 13px;
+    transition: border-color .18s var(--ui-ease), box-shadow .18s;
+  }
+  .login-field input:focus {
+    outline: none; border-color: var(--accent); box-shadow: var(--ui-ring);
+  }
+  .login-card .btn.primary {
+    width: 100%; padding: 12px; margin-top: 4px; font-size: 13px;
+  }
+  .login-msg { min-height: 20px; font-size: 11px; color: var(--down); margin-top: 10px; text-align: center; }
+  .login-foot {
+    margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--ui-border);
+    font-size: 10.5px; color: var(--ink-3); line-height: 1.8; text-align: center;
+  }
+  .login-badge {
+    display: inline-flex; align-items: center; gap: 7px; margin-bottom: 12px;
+    padding: 5px 10px; border-radius: 999px; font-size: 10px; font-weight: 600;
+    color: var(--accent-ink); background: rgba(111,146,245,.12);
+    border: 1px solid rgba(111,146,245,.24);
+  }
+  .login-badge::before {
+    content: ""; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--ui-accent-2); box-shadow: 0 0 0 4px rgba(66,198,176,.12);
+  }
+  @media (max-width: 520px) {
+    .login-shell { padding: 16px; }
+    .login-card > .card-body { padding: 18px; }
+  }
+</style>
+</head>
+<body>
+<main class="login-shell">
+  <div class="login-wrap">
+    <div class="login-identity">
+      <div class="dash-mark">ب</div>
+      <div>
+        <h1>همراه سرمایه</h1>
+        <p>ابزار رصد بورس تهران</p>
+      </div>
+    </div>
+
+    <div class="glass login-card">
+      <div class="card-head">
+        <h2>ورود به ابزار</h2>
+        <span class="note">دسترسی ایمن</span>
+      </div>
+      <div class="card-body">
+        <div class="login-badge">فقط رصد · بدون سفارش واقعی</div>
+        <form id="login-form">
+          <label class="login-field">
+            <span>نام کاربری</span>
+            <input id="username" autocomplete="username" dir="ltr" required>
+          </label>
+          <label class="login-field">
+            <span>رمز عبور</span>
+            <input id="password" type="password" autocomplete="current-password" dir="ltr" required>
+          </label>
+          <button class="btn primary" type="submit">ورود به داشبورد</button>
+        </form>
+        <div class="login-msg" id="login-msg" aria-live="polite"></div>
+        <p class="login-foot">تمام دادهها و محاسبات این ابزار بهصورت کاغذی و فقط برای رصداند.</p>
+      </div>
+    </div>
+  </div>
+</main>
+<script>
+  document.getElementById('login-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const msg = document.getElementById('login-msg');
+    const form = e.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    msg.textContent = 'در حال بررسی…';
+    button.disabled = true;
+    try {
+      const r = await fetch('/api/auth/login', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({username:document.getElementById('username').value,
+                             password:document.getElementById('password').value}),
+      });
+      const d = await r.json();
+      if (r.ok) { location.href = '/'; }
+      else { msg.textContent = d.error || 'ورود ممکن نشد'; button.disabled = false; }
+    } catch (err) { msg.textContent = 'اتصال برقرار نشد'; button.disabled = false; }
+  });
+</script>
+</body>
+</html>

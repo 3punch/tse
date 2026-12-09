@@ -27,12 +27,14 @@ Design choices, each deliberate:
 from __future__ import annotations
 
 import argparse
+import time
 from pathlib import Path
 
 import pandas as pd
 
 from live import db
 from live.config import INS_CODES, NEW_SYMBOLS, ROOT
+from live.sources import tsetmc
 
 PANEL = ROOT / "data" / "processed" / "panel_v2.parquet"
 
@@ -183,8 +185,99 @@ def backfill_watch(verbose: bool = True, *, db_path: Path | str | None = None,
     return out
 
 
+def refresh_recent(days: int = 60, verbose: bool = True, *,
+                   db_path: Path | str | None = None) -> dict:
+    """Top up `bars_daily` from TSETMC through the latest published session.
+
+    The research panel ends in 2026-09-23; backfill_watch uses 5-minute files
+    that can be older. Symbol charts must still show the newest prices, so this
+    fetches the last `days` official daily bars for every instrument we track,
+    using the same field mapping as the collector. It is idempotent and never
+    touches `orders`, `fills`, `positions` or the research panel files.
+    """
+    days = max(30, min(300, int(days)))
+    db.init(db_path) if db_path else db.init()
+    connect = (lambda: db.connect(db_path)) if db_path else db.connect
+    with connect() as con:
+        instruments = con.execute(
+            "SELECT ins_code, symbol FROM instruments ORDER BY symbol").fetchall()
+    updated, failed, inserted = 0, [], 0
+    for row in instruments:
+        ins = str(row["ins_code"])
+        try:
+            bars = tsetmc.daily(ins, days)
+        except Exception as exc:                                  # noqa: BLE001
+            failed.append(f"{row['symbol']}: {type(exc).__name__}")
+            continue
+        if not bars:
+            continue
+        with connect() as con:
+            for b in bars:
+                day = int(b.get("d_even") or 0)
+                close = b.get("close")
+                if not day or close is None:
+                    continue
+                cur = con.execute(
+                    "INSERT OR REPLACE INTO bars_daily "
+                    "(ins_code,d_even,open,high,low,close,ref,last_price,"
+                    " volume,value,trade_count) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    (ins, day, b.get("open"), b.get("high"), b.get("low"),
+                     close, b.get("ref"), b.get("last_price"), b.get("volume"),
+                     b.get("value"), b.get("trade_count")))
+                inserted += cur.rowcount if cur.rowcount > 0 else 0
+        updated += 1
+        time.sleep(0.12)
+    today = 0
+    with connect() as con:
+        # The daily endpoint publishes official close only after the session.
+        # During trading hours the newest quote is still the best measured
+        # price for today, so make one same-day bar from it. Never overwrite
+        # an official daily row.
+        for row in instruments:
+            ins = str(row["ins_code"])
+            q = con.execute(
+                "SELECT d_even,open,high,low,close,last,ref,volume,value,"
+                "trade_count FROM quotes WHERE ins_code=? "
+                "ORDER BY d_even DESC, h_even DESC LIMIT 1", (ins,)).fetchone()
+            if not q or not q["d_even"] or not q["last"]:
+                continue
+            have = con.execute(
+                "SELECT 1 FROM bars_daily WHERE ins_code=? AND d_even=?",
+                (ins, int(q["d_even"]))).fetchone()
+            if have:
+                continue
+            last = float(q["last"])
+            con.execute(
+                "INSERT OR IGNORE INTO bars_daily "
+                "(ins_code,d_even,open,high,low,close,ref,last_price,"
+                " volume,value,trade_count) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (ins, int(q["d_even"]),
+                 float(q["open"]) if q["open"] and q["open"] > 0 else last,
+                 float(q["high"]) if q["high"] and q["high"] > 0 else last,
+                 float(q["low"]) if q["low"] and q["low"] > 0 else last,
+                 float(q["close"]) if q["close"] and q["close"] > 0 else last,
+                 q["ref"], last, q["volume"], q["value"], q["trade_count"]))
+            today += 1
+        latest = con.execute("SELECT MAX(d_even) FROM bars_daily").fetchone()[0]
+    out = {"ok": updated > 0, "symbols": updated, "failed": failed,
+           "bars_written": inserted, "today_bars": today,
+           "latest_session": latest, "days": days}
+    if verbose:
+        print(f"refresh: {updated}/{len(instruments)} symbols, "
+              f"{inserted:,} bars written, {today} same-day bars, latest {latest}")
+        if failed:
+            print("  failed: " + ", ".join(failed[:8]))
+    return out
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--refresh", action="store_true",
+                    help="top up daily bars from TSETMC through today")
+    ap.add_argument("--days", type=int, default=60)
     a = ap.parse_args()
-    backfill(force=a.force)
+    if a.refresh:
+        refresh_recent(days=a.days)
+    else:
+        backfill(force=a.force)

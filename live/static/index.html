@@ -26,6 +26,7 @@
       <button data-view="charts">نمودارها</button>
       <button data-view="market">بازار</button>
       <button data-view="sandbox">آزمایشگاه</button>
+      <button data-view="features">نمودار و فیچر</button>
       <button data-view="news">اخبار</button>
     </nav>
     <div class="topbar-spacer"></div>
@@ -38,6 +39,124 @@
   </header>
 
   <main class="dash-main">
+
+    <!-- ============ features ============ -->
+    <section class="dash-view" id="section-features">
+      <header class="view-head">
+        <div class="view-head-main">
+          <span class="view-kicker">تایم‌فریم · فیچر · هشدار</span>
+          <h1>نمودار و فیچر</h1>
+          <p>قیمت روی هر تایم‌فریم، اندیکاتورهای محاسبه‌شده از تاریخچهٔ محلی، فیلترهای صریح و هشدار روی شرط‌های خودت.</p>
+        </div>
+        <div class="view-head-aside"><span class="view-chip" id="feat-chip">—</span></div>
+      </header>
+
+      <div class="hero-note info" id="feat-notice">
+        <span id="feat-notice-text">داده از انبار محلی خوانده می‌شود؛ تاریخ هر ردیف کنارش است.</span>
+      </div>
+
+      <div class="dash-grid">
+        <div class="glass">
+          <div class="card-head">
+            <h2>نمودار</h2>
+            <span class="note" id="feat-window-note"></span>
+          </div>
+          <div class="card-body">
+            <div class="controls">
+              <label>نماد
+                <select id="feat-symbol"></select>
+              </label>
+              <label>تایم‌فریم
+                <select id="feat-timeframe">
+                  <option value="5m">۵ دقیقه</option>
+                  <option value="15m">۱۵ دقیقه</option>
+                  <option value="1h">۱ ساعت</option>
+                  <option value="1d" selected>روزانه</option>
+                  <option value="1w">هفتگی</option>
+                </select>
+              </label>
+              <label>سری
+                <select id="feat-series">
+                  <option value="price" selected>قیمت + میانگین‌ها</option>
+                  <option value="rsi">RSI</option>
+                  <option value="adx">ADX</option>
+                  <option value="atr">ATR درصدی</option>
+                  <option value="vol">نوسان</option>
+                  <option value="flat">نقدشوندگی (کندل ثابت)</option>
+                </select>
+              </label>
+            </div>
+            <svg id="feat-chart" viewBox="0 0 980 320" preserveAspectRatio="none"
+                 class="chart" role="img" aria-label="نمودار سری زمانی"></svg>
+            <div class="legend" id="feat-legend"></div>
+            <p class="note" id="feat-stats"></p>
+          </div>
+        </div>
+
+        <div class="glass">
+          <div class="card-head">
+            <h2>وضعیت نماد</h2>
+            <span class="note" id="feat-asof"></span>
+          </div>
+          <div class="card-body" id="feat-summary">
+            <p class="note">نمادی را انتخاب کنید.</p>
+          </div>
+        </div>
+
+        <div class="glass">
+          <div class="card-head">
+            <h2>فیلتر تاریخچه‌ای</h2>
+            <span class="note">هر گزینه یک پرسش است، نه توصیه</span>
+          </div>
+          <div class="card-body">
+            <div class="controls">
+              <label>پرسش
+                <select id="screen-preset"></select>
+              </label>
+              <label>مرتب‌سازی
+                <select id="screen-sort"></select>
+              </label>
+              <label>تعداد
+                <select id="screen-limit">
+                  <option>10</option><option selected>25</option><option>50</option>
+                </select>
+              </label>
+            </div>
+            <p class="note" id="screen-question"></p>
+            <div id="screen-table"><p class="note">در حال بارگذاری…</p></div>
+          </div>
+        </div>
+
+        <div class="glass">
+          <div class="card-head">
+            <h2>هشدار روی شرط خودم</h2>
+            <span class="note" id="alert-count"></span>
+          </div>
+          <div class="card-body">
+            <div class="controls">
+              <label>نماد<select id="alert-symbol"></select></label>
+              <label>نوع<select id="alert-kind"></select></label>
+              <label id="alert-value-wrap">مقدار<input id="alert-value" type="number" step="any" min="0"></label>
+              <label>یادداشت<input id="alert-note" maxlength="200" placeholder="مثلاً حد ضرر خودم"></label>
+            </div>
+            <div class="row-actions">
+              <button class="btn btn-sm" id="alert-add">افزودن قاعده</button>
+              <button class="btn btn-sm" id="alert-eval">بررسی همین حالا</button>
+            </div>
+            <div id="alert-rules"><p class="note">قاعده‌ای ثبت نشده.</p></div>
+            <div id="alert-results"></div>
+          </div>
+        </div>
+
+        <div class="glass">
+          <div class="card-head">
+            <h2>نبض بازار از تاریخچه</h2>
+            <span class="note" id="summary-asof"></span>
+          </div>
+          <div class="card-body" id="market-summary"><p class="note">در حال بارگذاری…</p></div>
+        </div>
+      </div>
+    </section>
 
     <!-- ============ analysis ============ -->
     <section class="dash-view active" id="section-analysis">

@@ -292,3 +292,27 @@ def test_real_broken_file_is_reported_not_swallowed():
     rows, failures = S.build(["وزمین"])
     assert rows == []
     assert failures and failures[0]["symbol"] == "وزمین"
+
+
+# ---------------------------------------------------------------------------
+# Number formatting inside alert text
+# ---------------------------------------------------------------------------
+def test_large_thresholds_do_not_render_in_scientific_notation():
+    """`f"{1e8:g}"` gives "1e+08" — a different-looking number from the one typed."""
+    from live.alerts import Rule, evaluate
+
+    alert = evaluate([Rule(symbol="عیار", kind="condition_broken", value=1e8)],
+                     {"عیار": {"last": 676500.0}})[0]
+    assert "e+08" not in alert.title + alert.detail
+    assert "100,000,000" in alert.detail
+
+
+def test_alert_numbers_group_thousands_and_drop_noise():
+    from live.alerts import _n
+
+    assert _n(1e8) == "100,000,000"
+    assert _n(676500.0) == "676,500"
+    assert _n(12.5) == "12.5"
+    assert _n(0.1500) == "0.15"
+    assert _n(None) == "None"
+    assert _n(float("nan")) == "—"

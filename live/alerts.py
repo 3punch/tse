@@ -177,6 +177,26 @@ Snapshot = dict          # {last, prev_close, high_20, drawdown, flat_share20,
                          #  stale_days, integrity, currency}
 
 
+
+def _n(value: Any) -> str:
+    """Format a number for a Persian sentence without scientific notation.
+
+    `f"{1e8:g}"` renders "1e+08", which is unreadable in the middle of a
+    sentence and, worse, looks like a different number than the one the user
+    typed. Thousands are grouped and trailing zeros are dropped.
+    """
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    if v != v or v in (float("inf"), float("-inf")):
+        return "—"
+    if v == int(v):
+        return f"{int(v):,}"
+    text = f"{v:,.4f}".rstrip("0").rstrip(".")
+    return text
+
+
 def _price(snap: Snapshot) -> float | None:
     v = snap.get("last")
     return None if v is None else float(v)
@@ -187,8 +207,8 @@ def _eval_price_above(rule: Rule, snap: Snapshot) -> Alert | None:
     if px is None or px <= rule.value:
         return None
     return Alert(rule.symbol, rule.kind, "info",
-                 f"{rule.symbol} از {rule.value:g} گذشت",
-                 f"قیمت آخر {px:g} است که بالاتر از حد {rule.value:g} توست. "
+                 f"{rule.symbol} از {_n(rule.value)} گذشت",
+                 f"قیمت آخر {_n(px)} است که بالاتر از حد {_n(rule.value)} توست. "
                  f"این اطلاع است، نه سیگنال خرید.",
                  {"last": px, "threshold": rule.value, "source": "quote"})
 
@@ -198,8 +218,8 @@ def _eval_price_below(rule: Rule, snap: Snapshot) -> Alert | None:
     if px is None or px >= rule.value:
         return None
     return Alert(rule.symbol, rule.kind, "warning",
-                 f"{rule.symbol} زیر {rule.value:g} رفت",
-                 f"قیمت آخر {px:g} است که پایین‌تر از حد {rule.value:g} توست. "
+                 f"{rule.symbol} زیر {_n(rule.value)} رفت",
+                 f"قیمت آخر {_n(px)} است که پایین‌تر از حد {_n(rule.value)} توست. "
                  f"تصمیمت را با این عدد مرور کن.",
                  {"last": px, "threshold": rule.value, "source": "quote"})
 
@@ -211,7 +231,7 @@ def _eval_condition_broken(rule: Rule, snap: Snapshot) -> Alert | None:
         return None
     return Alert(rule.symbol, rule.kind, "critical",
                  f"شرط خروج {rule.symbol} نقض شد",
-                 f"شرطی که ثبت کرده بودی {rule.value:g} بود؛ قیمت {px:g} است. "
+                 f"شرطی که ثبت کرده بودی {_n(rule.value)} بود؛ قیمت {_n(px)} است. "
                  f"این هشدار یادآوری تصمیم خودت است، نه توصیهٔ فروش.",
                  {"last": px, "condition": rule.value, "source": "quote"})
 
@@ -225,7 +245,7 @@ def _eval_drawdown_below(rule: Rule, snap: Snapshot) -> Alert | None:
         return None
     return Alert(rule.symbol, rule.kind, "warning",
                  f"افت {rule.symbol} از سقف به {dd_pct:.1f}% رسید",
-                 f"افت از بالاترین سطح دوره از حد {rule.value:g}% تو گذشت. "
+                 f"افت از بالاترین سطح دوره از حد {_n(rule.value)}% تو گذشت. "
                  f"عامل: {snap.get('drawdown_basis', 'قیمت پایانی')}.",
                  {"drawdown_pct": round(dd_pct, 2), "threshold": rule.value})
 
@@ -256,7 +276,7 @@ def _eval_liquidity_regime(rule: Rule, snap: Snapshot) -> Alert | None:
     return Alert(rule.symbol, rule.kind, "warning",
                  f"نقدشوندگی {rule.symbol} کم شد",
                  f"{share_pct:.0f}% کندل‌های ۲۰ روز اخیر بی‌معامله بوده‌اند "
-                 f"(حد تو: {rule.value:g}%). معامله در این وضعیت سخت‌تر و "
+                 f"(حد تو: {_n(rule.value)}%). معامله در این وضعیت سخت‌تر و "
                  f"خروج پرهزینه‌تر است.",
                  {"flat_share20_pct": round(share_pct, 1), "threshold": rule.value})
 

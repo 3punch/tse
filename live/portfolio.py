@@ -83,20 +83,60 @@ def evaluate() -> dict:
 
 
 def check_alerts() -> dict:
-    """Evaluate saved price alerts against the latest local quote."""
+    """Evaluate saved price alerts against the latest local quote.
+
+    The comparison itself now lives in `live.alerts`, which is also what the
+    alert store, the cooldown logic and the richer rule kinds use. Before this,
+    there were two crossing implementations — one here and one there — and two
+    implementations of "is the price above the line" is exactly how two screens
+    end up disagreeing about the same symbol.
+
+    The response shape is unchanged on purpose: the profile, the endpoint and
+    the existing tests all speak it, and `alerts.evaluate` also reports the
+    cooldown-suppressed cases as plain rows rather than dropping them.
+    """
+    from live import alerts as alert_engine
+
     data = profile.load_profile()
     rows = data.get("alerts") or []
     quotes = _quotes([r["symbol"] for r in rows])
+
+    # profile kinds are `above`/`below`; the engine calls them price_above and
+    # price_below. Mapping beats duplicating the comparison.
+    kinds = {"above": "price_above", "below": "price_below"}
+    snapshots = {}
+    for sym, quote in quotes.items():
+        px = _price(quote)
+        if px is not None:
+            snapshots[sym] = {"symbol": sym, "last": px,
+                              "integrity": "ok", "stale_days": None}
+
+    rules = []
+    for i, row in enumerate(rows):
+        kind = kinds.get(str(row.get("kind")))
+        if kind is None:
+            continue
+        try:
+            value = float(row["value"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        rules.append(alert_engine.Rule(symbol=row["symbol"], kind=kind,
+                                       value=value, id=f"profile-{i}"))
+    fired = alert_engine.evaluate(rules, snapshots)
+    by_id = {f"{a.symbol}|{a.kind}": a for a in fired}
+
     items = []
     for row in rows:
         last = _price(quotes.get(row["symbol"], {}))
-        target = float(row["value"])
-        triggered = (last is not None and (
-            (row["kind"] == "above" and last >= target) or
-            (row["kind"] == "below" and last <= target)))
+        kind = kinds.get(str(row.get("kind")), "")
+        hit = by_id.get(f"{row['symbol']}|{kind}")
+        # An unknown price stays None, never False-as-in-not-crossed: "we do
+        # not know" and "not crossed" are different answers.
+        triggered = bool(hit) if last is not None else None
         items.append({**row, "last": last, "triggered": triggered})
     return {
         "ok": True, "view": "alerts", "items": items,
-        "triggered_count": sum(1 for x in items if x["triggered"]),
-        "notice": "هشدارها فقط نمایشیاند و هیچ سفارشی ایجاد نمیکنند.",
+        "triggered_count": sum(1 for x in items if x["triggered"] is True),
+        "unknown_count": sum(1 for x in items if x["triggered"] is None),
+        "notice": "هشدارها فقط نمایشی‌اند و هیچ سفارشی ایجاد نمی‌کنند.",
     }

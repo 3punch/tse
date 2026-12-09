@@ -173,6 +173,13 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="همراه سرمایه — ابزار رصد بورس", lifespan=lifespan)
 
+# Timeframe/feature, screener, watchlist and alert routes live in their own
+# module: they read the local parquet bar store rather than SQLite, and folding
+# them in here would push the largest file in the project past 2,000 lines.
+from live.api_features import router as features_router          # noqa: E402
+
+app.include_router(features_router)
+
 
 RESEARCH_PREFIXES = (
     "/api/benchmark", "/api/sensitivity", "/api/strategies",

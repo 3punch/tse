@@ -75,3 +75,51 @@ def test_alerts_triggered(profile_path, quotes):
     assert states[("فولاد", "below")] is True
     assert states[("وبملت", "above")] is False
     assert out["triggered_count"] == 2
+
+
+# ---------------------------------------------------------------------------
+# The portfolio alerts and the alert engine must not drift apart.
+# They used to be two independent crossing implementations; these tests pin the
+# single source of truth so a future edit to one cannot silently disagree.
+# ---------------------------------------------------------------------------
+def test_profile_alert_agrees_with_the_alert_engine(profile_path, quotes):
+    from live import alerts as alert_engine
+
+    profile.save_profile({"alerts": [
+        {"symbol": "فولاد", "kind": "above", "value": 3000},
+        {"symbol": "فولاد", "kind": "below", "value": 3200},
+        {"symbol": "وبملت", "kind": "above", "value": 1000},
+    ]})
+    out = portfolio.check_alerts()
+    engine = alert_engine.evaluate(
+        [alert_engine.Rule(symbol="فولاد", kind="price_above", value=3000),
+         alert_engine.Rule(symbol="فولاد", kind="price_below", value=3200),
+         alert_engine.Rule(symbol="وبملت", kind="price_above", value=1000)],
+        {"فولاد": {"last": 3100}, "وبملت": {"last": 480}},
+    )
+    assert {(a.symbol, a.kind) for a in engine} == {
+        ("فولاد", "price_above"), ("فولاد", "price_below")}
+    triggered = {(x["symbol"], x["kind"]) for x in out["items"] if x["triggered"]}
+    assert triggered == {("فولاد", "above"), ("فولاد", "below")}
+
+
+def test_a_symbol_with_no_quote_reports_unknown_not_false(profile_path, monkeypatch):
+    """'We have no price' is not the same answer as 'the line was not crossed'."""
+    monkeypatch.setattr(portfolio.db, "connect", lambda: _ctx(_Con({})))
+    profile.save_profile({"alerts": [{"symbol": "فولاد", "kind": "above", "value": 1}]})
+    out = portfolio.check_alerts()
+    row = out["items"][0]
+    assert row["last"] is None
+    assert row["triggered"] is None
+    assert out["triggered_count"] == 0
+    assert out["unknown_count"] == 1
+
+
+def test_a_rule_kind_the_engine_does_not_know_does_not_crash(profile_path, quotes):
+    """The profile is user-editable; an unknown row must be skipped, not fatal."""
+    profile_path.write_text(
+        '{"alerts": [{"symbol": "فولاد", "kind": "above", "value": 3000}],'
+        ' "portfolio": []}', encoding="utf-8")
+    out = portfolio.check_alerts()
+    assert out["ok"] is True
+    assert len(out["items"]) == 1

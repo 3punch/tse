@@ -367,3 +367,32 @@ pre.lab-json { background: var(--surface-2); border: 1px solid var(--line);
 .goal-kpis span { display:block; font-size:10.5px; color:var(--ink-3); }
 .goal-kpis b { font-size:16px; font-variant-numeric:tabular-nums; }
 .goal-disclose { margin-top:10px; font-size:10.5px; color:var(--ink-3); line-height:1.7; }
+
+/* ---- features view: chart layers, alert list, small tables ---- */
+#feat-chart { width: 100%; height: 320px; display: block; }
+#feat-chart .ln-price { stroke: var(--fg, #e8eaed); stroke-width: 2; }
+#feat-chart .ln-sma20 { stroke: #6ea8fe; stroke-width: 1.4; }
+#feat-chart .ln-sma50 { stroke: #f0a35e; stroke-width: 1.4; }
+#feat-chart .ln-rsi { stroke: #8fd694; stroke-width: 1.6; }
+#feat-chart .ln-adx { stroke: #c48cf0; stroke-width: 1.6; }
+#feat-chart .ln-atr,
+#feat-chart .ln-vol,
+#feat-chart .ln-flat { stroke: #79c7d4; stroke-width: 1.6; }
+#feat-chart .ln-guide { stroke: #6b7280; stroke-width: 1; stroke-dasharray: 4 4; }
+.legend span { margin-inline-end: 12px; font-size: 12px; }
+.legend .ln-price { color: #e8eaed; }
+.legend .ln-sma20 { color: #6ea8fe; }
+.legend .ln-sma50 { color: #f0a35e; }
+.legend .ln-rsi { color: #8fd694; }
+.legend .ln-adx { color: #c48cf0; }
+.legend .ln-atr, .legend .ln-vol, .legend .ln-flat { color: #79c7d4; }
+table.kv { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.kv th { text-align: start; font-weight: 500; opacity: .75; padding: 4px 0; }
+table.kv td { text-align: end; padding: 4px 0; }
+.row-actions { display: flex; gap: 8px; margin: 8px 0; }
+.alert-list { list-style: none; padding: 0; margin: 8px 0 0; }
+.alert-list li { border-inline-start: 3px solid #6b7280; padding: 8px 10px;
+                 margin-bottom: 8px; background: rgba(255,255,255,.03); font-size: 13px; }
+.alert-list li.sev-critical { border-color: #ef5350; }
+.alert-list li.sev-warning { border-color: #f0a35e; }
+.alert-list li.sev-info { border-color: #6ea8fe; }

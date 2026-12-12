@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 
@@ -539,3 +539,303 @@ def api_journal_delete(entry_id: str):
     jmod.save(data, JOURNAL_PATH)
     return JSONResponse({"ok": True, "deleted": entry_id,
                          "summary": jmod.summary(data)})
+
+
+def _greg_date(value: str, field: str) -> date:
+    """Parse a Gregorian ISO date, refusing anything the calendar cannot answer.
+
+    `date.fromisoformat` happily accepts "1405-09-21", which is a Jalali date a
+    user might type by habit and which would silently become the year 1405 CE —
+    six centuries before any data. The range check turns that into an error.
+    """
+    try:
+        day = date.fromisoformat(str(value))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422,
+                            detail=f"{field} نامعتبر است (YYYY-MM-DD میلادی لازم است): {exc}") from None
+    if not 1900 <= day.year <= 2100:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{field} باید تاریخ میلادی باشد؛ {value} خارج از بازهٔ پشتیبانی‌شده است")
+    return day
+
+
+# --------------------------------------------------------------------------
+# Market calendar
+# --------------------------------------------------------------------------
+# Literal paths only, so this block is safe after the parameterised routes
+# above. Nothing here reads or writes the trading tables: a calendar answers
+# "could you trade", never "what should you trade".
+# Fields the calendar computes for itself. They matter inside the model (the
+# UI must not paint a predicted session like a confirmed one) but they are not
+# part of the response: a dashboard that shows `certain: false` is exposing its
+# own plumbing, not answering the user's question.
+_INTERNAL_CELL_KEYS = {"certain", "observed_traded"}
+
+
+def _cal_cell(cell: dict) -> dict:
+    return {k: v for k, v in cell.items() if k not in _INTERNAL_CELL_KEYS}
+
+
+@router.get("/api/calendar/today")
+def api_calendar_today():
+    """Is the market open right now, and when does it next open?
+
+    `certain=False` means the answer is a calendar prediction, not something
+    the bar store confirms — the UI must label it as such.
+    """
+    from live import calendar_ir as cal
+
+    return JSONResponse({"ok": True, **cal.get_calendar().today()})
+
+
+@router.get("/api/calendar/month")
+def api_calendar_month(year: int | None = None, month: int | None = None):
+    """One Jalali month as a week grid. Defaults to today's Jalali month."""
+    from live import calendar_ir as cal
+
+    c = cal.get_calendar()
+    today = datetime.now(cal.TEHRAN).date()
+    jy, jm, _ = cal.to_jalali(today)
+    jy = int(year or jy)
+    jm = int(month or jm)
+    if not (1390 <= jy <= 1420 and 1 <= jm <= 12):
+        raise HTTPException(status_code=422,
+                            detail="سال یا ماه جلالی خارج از بازهٔ پشتیبانی‌شده است")
+    weeks = [[_cal_cell(d) for d in week] for week in c.month_grid(jy, jm)]
+    return JSONResponse({
+        "ok": True,
+        "jalali": {"year": jy, "month": jm},
+        "title_fa": f"{cal.to_fa_digits(['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'][jm - 1])} {cal.to_fa_digits(jy)}",
+        "weeks": weeks,
+        "counts": {
+            "sessions": sum(1 for w in weeks for d in w if not d.get("empty") and d.get("is_session")),
+            "holidays": sum(1 for w in weeks for d in w if not d.get("empty") and d.get("reason") == "holiday"),
+            "observed_closed": sum(1 for w in weeks for d in w
+                                   if not d.get("empty") and d.get("reason") == "observed_closed"),
+            "data_gaps": sum(1 for w in weeks for d in w
+                             if not d.get("empty") and d.get("reason") == "no_data"),
+        },
+        "notice": "روزهای آینده پیش‌بینی تقویم است، نه تأیید بورس.",
+    })
+
+
+@router.get("/api/calendar/sessions")
+def api_calendar_sessions(start: str | None = None, end: str | None = None,
+                          count: int | None = None):
+    """Sessions in a Gregorian date range, or the next `count` from today."""
+    from live import calendar_ir as cal
+
+    c = cal.get_calendar()
+    if count is not None:
+        n = max(1, min(int(count), 250))
+        today = datetime.now(cal.TEHRAN).date()
+        day, out = today, []
+        while len(out) < n and (day - today).days <= 400:
+            day += timedelta(days=1)
+            st = c.session(day)
+            if st.is_session:
+                out.append({"date": day.isoformat(),
+                            "date_fa": cal.jalali_label(day),
+                            "weekday_fa": cal.WEEKDAY_FA[day.weekday()]})
+        return JSONResponse({"ok": True, "sessions": out, "count": len(out)})
+    s = _greg_date(start, "شروع") if start else date.fromisoformat(str(c.store_first))
+    e = _greg_date(end, "پایان") if end else date.fromisoformat(str(c.store_last))
+    if e < s:
+        raise HTTPException(status_code=422, detail="پایان بازه پیش از شروع آن است")
+    if (e - s).days > 3660:
+        raise HTTPException(status_code=422, detail="بازه بیش از ۱۰ سال است")
+    days = c.sessions_between(s, e)
+    return JSONResponse({"ok": True, "start": s.isoformat(), "end": e.isoformat(),
+                         "count": len(days),
+                         "sessions": [d.isoformat() for d in days]})
+
+
+@router.get("/api/calendar/holidays")
+def api_calendar_holidays(year: int | None = None, limit: int = 400):
+    """Known holidays, Jalali-year filter optional. Solar + lunar, dated."""
+    from live import calendar_ir as cal
+
+    table = cal.all_holidays()
+    if year is not None:
+        table = {d: n for d, n in table.items() if cal.to_jalali(d)[0] == int(year)}
+    rows = [{"date": d.isoformat(), "date_fa": cal.jalali_label(d),
+             "jalali": "-".join(str(x) for x in cal.to_jalali(d)),
+             "weekday_fa": cal.WEEKDAY_FA[d.weekday()], "name": n}
+            for d, n in sorted(table.items())]
+    return JSONResponse({"ok": True, "count": len(rows),
+                         "items": rows[:max(1, min(int(limit), 2000))]})
+
+
+@router.get("/api/calendar/upcoming")
+def api_calendar_upcoming(days: int = 120, limit: int = 6):
+    """The next official holidays. The question "is anything coming up?"."""
+    from live import calendar_ir as cal
+
+    today = datetime.now(cal.TEHRAN).date()
+    horizon = today + timedelta(days=max(1, min(int(days), 730)))
+    table = cal.all_holidays()
+    rows = []
+    for day in sorted(d for d in table if today <= d <= horizon):
+        rows.append({
+            "date": day.isoformat(),
+            "date_fa": cal.jalali_label(day),
+            "weekday_fa": cal.WEEKDAY_FA[day.weekday()],
+            "name": table[day],
+            "kind": "lunar" if day.isoformat() in cal.holidays() else "solar",
+            "in_days": (day - today).days,
+        })
+    return JSONResponse({"ok": True, "today": today.isoformat(),
+                         "horizon_days": (horizon - today).days,
+                         "count": len(rows),
+                         "items": rows[:max(1, min(int(limit), 50))]})
+
+
+@router.get("/api/calendar/plan")
+def api_calendar_plan(horizon: int = 10, start: str | None = None):
+    """When does a `horizon`-session window actually end?
+
+    A journal entry is measured in trading sessions, but the user plans in
+    calendar days. This bridges the two and names the holidays inside the
+    window, so "10 sessions" stops being a number they have to count out.
+    """
+    from live import calendar_ir as cal
+
+    c = cal.get_calendar()
+    n = max(1, min(int(horizon), 250))
+    now = datetime.now(cal.TEHRAN)
+    if start:
+        anchor = _greg_date(start, "تاریخ شروع")
+        closed_today = False
+    else:
+        anchor = now.date()
+        # Planning "from today" after the bell is wrong: today's session has
+        # already printed, so a window cannot start there. Same rule the journal
+        # applies to a decision made after the close.
+        closed_today = now.hour * 60 + now.minute > cal.SESSION_CLOSE.hour * 60 + cal.SESSION_CLOSE.minute
+
+    can_start_today = c.is_session(anchor) and not (closed_today and not start)
+    begin = anchor if can_start_today else c.next_session(anchor)
+    if begin is None:
+        return JSONResponse({"ok": False, "notice": "جلسهٔ آغازی پیدا نشد."})
+
+    session = begin
+    for _ in range(n - 1):
+        nxt = c.next_session(session)
+        if nxt is None:
+            return JSONResponse({"ok": False, "notice": "افق از محدودهٔ تقویم بیرون است."})
+        session = nxt
+
+    table = cal.all_holidays()
+    inside = [{"date_fa": cal.jalali_label(d), "name": table[d]}
+              for d in sorted(table) if begin < d <= session]
+
+    return JSONResponse({
+        "ok": True,
+        "horizon": n,
+        "start": begin.isoformat(),
+        "start_fa": cal.jalali_label(begin),
+        "start_weekday_fa": cal.WEEKDAY_FA[begin.weekday()],
+        "end": session.isoformat(),
+        "end_fa": cal.jalali_label(session),
+        "end_weekday_fa": cal.WEEKDAY_FA[session.weekday()],
+        "calendar_days": (session - begin).days,
+        "starts_today": begin == now.date(),
+        "holidays": inside,
+        "notice": "روزهای آینده پیش‌بینی تقویم است؛ تعطیلی اضطراری را شامل نمی‌شود.",
+    })
+
+
+@router.get("/api/calendar/audit")
+def api_calendar_audit():
+    """How well the calendar matches the record — the honesty endpoint.
+
+    Reports predicted-vs-observed agreement over the store window, both kinds
+    of disagreement, and the unexplained closures. This is deliberately public:
+    a calendar that hides its error rate is indistinguishable from a guess.
+    """
+    from live import calendar_ir as cal
+
+    rec = cal.observed()
+    if not rec:
+        return JSONResponse({"ok": False, "degraded": True,
+                             "notice": "تقویم مشاهده‌شده ساخته نشده است."})
+    summary = rec.get("summary") or {}
+    return JSONResponse({
+        "ok": True,
+        "coverage": {"first": rec.get("first"), "last": rec.get("last"),
+                     "symbols": rec.get("symbols"), "quorum": rec.get("quorum")},
+        "summary": summary,
+        "unexplained_closures": (rec.get("unexplained_closures") or [])[:60],
+        "open_on_holiday": rec.get("open_on_holiday") or {},
+        "notice": ("تقویم فقط می‌گوید روز می‌تواند باز باشد؛ تعطیلی‌های "
+                   "داغ‌دار و اضطراری در داده دیده می‌شود، نه در تقویم."),
+    })
+
+
+# --------------------------------------------------------------------------
+# Capital increases
+# --------------------------------------------------------------------------
+# A capital increase is not a loss, but in an unadjusted series it reads as one.
+# Measured on the store: 132 detected across 32 of 33 symbols, and فملی's 12.5%
+# increase turns a genuine +1.33% into a reported -11.94% for a window that
+# spans it. The routes below expose what was detected and what could not be.
+@router.get("/api/capital-actions")
+def api_capital_actions(symbol: str | None = None, limit: int = 200):
+    """Detected capital increases, with the ones we could not read kept apart."""
+    from live import capital_actions as ca
+    from live import journal as jmod
+
+    symbols = [symbol] if symbol else _universe()
+    items, unknown = [], []
+    for sym in symbols:
+        try:
+            closes, moves = jmod._adjusted_closes(BARS_DIR, sym)
+        except Exception:                                        # noqa: BLE001
+            continue
+        for move in moves:
+            row = {"symbol": sym, **move.as_dict()}
+            (items if move.is_split else unknown).append(row)
+
+    items.sort(key=lambda r: r["session"], reverse=True)
+    unknown.sort(key=lambda r: r["session"], reverse=True)
+    return JSONResponse({
+        "ok": True,
+        "counts": {
+            "detected": len(items) + len(unknown),
+            "splits": len(items),
+            "unexplained": len(unknown),
+            "symbols": len({r["symbol"] for r in items + unknown}),
+        },
+        "items": items[:max(1, min(int(limit), 1000))],
+        "unexplained": unknown[:max(1, min(int(limit), 1000))],
+        "notice": ca.summary([])["notice"],
+    })
+
+
+@router.get("/api/capital-actions/{symbol}")
+def api_capital_actions_symbol(symbol: str, limit: int = 50):
+    """One symbol's history, plus whether its series is comparable over time."""
+    from live import capital_actions as ca
+    from live import journal as jmod
+
+    sym = _require_symbol(symbol)
+    closes, moves = jmod._adjusted_closes(BARS_DIR, sym)
+    if not closes:
+        raise HTTPException(status_code=404, detail="داده‌ای برای این نماد نیست")
+    splits = [m for m in moves if m.is_split]
+    return JSONResponse({
+        "ok": True,
+        "symbol": sym,
+        "sessions": len(closes),
+        "first": closes[0][0],
+        "last": closes[-1][0],
+        "splits": [m.as_dict() for m in splits[:max(1, min(int(limit), 200))]],
+        "unexplained": [m.as_dict() for m in moves if not m.is_split][:20],
+        "comparable": len(splits) == 0,
+        "notice": (
+            "قیمت‌های این نماد در طول زمان قابل مقایسه نیستند مگر با تعدیل افزایش سرمایه."
+            if splits else
+            "هیچ افزایش سرمایه‌ای در این بازه تشخیص داده نشد؛ قیمت‌ها قابل مقایسه‌اند."
+        ),
+    })

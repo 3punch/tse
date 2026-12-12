@@ -122,6 +122,7 @@ function openView(name) {
   if (name === 'news') loadGlobalNews();
   if (name === 'features') loadFeatureView();
   if (name === 'journal') loadJournalView();
+  if (name === 'calendar') loadCalendarView();
 }
 
 /* ---------------- analysis ---------------- */
@@ -2111,7 +2112,16 @@ function journalRenderItems(items) {
       '<td class="num">' + (it.exit_price == null ? '—' : fmt(it.exit_price)) + '</td>' +
       '<td class="num">' + journalPct(it.return_pct) + '</td>' +
       '<td class="num ' + (it.excess_pct == null ? '' : (it.excess_pct > 0 ? 'pos' : 'neg')) + '">' +
-        journalPct(it.excess_pct) + '</td>' +
+        journalPct(it.excess_pct) +
+        // A capital increase inside the window changes the share count. The
+        // return already accounts for it; saying so stops the user reading an
+        // adjusted number as if it were a raw one.
+        ((it.capital_actions_in_window || []).length
+          ? '<span class="ca-tag" title="' +
+            journalEsc(it.capital_actions_in_window.map(c => c.session + ' · ' + c.label_fa).join(' | ')) +
+            '">افزایش سرمایه</span>'
+          : '') +
+        '</td>' +
       '<td>' + journalEsc(statusFa[it.status] || it.status) +
         (it.condition_broken ? '<br><span class="note">شرط خروج نقض شد</span>' : '') + '</td>' +
       '<td><button class="btn btn-sm" data-del-journal="' + journalEsc(it.id) + '">حذف</button></td>' +
@@ -2205,3 +2215,175 @@ async function loadJournalView() {
   on('journal-save', 'click', journalSave);
   on('journal-resolve', 'click', journalResolve);
 })();
+
+/* ---------------- market calendar ---------------- */
+const CAL = { year: null, month: null, loaded: false };
+
+function calEsc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* A day cell is coloured by *why* it is what it is, not by a single flag, so a
+   predicted session and a confirmed one never look the same. */
+function calCellClass(cell) {
+  if (cell.empty) return 'cal-day empty';
+  if (cell.is_session) return cell.certain ? 'cal-day session' : 'cal-day future';
+  if (cell.reason === 'weekend') return 'cal-day weekend';
+  if (cell.reason === 'holiday') return 'cal-day holiday';
+  if (cell.reason === 'no_data') return 'cal-day gap';
+  if (cell.reason === 'observed_closed') return 'cal-day holiday';
+  return 'cal-day';
+}
+
+function calCellTitle(cell) {
+  if (cell.empty) return '';
+  const bits = [cell.date_fa, cell.weekday_fa, cell.reason_fa];
+  if (cell.holiday) bits.push(cell.holiday);
+  if (cell.note) bits.push(cell.note);
+  return bits.join(' · ');
+}
+
+function calRenderToday(d) {
+  const box = $('cal-today');
+  const chip = $('cal-chip');
+  if (!box) return;
+  const labels = { open: 'بازار باز', pre_open: 'پیش از شروع', closed: 'بازار بسته' };
+  const tone = { open: 'open', pre_open: 'neu', closed: 'closed' };
+  if (chip) {
+    chip.textContent = labels[d.state] || d.state;
+    chip.className = 'view-chip ' + (tone[d.state] || 'neu');
+  }
+  const rows = [
+    ['امروز', d.today_fa + ' · ' + d.weekday_fa],
+    ['وضعیت', (labels[d.state] || d.state) + (d.is_session && !d.certain ? ' (پیش‌بینی)' : '')],
+    ['دلیل', d.reason_fa + (d.holiday ? ' — ' + d.holiday : '')],
+    ['ساعت جلسه', d.session_window],
+  ];
+  if (d.next_session) {
+    rows.push(['جلسهٔ بعدی',
+      d.next_session.date_fa + ' · ' + d.next_session.weekday_fa +
+      ' (' + d.next_session.in_days + ' روز)']);
+  }
+  let html = '<div class="cal-facts">' + rows.map(([k, v]) =>
+    '<div class="cal-fact"><span class="k">' + calEsc(k) + '</span>' +
+    '<span class="v">' + calEsc(v) + '</span></div>').join('') + '</div>';
+  if (d.is_session && !d.certain) {
+    html += '<p class="note">این روز از تقویم پیش‌بینی شده؛ دادهٔ بازار هنوز آن را تأیید نکرده.</p>';
+  }
+  if (d.note) html += '<p class="note">' + calEsc(d.note) + '</p>';
+  box.innerHTML = html;
+  const cov = $('cal-coverage');
+  if (cov && d.coverage) {
+    cov.textContent = d.coverage.first
+      ? 'دادهٔ ثبت‌شده: ' + calEsc(d.coverage.last)
+      : 'دادهٔ ثبت‌شده در دسترس نیست';
+  }
+}
+
+function calRenderMonth(d) {
+  const box = $('cal-month');
+  if (!box) return;
+  CAL.year = d.jalali.year;
+  CAL.month = d.jalali.month;
+  const head = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج']
+    .map(x => '<div class="cal-dow">' + x + '</div>').join('');
+  const cells = d.weeks.map(w => w.map(cell => {
+    if (cell.empty) return '<div class="cal-day empty"></div>';
+    return '<div class="' + calCellClass(cell) + '" title="' + calEsc(calCellTitle(cell)) + '">' +
+      '<span class="n">' + calEsc(String(cell.day).replace(/\d/g, x => '۰۱۲۳۴۵۶۷۸۹'[x])) + '</span>' +
+      (cell.holiday ? '<span class="dot"></span>' : '') +
+      '</div>';
+  }).join('')).join('');
+  box.innerHTML = '<div class="cal-grid">' + head + cells + '</div>' +
+    '<p class="note">' + calEsc(d.title_fa) + ' — ' +
+    calEsc(String(d.counts.sessions).replace(/\d/g, x => '۰۱۲۳۴۵۶۷۸۹'[x])) +
+    ' روز معاملاتی</p>';
+  const nav = $('cal-month-nav');
+  if (nav) nav.textContent = d.title_fa;
+}
+
+const calFa = v => String(v).replace(/\d/g, x => '۰۱۲۳۴۵۶۷۸۹'[x]);
+
+/* A horizon in sessions is how the journal stores a decision, but the thing a
+   user plans around is calendar days: "my 10-session window ends on 5 Dey".
+   This answers that directly instead of making them count squares. */
+function calRenderPlan(plan, horizon) {
+  const box = $('cal-plan');
+  if (!box) return;
+  if (!plan || !plan.ok) {
+    box.innerHTML = '<p class="note">' + calEsc((plan && plan.notice) || 'برنامه‌ریزی در دسترس نیست.') + '</p>';
+    return;
+  }
+  const rows = [
+    [plan.starts_today ? 'شروع (امروز)' : 'شروع', plan.start_fa + ' · ' + plan.start_weekday_fa],
+    ['پایان پس از ' + calFa(horizon) + ' جلسه', plan.end_fa + ' · ' + plan.end_weekday_fa],
+    ['مدت واقعی', calFa(plan.calendar_days) + ' روز تقویمی'],
+  ];
+  let html = '<div class="cal-facts">' + rows.map(([k, v]) =>
+    '<div class="cal-fact"><span class="k">' + calEsc(k) + '</span>' +
+    '<span class="v">' + calEsc(v) + '</span></div>').join('') + '</div>';
+  if (plan.holidays && plan.holidays.length) {
+    html += '<p class="note">تعطیلات داخل این بازه: ' +
+      plan.holidays.map(h => calEsc(h.date_fa) + ' (' + calEsc(h.name) + ')').join(' · ') +
+      '</p>';
+  } else {
+    html += '<p class="note">هیچ تعطیل رسمی‌ای داخل این بازه نیست.</p>';
+  }
+  box.innerHTML = html;
+}
+
+function calRenderUpcoming(d) {
+  const box = $('cal-upcoming');
+  if (!box) return;
+  const items = (d && d.items) || [];
+  if (!items.length) {
+    box.innerHTML = '<p class="note">تعطیل رسمی نزدیکی نیست.</p>';
+    return;
+  }
+  box.innerHTML = '<table class="cal-table"><thead><tr>' +
+    '<th>تاریخ</th><th>مناسبت</th></tr></thead><tbody>' +
+    items.map(h => '<tr><td>' + calEsc(h.date_fa) + '<br><span class="note">' +
+      calEsc(h.weekday_fa) + '</span></td><td>' + calEsc(h.name) + '</td></tr>').join('') +
+    '</tbody></table>';
+}
+
+/* The horizon planner. Kept separate from the month grid because it is the one
+   calendar feature that answers a question about *your* position. */
+async function calLoadPlan() {
+  const sel = $('cal-horizon');
+  const horizon = parseInt((sel && sel.value) || '10', 10);
+  try {
+    const plan = await getJSON('/api/calendar/plan?horizon=' + horizon);
+    calRenderPlan(plan, horizon);
+  } catch (e) {
+    const box = $('cal-plan');
+    if (box) box.innerHTML = '<p class="note">برنامه‌ریزی خوانده نشد.</p>';
+  }
+}
+
+async function loadCalendarView() {
+  try {
+    const today = await getJSON('/api/calendar/today');
+    calRenderToday(today);
+  } catch (e) {
+    const box = $('cal-today');
+    if (box) box.innerHTML = '<p class="note">وضعیت امروز خوانده نشد.</p>';
+  }
+  try {
+    const m = await getJSON('/api/calendar/month');
+    calRenderMonth(m);
+  } catch (e) {
+    const box = $('cal-month');
+    if (box) box.innerHTML = '<p class="note">تقویم ماه خوانده نشد.</p>';
+  }
+  try {
+    const up = await getJSON('/api/calendar/upcoming?days=120&limit=6');
+    calRenderUpcoming(up);
+  } catch (e) {
+    const box = $('cal-upcoming');
+    if (box) box.innerHTML = '<p class="note">تعطیلات پیش رو خوانده نشد.</p>';
+  }
+  await calLoadPlan();
+  CAL.loaded = true;
+}

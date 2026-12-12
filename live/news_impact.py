@@ -225,14 +225,23 @@ def analyze(*, client=None, limit: int | None = None, batch_size: int = 4,
     try:
         init(con)
         parts = ["SELECT n.channel, n.message_id, n.text FROM news_raw n"]
+        conditions = []
         if only_linked:
-            parts.append(" JOIN (SELECT DISTINCT channel, message_id "
-                         "FROM news_symbols) ns ON ns.channel=n.channel "
-                         "AND ns.message_id=n.message_id")
+            # The news tab is fed by `events`, not only by `news_symbols`.
+            # Analysing only linked headlines left most visible headlines
+            # without an impact block, so either table makes a headline eligible.
+            conditions.append(
+                "(EXISTS (SELECT 1 FROM news_symbols ns"
+                " WHERE ns.channel=n.channel AND ns.message_id=n.message_id)"
+                " OR EXISTS (SELECT 1 FROM events e"
+                " WHERE e.channel=n.channel AND e.message_id=n.message_id))")
         if not force:
-            parts.append(" WHERE NOT EXISTS (SELECT 1 FROM news_impact_run r "
-                         "WHERE r.channel=n.channel AND r.message_id=n.message_id "
-                         "AND r.source=?)")
+            conditions.append(
+                "NOT EXISTS (SELECT 1 FROM news_impact_run r"
+                " WHERE r.channel=n.channel AND r.message_id=n.message_id"
+                " AND r.source=?)")
+        if conditions:
+            parts.append(" WHERE " + " AND ".join(conditions))
         q = " ".join(parts) + " ORDER BY n.id DESC"
         if limit:
             q += " LIMIT ?"

@@ -28,6 +28,7 @@
       <button data-view="sandbox">آزمایشگاه</button>
       <button data-view="features">نمودار و فیچر</button>
       <button data-view="journal">ژورنال تصمیم</button>
+      <button data-view="calendar">تقویم بازار</button>
       <button data-view="news">اخبار</button>
     </nav>
     <div class="topbar-spacer"></div>
@@ -40,6 +41,71 @@
   </header>
 
   <main class="dash-main">
+
+    <!-- ============ calendar ============ -->
+    <section class="dash-view" id="section-calendar">
+      <header class="view-head">
+        <div class="view-head-main">
+          <span class="view-kicker">روز معاملاتی · تعطیل رسمی · قمری</span>
+          <h1>تقویم بازار</h1>
+          <p>کدام روزها می‌شود معامله کرد. تعطیلات شمسی و قمری، و تفاوت مهم: روزی که تقویم «باز» می‌گوید ولی بازار واقعاً بسته بود.</p>
+        </div>
+        <div class="view-head-aside"><span class="view-chip" id="cal-chip">—</span></div>
+      </header>
+
+      <div class="hero-note info" id="cal-notice">
+        <span id="cal-notice-text">تقویم فقط می‌گوید روز می‌تواند باز باشد. تعطیلی داغ‌دار و اضطراری را فقط داده نشان می‌دهد.</span>
+      </div>
+
+      <div class="dash-grid">
+        <div class="glass wide">
+          <div class="card-head">
+            <h2>امروز</h2>
+            <span class="note" id="cal-coverage"></span>
+          </div>
+          <div class="card-body cal-today" id="cal-today">
+            <p class="note">در حال بارگذاری…</p>
+          </div>
+        </div>
+
+        <div class="glass">
+          <div class="card-head">
+            <h2>ماه جاری</h2>
+            <span class="note" id="cal-month-nav"></span>
+          </div>
+          <div class="card-body" id="cal-month">
+            <p class="note">در حال بارگذاری…</p>
+          </div>
+          <div class="card-body cal-legend">
+            <span class="cal-key session">جلسه</span>
+            <span class="cal-key holiday">تعطیل رسمی</span>
+            <span class="cal-key weekend">پنجشنبه/جمعه</span>
+            <span class="cal-key gap">داده ناقص</span>
+            <span class="cal-key future">آینده (پیش‌بینی)</span>
+          </div>
+        </div>
+
+        <div class="glass">
+          <div class="card-head">
+            <h2>جلسات بعدی</h2>
+            <span class="note">بر اساس تقویم</span>
+          </div>
+          <div class="card-body" id="cal-next">
+            <p class="note">در حال بارگذاری…</p>
+          </div>
+        </div>
+
+        <div class="glass wide">
+          <div class="card-head">
+            <h2>چقدر تقویم درست بوده؟</h2>
+            <span class="note">سنجش با دادهٔ واقعی، نه ادعا</span>
+          </div>
+          <div class="card-body" id="cal-audit">
+            <p class="note">در حال بارگذاری…</p>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- ============ journal ============ -->
     <section class="dash-view" id="section-journal">

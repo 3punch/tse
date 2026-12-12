@@ -28,7 +28,8 @@ def test_mvp_branding_and_four_tabs():
     original = ["analysis", "charts", "market", "sandbox", "news"]
     assert [t for t in tabs if t in original] == original, "an original tab moved or vanished"
     added = set(tabs) - set(original)
-    assert added <= {"features", "journal"}, f"unexpected tab(s): {added - {'features', 'journal'}}"
+    assert added <= {"features", "journal", "calendar"}, \
+        f"unexpected tab(s): {added - {'features', 'journal', 'calendar'}}"
     for t in added:
         # every new tab must actually have a section and be dispatchable
         assert f'id="section-{t}"' in html, f"tab {t} has no section"

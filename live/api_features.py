@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 
@@ -539,3 +539,128 @@ def api_journal_delete(entry_id: str):
     jmod.save(data, JOURNAL_PATH)
     return JSONResponse({"ok": True, "deleted": entry_id,
                          "summary": jmod.summary(data)})
+
+
+# --------------------------------------------------------------------------
+# Market calendar
+# --------------------------------------------------------------------------
+# Literal paths only, so this block is safe after the parameterised routes
+# above. Nothing here reads or writes the trading tables: a calendar answers
+# "could you trade", never "what should you trade".
+@router.get("/api/calendar/today")
+def api_calendar_today():
+    """Is the market open right now, and when does it next open?
+
+    `certain=False` means the answer is a calendar prediction, not something
+    the bar store confirms — the UI must label it as such.
+    """
+    from live import calendar_ir as cal
+
+    return JSONResponse({"ok": True, **cal.get_calendar().today()})
+
+
+@router.get("/api/calendar/month")
+def api_calendar_month(year: int | None = None, month: int | None = None):
+    """One Jalali month as a week grid. Defaults to today's Jalali month."""
+    from live import calendar_ir as cal
+
+    c = cal.get_calendar()
+    today = datetime.now(cal.TEHRAN).date()
+    jy, jm, _ = cal.to_jalali(today)
+    jy = int(year or jy)
+    jm = int(month or jm)
+    if not (1390 <= jy <= 1420 and 1 <= jm <= 12):
+        raise HTTPException(status_code=422,
+                            detail="سال یا ماه جلالی خارج از بازهٔ پشتیبانی‌شده است")
+    weeks = c.month_grid(jy, jm)
+    return JSONResponse({
+        "ok": True,
+        "jalali": {"year": jy, "month": jm},
+        "title_fa": f"{cal.to_fa_digits(['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'][jm - 1])} {cal.to_fa_digits(jy)}",
+        "weeks": weeks,
+        "counts": {
+            "sessions": sum(1 for w in weeks for d in w if not d.get("empty") and d.get("is_session")),
+            "holidays": sum(1 for w in weeks for d in w if not d.get("empty") and d.get("reason") == "holiday"),
+            "observed_closed": sum(1 for w in weeks for d in w if not d.get("empty") and d.get("reason") == "observed_closed"),
+        },
+        "coverage": {"first": c.store_first, "last": c.store_last},
+        "notice": "روزهای آینده پیش‌بینی تقویم است، نه تأیید بورس.",
+    })
+
+
+@router.get("/api/calendar/sessions")
+def api_calendar_sessions(start: str | None = None, end: str | None = None,
+                          count: int | None = None):
+    """Sessions in a Gregorian date range, or the next `count` from today."""
+    from live import calendar_ir as cal
+
+    c = cal.get_calendar()
+    if count is not None:
+        n = max(1, min(int(count), 250))
+        day = datetime.now(cal.TEHRAN).date()
+        out = []
+        while len(out) < n:
+            day += timedelta(days=1)
+            st = c.session(day)
+            if st.is_session:
+                out.append(st.as_dict())
+            if (day - datetime.now(cal.TEHRAN).date()).days > 400:
+                break
+        return JSONResponse({"ok": True, "sessions": out, "count": len(out)})
+    try:
+        s = date.fromisoformat(str(start)) if start else date.fromisoformat(str(c.store_first))
+        e = date.fromisoformat(str(end)) if end else date.fromisoformat(str(c.store_last))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422,
+                            detail=f"تاریخ نامعتبر (YYYY-MM-DD لازم است): {exc}") from None
+    if e < s:
+        raise HTTPException(status_code=422, detail="پایان بازه پیش از شروع آن است")
+    if (e - s).days > 3660:
+        raise HTTPException(status_code=422, detail="بازه بیش از ۱۰ سال است")
+    days = c.sessions_between(s, e)
+    return JSONResponse({"ok": True, "start": s.isoformat(), "end": e.isoformat(),
+                         "count": len(days),
+                         "sessions": [d.isoformat() for d in days]})
+
+
+@router.get("/api/calendar/holidays")
+def api_calendar_holidays(year: int | None = None, limit: int = 400):
+    """Known holidays, Jalali-year filter optional. Solar + lunar, dated."""
+    from live import calendar_ir as cal
+
+    table = cal.all_holidays()
+    if year is not None:
+        table = {d: n for d, n in table.items() if cal.to_jalali(d)[0] == int(year)}
+    rows = [{"date": d.isoformat(), "date_fa": cal.jalali_label(d),
+             "jalali": "-".join(str(x) for x in cal.to_jalali(d)),
+             "weekday_fa": cal.WEEKDAY_FA[d.weekday()], "name": n}
+            for d, n in sorted(table.items())]
+    return JSONResponse({"ok": True, "count": len(rows),
+                         "items": rows[:max(1, min(int(limit), 2000))]})
+
+
+@router.get("/api/calendar/audit")
+def api_calendar_audit():
+    """How well the calendar matches the record — the honesty endpoint.
+
+    Reports predicted-vs-observed agreement over the store window, both kinds
+    of disagreement, and the unexplained closures. This is deliberately public:
+    a calendar that hides its error rate is indistinguishable from a guess.
+    """
+    from live import calendar_ir as cal
+
+    rec = cal.observed()
+    if not rec:
+        return JSONResponse({"ok": False, "degraded": True,
+                             "notice": "تقویم مشاهده‌شده ساخته نشده است."})
+    summary = rec.get("summary") or {}
+    return JSONResponse({
+        "ok": True,
+        "coverage": {"first": rec.get("first"), "last": rec.get("last"),
+                     "symbols": rec.get("symbols"), "quorum": rec.get("quorum")},
+        "summary": summary,
+        "unexplained_closures": (rec.get("unexplained_closures") or [])[:60],
+        "open_on_holiday": rec.get("open_on_holiday") or {},
+        "notice": ("تقویم فقط می‌گوید روز می‌تواند باز باشد؛ تعطیلی‌های "
+                   "داغ‌دار و اضطراری در داده دیده می‌شود، نه در تقویم."),
+    })

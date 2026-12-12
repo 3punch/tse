@@ -1,0 +1,114 @@
+"""Per-headline impact reasoning: validate, store and resume."""
+
+from __future__ import annotations
+
+import sqlite3
+
+from live import db, news_impact as NI
+
+
+def _db(tmp_path):
+    path = tmp_path / "paper.db"
+    db.init(path)
+    con = db.connect(path)
+    con.execute("INSERT INTO news_raw (channel,message_id,text) VALUES (?,?,?)",
+                ("irna", "m1", "افزایش نرخ فروش فولاد اعلام شد"))
+    con.execute("INSERT INTO news_raw (channel,message_id,text) VALUES (?,?,?)",
+                ("irna", "m2", "گزارش جدیدی منتشر شد"))
+    con.commit()
+    con.close()
+    return path
+
+
+def _client(**over):
+    def client(prompt, schema):
+        return {
+            "results": [
+                {"i": 1, "impacts": [{
+                    "symbol": "فولاد", "direction": "positive",
+                    "magnitude": 0.7, "confidence": 0.8,
+                    "reason": "قیمت محصول بالا میرود",
+                    "analysis": "افزایش نرخ فروش حاشیه سود را بالا میبرد و "
+                                "اثر آن در گزارشیهای آتی دیده میشود.",
+                }, {
+                    "symbol": "دوغ", "direction": "positive",
+                    "magnitude": 0.9, "confidence": 0.9,
+                    "reason": "نماد ساختگی", "analysis": "باید رد شود چون نماد مجاز نیست.",
+                }, {
+                    "symbol": "فملی", "direction": "neutral",
+                    "magnitude": 0.1, "confidence": 0.9,
+                    "reason": "اثری ندارد", "analysis": "اثر خنثی نباید ذخیره شود.",
+                }]},
+                {"i": 2, "impacts": []},
+            ]
+        }
+    return client
+
+
+def test_analyze_validates_symbols_and_directions(tmp_path):
+    path = _db(tmp_path)
+    out = NI.analyze(client=_client(), only_linked=False, db_path=path)
+    assert out["ok"] and out["analyzed"] == 2 and out["impacts"] == 1
+    con = sqlite3.connect(path)
+    rows = con.execute("SELECT symbol, direction, reason FROM news_impact").fetchall()
+    assert rows == [("فولاد", "positive", "قیمت محصول بالا میرود")]
+    runs = con.execute("SELECT COUNT(*) FROM news_impact_run").fetchone()[0]
+    assert runs == 2
+    con.close()
+
+
+def test_resume_skips_analyzed_headlines_unless_forced(tmp_path):
+    path = _db(tmp_path)
+    NI.analyze(client=_client(), only_linked=False, db_path=path)
+    again = NI.analyze(client=_client(), only_linked=False, db_path=path)
+    forced = NI.analyze(client=_client(), only_linked=False, db_path=path,
+                        force=True)
+    assert again["headlines"] == 0
+    assert forced["headlines"] == 2 and forced["analyzed"] == 2
+
+
+def test_status_counts_runs_and_impacts(tmp_path):
+    path = _db(tmp_path)
+    NI.analyze(client=_client(), only_linked=False, db_path=path)
+    s = NI.status(db_path=path)
+    assert s["analyzed_headlines"] == 2
+    assert s["impacts"] == 1
+    assert s["by_direction"] == {"positive": 1}
+
+
+def test_api_returns_reason_and_analysis(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from live import api_news_impact as API
+
+    path = _db(tmp_path)
+    NI.analyze(client=_client(), only_linked=False, db_path=path)
+    real_connect = db.connect
+    monkeypatch.setattr(API.db, "connect", lambda *a, **k: real_connect(path))
+    app = FastAPI()
+    app.include_router(API.router)
+    r = TestClient(app).get("/api/news/impacts?symbol=فولاد")
+    assert r.status_code == 200
+    items = r.json()["items"]
+    assert len(items) == 1
+    assert items[0]["reason"] == "قیمت محصول بالا میرود"
+    assert "حاشیه سود" in items[0]["analysis"]
+
+
+def test_api_returns_reason_and_analysis(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from live import api_news_impact as API
+
+    path = _db(tmp_path)
+    NI.analyze(client=_client(), only_linked=False, db_path=path)
+    real_connect = db.connect
+    monkeypatch.setattr(API.db, "connect", lambda *a, **k: real_connect(path))
+    app = FastAPI()
+    app.include_router(API.router)
+    r = TestClient(app).get("/api/news/impacts?symbol=فولاد")
+    assert r.status_code == 200
+    items = r.json()["items"]
+    assert len(items) == 1
+    assert items[0]["reason"] == "قیمت محصول بالا میرود"
+    assert "حاشیه سود" in items[0]["analysis"]

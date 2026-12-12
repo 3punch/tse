@@ -220,6 +220,9 @@ def headlines_for(con: sqlite3.Connection, symbol: str, limit: int = 40,
     # SQLite 3.46 (the python:3.13-slim image) cannot resolve the outer `ns`
     # alias inside a subquery in the LEFT JOIN ... ON clause. Pick the event
     # with a window function instead; it needs no correlated outer reference.
+    from live import news_impact as NI
+
+    NI.init(con)
     source_clause = " AND ns.source = 'model'" if model_only else ""
     rows = con.execute(
         "WITH picked AS ("
@@ -232,14 +235,20 @@ def headlines_for(con: sqlite3.Connection, symbol: str, limit: int = 40,
         " SELECT n.channel, n.message_id, n.posted_at, n.text, n.views,"
         " ns.source, ns.confidence, ns.phrase, ns.impact,"
         " e.event_type, e.direction, e.magnitude, e.confidence AS ev_conf,"
-        " e.model, e.symbol_source"
+        " e.model, e.symbol_source,"
+        " ni.direction AS impact_direction, ni.magnitude AS impact_magnitude,"
+        " ni.confidence AS impact_confidence, ni.reason AS impact_reason,"
+        " ni.analysis AS impact_analysis, ni.model AS impact_model"
         " FROM news_symbols ns"
         " JOIN news_raw n ON n.channel = ns.channel AND n.message_id = ns.message_id"
         " LEFT JOIN picked e ON e.channel = n.channel"
         "   AND e.message_id = n.message_id AND e.rn = 1"
+        " LEFT JOIN news_impact ni ON ni.channel = n.channel"
+        "   AND ni.message_id = n.message_id AND ni.symbol = ?"
+        "   AND ni.source = 'model'"
         " WHERE ns.symbol = ? AND ns.confidence >= ?" + source_clause +
         " ORDER BY n.posted_at DESC, ns.confidence DESC LIMIT ?",
-        (symbol, symbol, min_confidence, limit)).fetchall()
+        (symbol, symbol, symbol, min_confidence, limit)).fetchall()
     return [dict(r) for r in rows]
 
 

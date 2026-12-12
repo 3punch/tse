@@ -48,13 +48,13 @@
         <div class="view-head-main">
           <span class="view-kicker">روز معاملاتی · تعطیل رسمی · قمری</span>
           <h1>تقویم بازار</h1>
-          <p>کدام روزها می‌شود معامله کرد. تعطیلات شمسی و قمری، و تفاوت مهم: روزی که تقویم «باز» می‌گوید ولی بازار واقعاً بسته بود.</p>
+          <p>بدان کدام روز می‌توانی معامله کنی، تعطیلات پیش رو چیست، و یک تصمیم چند روز معاملاتی طول می‌کشد.</p>
         </div>
         <div class="view-head-aside"><span class="view-chip" id="cal-chip">—</span></div>
       </header>
 
       <div class="hero-note info" id="cal-notice">
-        <span id="cal-notice-text">تقویم فقط می‌گوید روز می‌تواند باز باشد. تعطیلی داغ‌دار و اضطراری را فقط داده نشان می‌دهد.</span>
+        <span id="cal-notice-text">تعطیلی‌های رسمی از قبل معلوم است. تعطیلی داغ‌دار و اضطراری از قبل اعلام نمی‌شود — روز معاملاتی را همیشه پس از پایان روز تأیید می‌کنیم.</span>
       </div>
 
       <div class="dash-grid">
@@ -81,27 +81,35 @@
             <span class="cal-key holiday">تعطیل رسمی</span>
             <span class="cal-key weekend">پنجشنبه/جمعه</span>
             <span class="cal-key gap">داده ناقص</span>
-            <span class="cal-key future">آینده (پیش‌بینی)</span>
+            <span class="cal-key future">آینده</span>
           </div>
         </div>
 
         <div class="glass">
           <div class="card-head">
-            <h2>جلسات بعدی</h2>
-            <span class="note">بر اساس تقویم</span>
+            <h2>تعطیلات پیش رو</h2>
+            <span class="note">رسمی، از تقویم</span>
           </div>
-          <div class="card-body" id="cal-next">
+          <div class="card-body" id="cal-upcoming">
             <p class="note">در حال بارگذاری…</p>
           </div>
         </div>
 
         <div class="glass wide">
           <div class="card-head">
-            <h2>چقدر تقویم درست بوده؟</h2>
-            <span class="note">سنجش با دادهٔ واقعی، نه ادعا</span>
+            <h2>چند روز معاملاتی طول می‌کشد؟</h2>
+            <span class="note">برای بستن یک تصمیم</span>
           </div>
-          <div class="card-body" id="cal-audit">
-            <p class="note">در حال بارگذاری…</p>
+          <div class="card-body">
+            <div class="controls cal-horizon">
+              <label>افق (جلسه)
+                <select id="cal-horizon">
+                  <option>3</option><option>5</option>
+                  <option selected>10</option><option>20</option>
+                </select>
+              </label>
+            </div>
+            <div id="cal-plan"><p class="note">در حال بارگذاری…</p></div>
           </div>
         </div>
       </div>

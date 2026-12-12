@@ -56,6 +56,13 @@ def _fa(value) -> str:
 # moves into a test that assumes restructuring.
 BAND_FLOOR = 0.10
 
+# A 12.5% increase (8/9) landing on a +5% day observes as 0.9333 — only a
+# 6.67% drop. The 10% floor above therefore cannot see it. Lowering the floor
+# globally is not safe: measured on this store it turns 141 splits into 292 by
+# admitting ordinary 6-10% moves. So the blind spot is reported as an
+# *unexplained candidate* for manual confirmation, never auto-adjusted.
+POSSIBLE_FLOOR = 0.06
+
 # The observed ratio is  close_t / close_{t-1}. That is NOT the split ratio on
 # its own: the price also moved inside its daily band on the adjustment day.
 #
@@ -179,6 +186,18 @@ def classify(prev_close: float, close: float, session: str) -> Move | None:
     ratio = close / prev_close
     change = abs(ratio - 1.0)
     if change < BAND_FLOOR:
+        possible = _best_fraction(ratio)
+        if (change >= POSSIBLE_FLOOR and possible is not None
+                and possible[0] == Fraction(8, 9)
+                and abs(possible[2]) <= BAND + 1e-9):
+            # Surface it, but never divide by it: a 6.67% ordinary drop and a
+            # 12.5% increase on a +5% day have the same two closes.
+            return Move(
+                session=session, prev_close=prev_close, close=close,
+                ratio=ratio, kind="unexplained", fraction=None,
+                same_day_pct=round(possible[2] * 100, 2),
+                label_fa="جهش ۶–۱۰٪ شبیه افزایش سرمایه ۱۲٫۵٪ — نیاز به تأیید اطلاعیه",
+            )
         return None                     # inside the daily band: not a split
 
     found = _best_fraction(ratio)

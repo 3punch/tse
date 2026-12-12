@@ -223,3 +223,18 @@ def test_move_serialises_persian_labels():
     assert "٪" in row["label_fa"]
     # Exactly 2, not 1/0.5251 = 1.904: the exact factor is the announced one.
     assert row["implied_factor"] == 2.0
+
+
+def test_twelve_and_half_percent_blind_spot_is_reported_not_adjusted():
+    """8/9 split + 5% same-day move is a 6.67% drop; do not silently adjust it."""
+    move = CA.classify(100.0, 100.0 * (8 / 9) * 1.05, "2024-01-02")
+    assert move is not None and not move.is_split
+    assert move.fraction is None
+    assert "۱۲٫۵" in move.label_fa
+
+    closes = [("2024-01-01", 100.0), ("2024-01-02", 93.3333333333)]
+    assert CA.adjust(closes, [move]) == closes
+
+
+def test_ordinary_six_percent_drop_is_still_ignored():
+    assert CA.classify(100.0, 94.0, "2024-01-02") is None

@@ -988,7 +988,8 @@ async function runLab() {
 function openNewsModal(title, meta, body, link) {
   $('news-modal-title').innerHTML = esc(title || 'جزئیات خبر');
   $('news-modal-meta').innerHTML = meta || '';
-  $('news-modal-body').innerHTML = esc(body || 'متن بیشتری ثبت نشده است.');
+  $('news-modal-body').innerHTML =
+    esc(body || 'متن بیشتری ثبت نشده است.').replace(/\n/g, '<br>');
   const a = $('news-modal-link');
   if (link) { a.href = link; a.style.display = ''; }
   else { a.removeAttribute('href'); a.style.display = 'none'; }
@@ -1021,29 +1022,54 @@ async function loadGlobalNews() {
     $('news-count').textContent = fa((m.counts || {}).events || 0) + ' رویداد · ' +
       fa((m.counts || {}).news_symbols || 0) + ' پیوند خبر';
     S.newsEvents = (s.events || []).slice(0, 40);
+    S.newsImpacts = {};
+    try {
+      const impacts = await getJSON('/api/news/impacts?limit=500');
+      for (const x of (impacts.items || [])) {
+        const key = (x.channel || '') + '|' + (x.message_id || '');
+        (S.newsImpacts[key] = S.newsImpacts[key] || []).push(x);
+      }
+    } catch (e) { /* the feed still works without impact annotations */ }
+    const affFor = e => S.newsImpacts[(e.channel || '') + '|' + (e.message_id || '')] || [];
+    const affBadges = aff => aff.map(x =>
+      '<span class="badge ' + (x.direction === 'positive' ? 'pos' : 'neg') +
+      '" title="' + esc(x.reason || '') + '">' + esc(x.symbol) + '</span>').join('');
     $('global-news').innerHTML = S.newsEvents.length
-      ? S.newsEvents.map((e, i) =>
-          '<div class="news-item" role="button" tabindex="0" data-idx="' + i + '">' +
-          '<div class="news-meta">' +
-          '<span class="badge neu">' + esc(eventLabel(e.event_type)) + '</span>' +
-          (e.symbol ? '<span class="badge observe">' + esc(e.symbol) + '</span>' : '') +
-          '<span class="mut">' + esc(channelLabel(e.channel)) + ' · ' +
-          esc(newsDate(e.posted_at)) + '</span></div>' +
-          '<div class="news-text">' + esc(sentenceCut(e.text, 420)) + '</div></div>').join('')
+      ? S.newsEvents.map((e, i) => {
+          const aff = affFor(e);
+          return '<div class="news-item" role="button" tabindex="0" data-idx="' + i + '">' +
+            '<div class="news-meta">' +
+            '<span class="badge neu">' + esc(eventLabel(e.event_type)) + '</span>' +
+            (e.symbol ? '<span class="badge observe">' + esc(e.symbol) + '</span>' : '') +
+            '<span class="mut">' + esc(channelLabel(e.channel)) + ' · ' +
+            esc(newsDate(e.posted_at)) + '</span></div>' +
+            (aff.length ? '<div class="news-impacts"><span class="mut">تأثیر:</span>' +
+              affBadges(aff) + '</div>' : '') +
+            '<div class="news-text">' + esc(sentenceCut(e.text, 420)) + '</div></div>';
+        }).join('')
       : '<div class="empty">رویدادی استخراج نشده است</div>';
     $('global-news').onclick = ev => {
       const el = ev.target.closest('[data-idx]');
       if (!el) return;
       const item = S.newsEvents[Number(el.dataset.idx)];
       if (!item) return;
+      const aff = affFor(item);
+      const impactText = aff.length
+        ? '\n\nتحلیل تأثیر:\n' + aff.map(x =>
+            '• ' + x.symbol + ' (' +
+            (x.direction === 'positive' ? 'مثبت' : 'منفی') + ' · ' +
+            Math.round((x.magnitude || 0) * 100) + '٪)\n' +
+            (x.reason || '') + '\n' + (x.analysis || '')).join('\n\n')
+        : '';
       openNewsModal(item.title || item.event_type || 'خبر',
         '<span class="badge neu">' + esc(eventLabel(item.event_type)) + '</span>' +
         (item.symbol ? '<span class="badge observe">' + esc(item.symbol) + '</span>' : '') +
         '<span class="badge ' + (item.direction === 'negative' ? 'closed' : 'observe') + '">' +
         esc(directionLabel(item.direction)) + '</span>' +
+        affBadges(aff) +
         '<span class="mut">' + esc(channelLabel(item.channel)) + ' · ' +
         esc(String(item.posted_at || '').slice(0, 16)) + '</span>',
-        sentenceCut(item.text), '');
+        sentenceCut(item.text) + impactText, '');
     };
   } catch (e) { $('global-news').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }

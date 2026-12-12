@@ -460,7 +460,8 @@ def snapshot() -> dict:
 
         events = [dict(r) for r in con.execute(
             "SELECT e.id AS id, e.extracted_at AS extracted_at, e.channel AS channel,"
-            " e.posted_at AS posted_at, e.event_type AS event_type, e.symbol AS symbol,"
+            " e.message_id AS message_id, e.posted_at AS posted_at,"
+            " e.event_type AS event_type, e.symbol AS symbol,"
             " e.direction AS direction, e.confidence AS confidence, e.model AS model,"
             " e.symbol_source AS symbol_source,"
             " CASE WHEN n.text IS NOT NULL AND length(n.text) > length(e.text)"

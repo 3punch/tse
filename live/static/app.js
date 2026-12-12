@@ -1117,9 +1117,9 @@ function renderCodal(d) {
       if (item) showCodalDetail(item);
     };
   }
-  $('codal-msg').textContent = d.truncated
+  $('codal-msg').textContent = (d.truncated
     ? 'نمایش ' + items.length + ' از ' + d.total + ' اعلامیه'
-    : items.length + ' اعلامیه';
+    : items.length + ' اعلامیه') + (d.stale ? ' · دادهٔ ذخیرهشده' : '');
 }
 
 async function loadCodalNews() {

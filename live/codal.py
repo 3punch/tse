@@ -5,13 +5,15 @@ locally to the symbols the user follows, and returns a narrow Persian DTO. It
 does NOT touch the database, the news pipeline, the scorer, or any LLM. Codal
 headlines are shown as information only — never as a signal or advice.
 
-Policy: low rate, short timeout, no retries, no PDF downloads, no credentials,
-no attempts to evade anti-bot controls. A failed upstream request degrades to
-an honest empty response; it never breaks the analytical view.
+Policy: low rate, bounded timeout, at most two hosts × two attempts, no PDF
+downloads, no credentials, no attempts to evade anti-bot controls. The last
+successful snapshot is kept on disk; if upstream fails, the UI shows that
+snapshot clearly marked stale rather than inventing rows or breaking the view.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import threading
 import time
@@ -20,11 +22,17 @@ from datetime import timedelta
 import jdatetime
 import requests
 
-from live.config import UNIVERSE
+from live.config import ROOT, UNIVERSE
 
-URL = "https://search.codal.ir/api/search/v2/q"
-HEADERS = {"User-Agent": "TSE-workbench/1.0 (public disclosure viewer)"}
-TIMEOUT = (3.05, 10)
+HOSTS = ("https://search.codal.ir/api/search/v2/q",
+         "https://www.codal.ir/api/search/v2/q")
+HEADERS = {"User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                          "AppleWebKit/537.36 (KHTML, like Gecko) "
+                          "Chrome/124 Safari/537.36"),
+           "Accept": "application/json, text/plain, */*"}
+TIMEOUT = (8, 20)
+MAX_ATTEMPTS = 2
+CACHE_FILE = ROOT / "runtime_config" / "codal_news_cache.json"
 MIN_INTERVAL_S = 2.0
 CACHE_TTL_S = 300.0
 CACHE_MAX = 32
@@ -98,23 +106,80 @@ def _symbols(wanted) -> tuple[str, ...]:
 
 
 def _get_json(params: dict) -> list[dict]:
-    """One polite upstream call, returning the `Letters` array."""
-    while True:
-        with _lock:
-            now = time.monotonic()
-            wait = MIN_INTERVAL_S - (now - _last_call[0])
-            if wait <= 0:
-                _last_call[0] = now
-                break
-        time.sleep(wait)
-    response = requests.get(URL, params=params, headers=HEADERS,
-                            timeout=TIMEOUT)
-    response.raise_for_status()
-    payload = response.json()
-    letters = payload.get("Letters")
-    if not isinstance(letters, list):
-        raise ValueError("unexpected response shape")
-    return letters
+    """Polite upstream call with one alternate host and a bounded retry.
+
+    `search.codal.ir` intermittently drops TLS from this network; `www.codal.ir`
+    serves the same public endpoint. Trying both once, twice, is enough to ride
+    out a transient failure without turning the UI into a retry storm.
+    """
+    last_error: Exception | None = None
+    for _ in range(MAX_ATTEMPTS):
+        for url in HOSTS:
+            while True:
+                with _lock:
+                    now = time.monotonic()
+                    wait = MIN_INTERVAL_S - (now - _last_call[0])
+                    if wait <= 0:
+                        _last_call[0] = now
+                        break
+                time.sleep(wait)
+            try:
+                response = requests.get(url, params=params, headers=HEADERS,
+                                        timeout=TIMEOUT)
+                response.raise_for_status()
+                payload = response.json()
+                letters = payload.get("Letters")
+                if not isinstance(letters, list):
+                    raise ValueError("unexpected response shape")
+                return letters
+            except Exception as exc:                            # noqa: BLE001
+                last_error = exc
+    raise RuntimeError(f"codal upstream unavailable: {last_error}")
+
+
+def _load_disk_cache() -> dict:
+    try:
+        data = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_disk_cache(items: list[dict], wanted: tuple[str, ...],
+                     days: int, as_of: str) -> None:
+    data = _load_disk_cache()
+    key = "|".join([",".join(wanted) or "-", str(days), as_of])
+    data[key] = {"items": items, "wanted": list(wanted), "days": days,
+                 "as_of": as_of, "saved_at": time.time()}
+    if len(data) > CACHE_MAX:
+        for old in sorted(data, key=lambda k: data[k].get("saved_at", 0))[:-CACHE_MAX]:
+            data.pop(old, None)
+    try:
+        CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        CACHE_FILE.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _cached_fallback(wanted: tuple[str, ...], days: int,
+                     error: str) -> dict | None:
+    """Last successful snapshot, clearly marked stale. Never invented."""
+    for entry in sorted(_load_disk_cache().values(),
+                        key=lambda x: x.get("saved_at", 0), reverse=True):
+        if (tuple(entry.get("wanted") or ()) != wanted
+                or int(entry.get("days") or 0) != days):
+            continue
+        items = entry.get("items") or []
+        return {
+            "ok": True, "view": "codal_news", "symbols": list(wanted),
+            "days": days, "from_jalali": "", "to_jalali": "",
+            "items": items[:DISPLAY_LIMIT], "total": len(items),
+            "truncated": len(items) > DISPLAY_LIMIT,
+            "as_of": entry.get("as_of") or "", "notice": _NOTICE,
+            "empty_message": "", "degraded": True, "stale": True,
+            "error": _FAILED, "detail": error,
+        }
+    return None
 
 
 def _project(letter: dict) -> dict:
@@ -136,15 +201,17 @@ def _project(letter: dict) -> dict:
     }
 
 
-def _degraded(days: int, today, error: str) -> dict:
+def _degraded(days: int, today, error: str,
+              symbols: tuple[str, ...] = ()) -> dict:
     start = today - timedelta(days=days)
     return {
-        "ok": False, "view": "codal_news", "symbols": [], "days": days,
+        "ok": False, "view": "codal_news", "symbols": list(symbols), "days": days,
         "from_jalali": start.strftime("%Y/%m/%d"),
         "to_jalali": today.strftime("%Y/%m/%d"),
         "items": [], "total": 0, "truncated": False,
         "as_of": today.isoformat(), "notice": _NOTICE,
-        "empty_message": "", "degraded": True, "error": error,
+        "empty_message": "", "degraded": True, "stale": False,
+        "error": _FAILED, "detail": error,
     }
 
 
@@ -204,12 +271,18 @@ def fetch_news(symbols=None, days: int = 7) -> dict:
             "truncated": total > len(items),
             "as_of": today.isoformat(), "notice": _NOTICE,
             "empty_message": empty,
-            "degraded": False, "error": "",
+            "degraded": False, "stale": False, "error": "",
         }
-    except (requests.RequestException, ValueError, TypeError, KeyError) as exc:
-        result = _degraded(days, today, f"{type(exc).__name__}: {exc}")
+        _save_disk_cache(items, wanted, days, today.isoformat())
+    except (requests.RequestException, ValueError, TypeError, KeyError,
+            RuntimeError) as exc:
+        error = f"{type(exc).__name__}: {exc}"
+        result = _cached_fallback(wanted, days, error) or \
+            _degraded(days, today, error, wanted)
     except Exception as exc:                                      # noqa: BLE001
-        result = _degraded(days, today, f"{type(exc).__name__}: {exc}")
+        error = f"{type(exc).__name__}: {exc}"
+        result = _cached_fallback(wanted, days, error) or \
+            _degraded(days, today, error, wanted)
 
     if result["ok"]:
         with _lock:

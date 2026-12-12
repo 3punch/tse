@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import os
 from datetime import datetime, timedelta
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
@@ -99,6 +100,32 @@ def _require_symbol(symbol: str) -> str:
     if symbol not in _universe():
         raise HTTPException(status_code=422, detail="symbol: not in the live universe")
     return symbol
+
+
+def _bars_signature() -> tuple:
+    """Fingerprint the store so a refresh invalidates the screener cache.
+
+    A full `screener.build()` folds every 5-minute file into daily bars and
+    recomputes ~25 indicators — measured at 50–70 s for 34 symbols. The files
+    change rarely, so keying the cache on name/mtime/size makes repeated UI
+    calls instant without ever serving a stale row after a data refresh.
+    """
+    try:
+        files = sorted(BARS_DIR.glob("*.parquet"))
+        return tuple((f.name, f.stat().st_mtime_ns, f.stat().st_size)
+                     for f in files)
+    except OSError:
+        return ()
+
+
+@lru_cache(maxsize=8)
+def _build_cached(signature: tuple, timeframe: str, band: float):
+    """`screener.build` keyed by the store fingerprint, not by wall clock."""
+    return screener_mod.build(timeframe=timeframe, band=band)
+
+
+def _build_rows(timeframe: str, band: float = 0.05):
+    return _build_cached(_bars_signature(), timeframe, band)
 
 
 # --------------------------------------------------------------------------
@@ -240,7 +267,7 @@ def api_screener(preset: str | None = None, sort: str | None = "ret_20",
                  descending: bool = True, limit: int = 50,
                  max_flat_share: float | None = None,
                  timeframe: str = "1d"):
-    rows, failures = screener_mod.build(timeframe=timeframe)
+    rows, failures = _build_rows(timeframe)
     try:
         out = screener_mod.screen(rows, preset=preset, sort=sort,
                                   descending=descending, limit=limit,
@@ -261,7 +288,7 @@ def api_screener_presets():
 
 @router.get("/api/market/summary")
 def api_market_summary(timeframe: str = "1d"):
-    rows, failures = screener_mod.build(timeframe=timeframe)
+    rows, failures = _build_rows(timeframe)
     if not rows:
         return JSONResponse({"ok": False, "error": "no rows",
                              "failures": failures, "notice": NOTICE})

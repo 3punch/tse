@@ -260,3 +260,43 @@ def test_cooldown_stops_the_second_poll_from_repeating(client):
          "cooldown_h": 24}]})
     assert client.get("/api/alerts/evaluate", params={"persist": True}).json()["count"] == 1
     assert client.get("/api/alerts/evaluate", params={"persist": True}).json()["count"] == 0
+
+
+def test_screener_build_is_cached_per_store_signature(monkeypatch):
+    """The features tab must not recompute 34 symbols on every request."""
+    F._build_cached.cache_clear()
+    calls = []
+
+    def _fake_build(**kwargs):
+        calls.append(kwargs)
+        return ([{"symbol": "فولاد"}], [])
+
+    monkeypatch.setattr(F.screener_mod, "build", _fake_build)
+    first = F._build_cached(("فولاد.parquet", 1, 10), "1d", 0.05)
+    second = F._build_cached(("فولاد.parquet", 1, 10), "1d", 0.05)
+    assert first == second and len(calls) == 1
+
+    # A refresh writes a new mtime/size; the next request must recompute.
+    F._build_cached(("فولاد.parquet", 2, 10), "1d", 0.05)
+    assert len(calls) == 2
+    F._build_cached.cache_clear()
+
+
+def test_screener_build_is_cached_per_store_signature(monkeypatch):
+    """The features tab must not recompute 34 symbols on every request."""
+    F._build_cached.cache_clear()
+    calls = []
+
+    def _fake_build(**kwargs):
+        calls.append(kwargs)
+        return ([{"symbol": "فولاد"}], [])
+
+    monkeypatch.setattr(F.screener_mod, "build", _fake_build)
+    first = F._build_cached(("فولاد.parquet", 1, 10), "1d", 0.05)
+    second = F._build_cached(("فولاد.parquet", 1, 10), "1d", 0.05)
+    assert first == second and len(calls) == 1
+
+    # A refresh writes a new mtime/size; the next request must recompute.
+    F._build_cached(("فولاد.parquet", 2, 10), "1d", 0.05)
+    assert len(calls) == 2
+    F._build_cached.cache_clear()

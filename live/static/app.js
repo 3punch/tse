@@ -75,6 +75,9 @@ async function get(path) {
   if (!res.ok) throw new Error('دریافت اطلاعات ممکن نشد (' + res.status + ')');
   return res.json();
 }
+// The features tab calls getJSON(); without this alias every panel swallowed
+// the ReferenceError in its catch block and showed "خوانده نشد" instead of data.
+const getJSON = get;
 
 async function postJson(path, body) {
   const res = await fetch(path, {
@@ -1754,13 +1757,16 @@ async function loadScreenPresets() {
     const p = $('screen-preset'), s = $('screen-sort');
     if (p) p.innerHTML = '<option value="">همهٔ نمادها</option>' +
       (d.items || []).map(i => '<option value="' + featEsc(i.name) + '">' + featEsc(i.label) + '</option>').join('');
-    if (s) s.innerHTML = (d.sorts || []).map(x => '<option value="' + featEsc(x) + '">' + featEsc(x) + '</option>').join('');
+    if (s) {
+      s.innerHTML = (d.sorts || []).map(x => '<option value="' + featEsc(x) + '">' + featEsc(x) + '</option>').join('');
+      if (!s.value) s.value = 'ret_20';
+    }
   } catch (e) { /* the table still works without presets */ }
 }
 
 async function loadFeatureScreener() {
   const preset = $('screen-preset') ? $('screen-preset').value : '';
-  const sort = $('screen-sort') ? $('screen-sort').value : 'ret_20';
+  const sort = ($('screen-sort') && $('screen-sort').value) || 'ret_20';
   const limit = $('screen-limit') ? $('screen-limit').value : 25;
   let url = '/api/screener?sort=' + encodeURIComponent(sort) + '&limit=' + limit;
   if (preset) url += '&preset=' + encodeURIComponent(preset);
@@ -1918,8 +1924,11 @@ async function loadFeatureView() {
   if ($('feat-symbol') && !$('feat-symbol').value && FEAT.symbols.length) {
     $('feat-symbol').value = FEAT.symbols[0];
   }
+  // The sort/preset selects are filled by /api/screener/presets. Running the
+  // screener concurrently used to send sort='' and every row showed a failure.
+  await loadScreenPresets();
   await Promise.all([
-    loadFeatureChart(), loadFeatureSummary(), loadScreenPresets(),
+    loadFeatureChart(), loadFeatureSummary(),
     loadFeatureScreener(), loadMarketSummary(), loadAlertKinds()
   ]);
 }

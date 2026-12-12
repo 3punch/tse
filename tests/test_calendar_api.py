@@ -364,3 +364,49 @@ def test_calendar_tab_is_reachable_from_the_nav():
     assert 'id="section-calendar"' in html
     assert "if (name === 'calendar') loadCalendarView();" in (
         ROOT / "live" / "static" / "app.js").read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# /api/capital-actions
+# ---------------------------------------------------------------------------
+
+def test_capital_actions_route_is_registered(client):
+    paths = set(api.app.openapi()["paths"])
+    assert "/api/capital-actions" in paths
+    assert "/api/capital-actions/{symbol}" in paths
+
+
+def test_capital_actions_separates_splits_from_unknowns(client):
+    d = client.get("/api/capital-actions", params={"limit": 3}).json()
+    assert d["ok"] is True
+    assert d["counts"]["splits"] >= 1
+    assert all(row["kind"] == "split" for row in d["items"])
+    assert all(row["kind"] == "unexplained" for row in d["unexplained"])
+    # A fraction that fits anything is not evidence; every split carries one.
+    assert all(row["fraction"] for row in d["items"])
+
+
+def test_capital_action_labels_are_persian(client):
+    d = client.get("/api/capital-actions", params={"limit": 1}).json()
+    label = d["items"][0]["label_fa"]
+    assert label.startswith("افزایش سرمایه")
+    assert not any("0" <= ch <= "9" for ch in label)
+
+
+def test_one_symbol_reports_whether_it_is_comparable(client):
+    d = client.get("/api/capital-actions/فملی").json()
+    assert d["ok"] is True
+    assert d["comparable"] is False, "فملی has six detected increases"
+    assert len(d["splits"]) == 6
+    assert all(s["session"] for s in d["splits"])
+
+
+def test_one_symbol_with_no_split_is_marked_comparable(client):
+    d = client.get("/api/capital-actions/عیار").json()
+    assert d["ok"] is True
+    assert d["comparable"] is (len(d["splits"]) == 0)
+
+
+def test_unknown_symbol_is_refused(client):
+    r = client.get("/api/capital-actions/نمادناموجود")
+    assert r.status_code in (404, 422)

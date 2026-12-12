@@ -113,6 +113,58 @@ def mfi(frame: pd.DataFrame, n: int = 14) -> pd.Series:
     return out.where(neg > 0, 100.0).where(pos.notna() & neg.notna())
 
 
+
+def adjust_for_splits(frame: pd.DataFrame, *, band: float = 0.05) -> pd.DataFrame:
+    """Back-adjust Close/Open/High/Low across detected capital increases.
+
+    Why this is in the feature layer and not only in the journal
+    -----------------------------------------------------------
+    Every return column below (`ret`, `ret_5`, `ret_20`), plus rsi, macd, sma,
+    drawdown and bb_pos, is computed from a single price series. A capital
+    increase makes that series discontinuous: فملی's 12.5% increase on
+    2022-07-26 turns a genuine +1.33% into a reported -11.94% for any window
+    spanning it. The screener ranks on `ret_20`, so an unadjusted split does not
+    just misreport one number — it moves a symbol up or down a list.
+
+    Adjustment is applied to the OHLC block together, because a lone adjusted
+    Close next to a raw High would make the candle lie. Volume is left alone:
+    the share count changed, and a "volume in old shares" restatement is a
+    different claim than "price is comparable".
+
+    Anything that does not snap to a realistic ratio is untouched. See
+    `live/capital_actions.py` for why guessing is not allowed here.
+    """
+    from live import capital_actions as CA
+
+    if frame.empty:
+        return frame
+    close = frame["Close"]
+    closes = [(str(idx)[:10], float(v)) for idx, v in close.items()]
+    moves = CA.scan(closes)
+    if not moves:
+        return frame
+
+    by_session = {m.session: m.ratio for m in moves if m.is_split}
+    if not by_session:
+        return frame
+
+    # Cumulative factor walking backwards, same convention as CA.adjust.
+    factors, factor = [], 1.0
+    for idx in reversed(frame.index):
+        factors.append((idx, factor))
+        key = str(idx)[:10]
+        if key in by_session:
+            factor *= by_session[key]
+    factors.reverse()
+
+    out = frame.copy()
+    scale = pd.Series({idx: f for idx, f in factors}, dtype="float64")
+    for col in ("Open", "High", "Low", "Close"):
+        if col in out.columns:
+            out[col] = out[col] * scale.values
+    return out
+
+
 # --------------------------------------------------------------------------
 # The feature frame
 # --------------------------------------------------------------------------
@@ -124,7 +176,7 @@ def compute(frame: pd.DataFrame, *, band: float = 0.05) -> pd.DataFrame:
     """
     if frame.empty:
         return frame.copy()
-    f = frame.copy()
+    f = adjust_for_splits(frame, band=band)
     close, high, low = f["Close"], f["High"], f["Low"]
 
     # --- level -----------------------------------------------------------

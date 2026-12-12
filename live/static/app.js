@@ -115,7 +115,8 @@ function openView(name) {
   for (const v of views) v.classList.toggle('active', v.id === 'section-' + name);
   if (name === 'charts') { loadSymbolsList(); loadOverview(); }
   if (name === 'market') {
-    loadMarketSymbols(); loadMarketStatus(); loadScreener(); loadHeatmap(); loadIndex();
+    loadMarketSymbols(); loadMarketStatus(); loadScreener(); loadHeatmap();
+    loadArbitrage(); loadIndex();
   }
   if (name === 'analysis') loadVisual();
   if (name === 'news') loadGlobalNews();
@@ -1292,6 +1293,78 @@ async function loadMarketStatus() {
   } catch (e) { $('market-status').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
 
+const ARB_FLAGS = {
+  SHORT_SELLING_LIMITED: 'فروش استقراضی محدود',
+  PRICE_LIMIT_RISK: 'ریسک دامنه',
+  STALE_DATA: 'داده کهنه',
+  LOW_LIQUIDITY: 'کمبود نقدشوندگی',
+  DATA_UNAVAILABLE: 'داده ناقص',
+};
+const ARB_DIR = {
+  SELL_UNDERLYING: 'فروش پایه',
+  BUY_UNDERLYING: 'خرید پایه',
+  NONE: '—',
+};
+
+function arbFlags(flags) {
+  return '<div class="arb-flags">' + (flags || []).map(f =>
+    '<span class="arb-flag' + (f === 'STALE_DATA' || f === 'LOW_LIQUIDITY' ? ' warn' : '') +
+    '">' + featEsc(ARB_FLAGS[f] || f) + '</span>').join('') + '</div>';
+}
+
+async function loadArbitrage() {
+  const panel = $('arb-panel');
+  if (!panel) return;
+  $('arb-status').textContent = 'در حال بررسی…';
+  $('arb-summary').textContent = '';
+  $('arb-asof').textContent = '';
+  panel.innerHTML = '<p class="note">در حال بارگذاری…</p>';
+  try {
+    const d = await getJSON('/api/arbitrage/scan');
+    const st = d.data_status || {};
+    $('arb-asof').textContent = st.as_of ? 'تا ' + st.as_of : '';
+    if (!d.ready) {
+      const missing = (st.missing || []).map(x =>
+        x === 'etf_nav' ? 'ETF / NAV' : x === 'ime_gold' ? 'گواهی طلا / IME' : x);
+      $('arb-status').textContent = 'داده کافی نیست';
+      panel.innerHTML = '<div class="empty">برای فعال شدن تشخیص، دادهٔ ' +
+        featEsc(missing.join(' و ') || 'بازار') +
+        ' لازم است. تا آن زمان هیچ فرصتی تأیید نمی‌شود.</div>' +
+        (d.reason ? '<p class="note">' + featEsc(d.reason) + '</p>' : '');
+      return;
+    }
+    const rows = d.items || [];
+    const opps = rows.filter(x => x.opportunity);
+    $('arb-status').textContent = st.stale ? 'داده کهنه' :
+      (opps.length ? opps.length + ' فرصت' : 'بدون فرصت');
+    $('arb-summary').textContent = rows.length + ' مورد بررسی شد · ' +
+      opps.length + ' مورد از فیلترها عبور کرد' +
+      (st.stale ? ' · داده قدیمی‌تر از ۵ دقیقه است' : '');
+    if (!rows.length) {
+      panel.innerHTML = '<div class="empty">داده‌ای برای اسکن نیست.</div>';
+      return;
+    }
+    panel.innerHTML = '<div class="arb-table"><table><thead><tr>' +
+      '<th>استراتژی</th><th>نماد</th><th>قیمت بازار</th><th>ارزش منصفانه</th>' +
+      '<th>شکاف</th><th>سود خالص</th><th>جهت</th><th>پرچم‌ها</th>' +
+      '</tr></thead><tbody>' + rows.map(x =>
+        '<tr><td>' + featEsc(x.strategy === 'GOLD' ? 'طلا' : 'ETF / NAV') +
+        '</td><td>' + featEsc(x.instrument) +
+        '</td><td class="num">' + featNum(x.market_price, 0) +
+        '</td><td class="num">' + featNum(x.fair_value, 0) +
+        '</td><td class="num ' + (x.gap_percent > 0 ? 'up' : x.gap_percent < 0 ? 'down' : '') +
+        '">' + featPct(x.gap_percent / 100, 2) +
+        '</td><td class="num">' + featPct(x.net_profit_percent / 100, 2) +
+        '</td><td>' + featEsc(ARB_DIR[x.direction] || x.direction) +
+        '</td><td>' + arbFlags(x.risk_flags) + '</td></tr>').join('') +
+      '</tbody></table></div>' +
+      '<p class="note">' + featEsc(d.notice || '') + '</p>';
+  } catch (e) {
+    $('arb-status').textContent = 'خطا';
+    panel.innerHTML = '<div class="err">' + featEsc(e.message) + '</div>';
+  }
+}
+
 async function loadScreener() {
   $('screener-msg').textContent = 'در حال محاسبه…';
   try {
@@ -1571,6 +1644,7 @@ function init() {
   $('overlay-sma').addEventListener('change', drawSymbolChart);
   $('overlay-bb').addEventListener('change', drawSymbolChart);
   $('market-load').addEventListener('click', loadMarketDetails);
+  if ($('arb-refresh')) $('arb-refresh').addEventListener('click', loadArbitrage);
   $('market-symbol').addEventListener('change', loadMarketDetails);
   $('screener-run').addEventListener('click', loadScreener);
   $('watch-flow-run').addEventListener('click', loadWatchFlow);

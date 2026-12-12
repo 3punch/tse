@@ -57,6 +57,12 @@ def bars(tmp_path):
     return d
 
 
+@pytest.fixture(autouse=True)
+def _isolated_journal(tmp_path, monkeypatch):
+    """Never read or write the developer's real runtime journal in tests."""
+    monkeypatch.setattr(J, "JOURNAL_PATH", tmp_path / "journal.json")
+
+
 @pytest.fixture
 def jpath(tmp_path, monkeypatch):
     p = tmp_path / "journal.json"

@@ -178,8 +178,10 @@ app = FastAPI(title="همراه سرمایه — ابزار رصد بورس", li
 # module: they read the local parquet bar store rather than SQLite, and folding
 # them in here would push the largest file in the project past 2,000 lines.
 from live.api_features import router as features_router          # noqa: E402
+from live.api_arbitrage import router as arbitrage_router        # noqa: E402
 
 app.include_router(features_router)
+app.include_router(arbitrage_router)
 
 
 RESEARCH_PREFIXES = (

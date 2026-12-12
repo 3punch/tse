@@ -132,3 +132,28 @@ def test_event_only_headline_is_eligible_for_news_tab(tmp_path):
         "SELECT COUNT(*) FROM news_impact_run WHERE message_id='m3'"
     ).fetchone()[0] == 1
     con.close()
+
+
+def test_symbol_feed_includes_impact_only_headline(tmp_path):
+    """A symbol can be affected without ever appearing in news_symbols."""
+    from live import symbols
+
+    path = tmp_path / "paper.db"
+    db.init(path)
+    con = db.connect(path)
+    NI.init(con)
+    con.execute("INSERT INTO news_raw (channel,message_id,text,posted_at) "
+                "VALUES (?,?,?,?)",
+                ("irna", "m9", "خبری بدون پیوند نماد", "2026-12-12T10:00:00+03:30"))
+    con.execute(
+        "INSERT INTO news_impact (channel,message_id,symbol,source,direction,"
+        "magnitude,confidence,reason,analysis,model) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        ("irna", "m9", "فولاد", "model", "positive", 0.4, 0.2,
+         "دلیل کوتاه", "تحلیلی دربارهٔ مکانیزم اثر و افق زمانی", "test"))
+    con.commit()
+    rows = symbols.headlines_for(con, "فولاد", model_only=True,
+                                 min_confidence=0.55)
+    assert len(rows) == 1
+    assert rows[0]["source"] == "impact"
+    assert rows[0]["impact_reason"] == "دلیل کوتاه"
+    con.close()

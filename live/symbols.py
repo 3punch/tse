@@ -223,9 +223,23 @@ def headlines_for(con: sqlite3.Connection, symbol: str, limit: int = 40,
     from live import news_impact as NI
 
     NI.init(con)
-    source_clause = " AND ns.source = 'model'" if model_only else ""
+    source_clause = (" AND ns.source IN ('model','impact')" if model_only else "")
     rows = con.execute(
-        "WITH picked AS ("
+        "WITH raw_links AS ("
+        "  SELECT channel, message_id, symbol, source, confidence, phrase, impact"
+        "  FROM news_symbols"
+        "  UNION ALL"
+        "  SELECT channel, message_id, symbol, 'impact' AS source,"
+        "         confidence, NULL AS phrase, NULL AS impact"
+        "  FROM news_impact"
+        "),"
+        "links AS ("
+        "  SELECT *, ROW_NUMBER() OVER ("
+        "    PARTITION BY channel, message_id"
+        "    ORDER BY CASE WHEN source='model' THEN 0 ELSE 1 END"
+        "  ) AS rn FROM raw_links"
+        "),"
+        "picked AS ("
         "  SELECT e.*, ROW_NUMBER() OVER ("
         "    PARTITION BY e.channel, e.message_id"
         "    ORDER BY CASE WHEN e.symbol = ? THEN 0 ELSE 1 END, e.id DESC"
@@ -239,14 +253,15 @@ def headlines_for(con: sqlite3.Connection, symbol: str, limit: int = 40,
         " ni.direction AS impact_direction, ni.magnitude AS impact_magnitude,"
         " ni.confidence AS impact_confidence, ni.reason AS impact_reason,"
         " ni.analysis AS impact_analysis, ni.model AS impact_model"
-        " FROM news_symbols ns"
+        " FROM links ns"
         " JOIN news_raw n ON n.channel = ns.channel AND n.message_id = ns.message_id"
         " LEFT JOIN picked e ON e.channel = n.channel"
         "   AND e.message_id = n.message_id AND e.rn = 1"
         " LEFT JOIN news_impact ni ON ni.channel = n.channel"
         "   AND ni.message_id = n.message_id AND ni.symbol = ?"
         "   AND ni.source = 'model'"
-        " WHERE ns.symbol = ? AND ns.confidence >= ?" + source_clause +
+        " WHERE ns.rn = 1 AND ns.symbol = ?"
+        "   AND (ns.source = 'impact' OR ns.confidence >= ?)" + source_clause +
         " ORDER BY n.posted_at DESC, ns.confidence DESC LIMIT ?",
         (symbol, symbol, symbol, min_confidence, limit)).fetchall()
     return [dict(r) for r in rows]

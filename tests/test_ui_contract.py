@@ -255,3 +255,70 @@ def test_history_filter_table_has_room_to_breathe():
     assert "grid-column: 1 / -1" in css
     assert "#screen-table" in css and "overflow: auto" in css
     assert "min-width: 780px" in css
+# ---------------------------------------------------------------------------
+# the journal tab must be reachable from the UI
+# ---------------------------------------------------------------------------
+def test_journal_routes_are_declared_before_the_parameterised_one():
+    """A literal path after `/api/journal/{entry_id}` would be unreachable."""
+    from live.api_features import router as feat_router
+
+    paths = [r.path for r in feat_router.routes]
+    literal = paths.index("/api/journal/resolve")
+    param = paths.index("/api/journal/{entry_id}")
+    assert literal < param, "resolve must be declared before the {entry_id} route"
+
+
+# ---------------------------------------------------------------------------
+# journal view contract
+# ---------------------------------------------------------------------------
+def _journal_js() -> str:
+    text = JS.read_text(encoding="utf-8")
+    marker = "Journal view — the user's own decisions"
+    i = text.find(marker)
+    assert i > 0, "the journal block is missing from app.js"
+    return text[i:]
+
+
+def test_the_journal_view_is_registered():
+    html = HTML.read_text(encoding="utf-8")
+    assert 'id="section-journal"' in html
+    assert 'data-view="journal"' in html
+    assert "name === 'journal'" in JS.read_text(encoding="utf-8")
+
+
+def test_every_element_the_journal_js_needs_exists():
+    used = set(re.findall(r"\$\('([a-z0-9\-]+)'\)", _journal_js()))
+    missing = sorted(used - _ids_in_html())
+    assert not missing, f"journal JS uses missing ids: {missing}"
+
+
+def test_the_journal_js_calls_routed_paths():
+    from fastapi.testclient import TestClient as _TC
+
+    schema = _TC(app).get("/openapi.json").json()
+    routed = [p.rstrip("/") for p in (schema.get("paths") or {})]
+    # the JS builds the delete URL by concatenation, so the captured prefix
+    # ends in '/' — strip it before matching against the route table
+    called = {p.rstrip("/") for p in
+              re.findall(r"'(/api/journal[a-zA-Z0-9/_\-]*)'", _journal_js())
+              if p.rstrip("/")}
+    assert called, "no journal paths found in the JS"
+    for path in called:
+        assert any(r == path or re.fullmatch(re.escape(path) + r"/\{[^}]+\}", r)
+                   for r in routed), f"unrouted: {path}"
+
+
+def test_journal_reason_text_is_escaped():
+    """The reason is free text and lands in innerHTML."""
+    js = _journal_js()
+    for m in re.finditer(r"it\.reason", js):
+        line = js[js.rfind("\n", 0, m.start()) + 1:js.find("\n", m.end())]
+        assert "journalEsc" in line, f"reason reaches innerHTML unescaped: {line.strip()}"
+
+
+def test_the_journal_never_claims_a_real_trade():
+    """This tab must not read as 'you bought something'."""
+    js = _journal_js()
+    for banned in ("سفارش خرید", "ثبت سفارش", "کارگزاری", "buy_order"):
+        assert banned not in js, f"journal JS mentions a real order path: {banned}"
+    assert "معامله نمی‌کند" in HTML.read_text(encoding="utf-8")

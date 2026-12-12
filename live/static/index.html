@@ -27,6 +27,7 @@
       <button data-view="market">بازار</button>
       <button data-view="sandbox">آزمایشگاه</button>
       <button data-view="features">نمودار و فیچر</button>
+      <button data-view="journal">ژورنال تصمیم</button>
       <button data-view="news">اخبار</button>
     </nav>
     <div class="topbar-spacer"></div>
@@ -39,6 +40,81 @@
   </header>
 
   <main class="dash-main">
+
+    <!-- ============ journal ============ -->
+    <section class="dash-view" id="section-journal">
+      <header class="view-head">
+        <div class="view-head-main">
+          <span class="view-kicker">تصمیم خودت · فقط کاغذی</span>
+          <h1>ژورنال تصمیم</h1>
+          <p>هر تصمیم را با دلیل و شرط خروج ثبت کن. بعداً خودش با داده‌های واقعی سنجیده می‌شود — از جمله وقتی که اشتباه کرده باشی.</p>
+        </div>
+        <div class="view-head-aside"><span class="view-chip" id="journal-verdict">—</span></div>
+      </header>
+
+      <div class="hero-note info" id="journal-notice">
+        <span id="journal-notice-text">این ابزار معامله نمی‌کند و سفارشی ثبت نمی‌کند.</span>
+      </div>
+
+      <div class="dash-grid">
+        <div class="glass">
+          <div class="card-head">
+            <h2>ثبت تصمیم</h2>
+            <span class="note">بدون دلیل، ثبت نمی‌شود</span>
+          </div>
+          <div class="card-body">
+            <div class="controls">
+              <label>نماد<select id="journal-symbol"></select></label>
+              <label>نوع
+                <select id="journal-action">
+                  <option value="watch">زیر نظر گرفتن</option>
+                  <option value="buy_paper">خرید کاغذی</option>
+                  <option value="avoid">رد کردن</option>
+                </select>
+              </label>
+              <label>افق (جلسه)
+                <select id="journal-horizon">
+                  <option>3</option><option>5</option>
+                  <option selected>10</option><option>20</option>
+                </select>
+              </label>
+              <label id="journal-exit-wrap">شرط خروج (قیمت)
+                <input id="journal-exit" type="number" step="any" min="0">
+              </label>
+            </div>
+            <label class="block">دلیل
+              <textarea id="journal-reason" rows="3" maxlength="400"
+                placeholder="چه چیزی دیدی که این تصمیم را ساختی؟ بعداً همین را می‌سنجیم."></textarea>
+            </label>
+            <div class="row-actions">
+              <button class="btn btn-sm" id="journal-save">ثبت</button>
+              <button class="btn btn-sm" id="journal-resolve">به‌روزرسانی نتیجه‌ها</button>
+            </div>
+            <div id="journal-form-msg"></div>
+          </div>
+        </div>
+
+        <div class="glass">
+          <div class="card-head">
+            <h2>نتیجه تا امروز</h2>
+            <span class="note" id="journal-counts"></span>
+          </div>
+          <div class="card-body" id="journal-summary">
+            <p class="note">در حال بارگذاری…</p>
+          </div>
+        </div>
+
+        <div class="glass wide">
+          <div class="card-head">
+            <h2>دفتر تصمیم‌ها</h2>
+            <span class="note" id="journal-degraded"></span>
+          </div>
+          <div class="card-body" id="journal-items">
+            <p class="note">هنوز تصمیمی ثبت نشده.</p>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- ============ features ============ -->
     <section class="dash-view" id="section-features">

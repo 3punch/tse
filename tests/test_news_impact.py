@@ -157,3 +157,59 @@ def test_symbol_feed_includes_impact_only_headline(tmp_path):
     assert rows[0]["source"] == "impact"
     assert rows[0]["impact_reason"] == "دلیل کوتاه"
     con.close()
+
+
+def test_shared_headline_reaches_each_affected_symbol(tmp_path):
+    """One headline can have a model link for A and an impact row for B."""
+    from live import symbols
+
+    path = tmp_path / "paper.db"
+    db.init(path)
+    con = db.connect(path)
+    NI.init(con)
+    con.execute("INSERT INTO news_raw (channel,message_id,text,posted_at) "
+                "VALUES (?,?,?,?)",
+                ("irna", "m10", "خبر مشترک", "2026-12-12T11:00:00+03:30"))
+    con.execute("INSERT INTO news_symbols "
+                "(channel,message_id,symbol,source,confidence) "
+                "VALUES (?,?,?,?,?)", ("irna", "m10", "فولاد", "model", 0.9))
+    con.execute(
+        "INSERT INTO news_impact (channel,message_id,symbol,source,direction,"
+        "magnitude,confidence,reason,analysis,model) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        ("irna", "m10", "شتران", "model", "positive", 0.5, 0.2,
+         "دلیل مشترک", "تحلیلی دربارهٔ تأثیر بر پالایشگاه", "test"))
+    con.commit()
+    a = symbols.headlines_for(con, "فولاد", model_only=True, min_confidence=0.55)
+    b = symbols.headlines_for(con, "شتران", model_only=True, min_confidence=0.55)
+    assert len(a) == 1 and a[0]["source"] == "model"
+    assert len(b) == 1 and b[0]["source"] == "impact"
+    assert b[0]["impact_reason"] == "دلیل مشترک"
+    con.close()
+
+
+def test_shared_headline_reaches_each_affected_symbol(tmp_path):
+    """One headline can have a model link for A and an impact row for B."""
+    from live import symbols
+
+    path = tmp_path / "paper.db"
+    db.init(path)
+    con = db.connect(path)
+    NI.init(con)
+    con.execute("INSERT INTO news_raw (channel,message_id,text,posted_at) "
+                "VALUES (?,?,?,?)",
+                ("irna", "m10", "خبر مشترک", "2026-12-12T11:00:00+03:30"))
+    con.execute("INSERT INTO news_symbols "
+                "(channel,message_id,symbol,source,confidence) "
+                "VALUES (?,?,?,?,?)", ("irna", "m10", "فولاد", "model", 0.9))
+    con.execute(
+        "INSERT INTO news_impact (channel,message_id,symbol,source,direction,"
+        "magnitude,confidence,reason,analysis,model) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        ("irna", "m10", "شتران", "model", "positive", 0.5, 0.2,
+         "دلیل مشترک", "تحلیلی دربارهٔ تأثیر بر پالایشگاه", "test"))
+    con.commit()
+    a = symbols.headlines_for(con, "فولاد", model_only=True, min_confidence=0.55)
+    b = symbols.headlines_for(con, "شتران", model_only=True, min_confidence=0.55)
+    assert len(a) == 1 and a[0]["source"] == "model"
+    assert len(b) == 1 and b[0]["source"] == "impact"
+    assert b[0]["impact_reason"] == "دلیل مشترک"
+    con.close()

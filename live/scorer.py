@@ -396,13 +396,22 @@ def _price_history(con: sqlite3.Connection, lookback: int = LOOKBACK,
     return wide.sort_index().tail(lookback + 2)
 
 
+def _calendar():
+    """The layered market calendar, imported lazily to keep import cost off module load."""
+    from live import calendar_ir as cal
+
+    return cal.get_calendar()
+
+
 def price_freshness(con: sqlite3.Connection, at=None) -> dict:
     """Describe whether the expected universe has usable current-session data.
 
     `at` is an optional aware datetime, primarily for hermetic tests. The
-    expected session date is computed in Asia/Tehran; Thu/Fri fall back to the
-    previous Wednesday. Exchange holidays are not modelled, so a holiday can
-    look stale — which is deliberately conservative for a paper engine.
+    expected session date is computed in Asia/Tehran from `live.calendar_ir`,
+    which knows the holidays; before that this walked back past Thu/Fri only,
+    so on a holiday it expected a session that never existed and every symbol
+    looked stale. Weekends and holidays now both step back to the last real
+    session, which is what "current" means for a paper engine.
 
     A symbol is covered only when it has at least one quote for the expected
     session with ``COALESCE(last, close) > 0``. Volume, trade count, OHLC
@@ -414,10 +423,13 @@ def price_freshness(con: sqlite3.Connection, at=None) -> dict:
     tz = ZoneInfo("Asia/Tehran")
     now = (at or datetime.now(tz)).astimezone(tz)
     expected = now.date()
-    if now.hour < 9:
+    if now.hour < 9 or not _calendar().is_session(expected):
+        # Before the bell the current session has not printed yet, and a
+        # weekend/holiday has no session at all: both belong to the last one.
         expected -= timedelta(days=1)
-    while expected.weekday() in (3, 4):          # Thu, Fri
-        expected -= timedelta(days=1)
+    back = _calendar().prev_session(expected + timedelta(days=1))
+    if back is not None:
+        expected = back
     expected_int = int(expected.strftime("%Y%m%d"))
 
     marks = ",".join("?" for _ in UNIVERSE)

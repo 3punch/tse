@@ -266,16 +266,23 @@ TEHRAN_TZ = ZoneInfo("Asia/Tehran")
 
 
 def _market_status(at: datetime | None = None) -> str:
-    """Tehran session window, Sat–Wed. Approximate; the UI says so.
+    """Tehran market state: open / pre_open / closed.
 
     Never use the host clock directly: inside Docker it is usually UTC, which
     made the UI report the wrong market state for several hours every day.
+
+    Delegates to `live.calendar_ir`, which knows the holidays. Before that this
+    function tested `weekday() in (3, 4)` and nothing else, so on 22 Bahman or
+    during Nowruz the UI claimed the market was open. It also returned only
+    open/closed; `pre_open` distinguishes "before the bell" from "shut".
     """
-    now = (at or datetime.now(TEHRAN_TZ)).astimezone(TEHRAN_TZ)
-    if now.weekday() in (3, 4):          # Thu, Fri — weekend
-        return "closed"
-    hm = now.hour * 60 + now.minute
-    return "open" if 9 * 60 <= hm <= 12 * 60 + 30 else "closed"
+    from live import calendar_ir as cal
+
+    state = cal.get_calendar().today(at).get("state", "closed")
+    # This function has always answered open/closed and callers branch on those
+    # two strings, so the richer `pre_open` is folded back into `closed` here.
+    # The full state is served by `/api/calendar/today`.
+    return "open" if state == "open" else "closed"
 
 
 def _counts(con) -> dict:

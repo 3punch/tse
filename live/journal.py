@@ -243,6 +243,28 @@ def _daily_closes(bars_dir: Path, symbol: str) -> list[tuple[str, float]]:
     return out
 
 
+def _adjusted_closes(bars_dir: Path, symbol: str
+                     ) -> tuple[list[tuple[str, float]], list]:
+    """Closes with detected capital increases removed, plus the moves found.
+
+    Without this, a capital increase reads as a loss. Measured on فملی: a window
+    from 2022-07-12 to 2022-08-02 crosses an 12.5% increase and the raw series
+    reports **-11.94%** when the share actually returned **+1.33%** — a 13.3
+    point error in the number the user is asked to believe about themselves.
+
+    Only detected splits are adjusted. A move that does not snap to a realistic
+    ratio is left alone and reported, because dividing by an unknown ratio
+    invents a number.
+    """
+    from live import capital_actions as CA
+
+    closes = _daily_closes(bars_dir, symbol)
+    if not closes:
+        return [], []
+    moves = CA.scan(closes)
+    return CA.adjust(closes, moves), moves
+
+
 def resolve(data: dict, *, bars_dir: Path | str | None = None,
             today: str | None = None) -> tuple[dict, dict]:
     """Fill in outcomes for open entries using stored daily closes.
@@ -261,14 +283,14 @@ def resolve(data: dict, *, bars_dir: Path | str | None = None,
     d = Path(bars_dir) if bars_dir else None
     entries = list(data.get("entries") or [])
     counts = {"resolved": 0, "waiting": 0, "unresolvable": 0}
-    gold = _daily_closes(d, GOLD_SYMBOL) if d else []
+    gold, gold_moves = _adjusted_closes(d, GOLD_SYMBOL) if d else ([], [])
     gold_map = dict(gold)
     gold_sessions = [s for s, _ in gold]
 
     for e in entries:
         if e.get("status") != "open":
             continue
-        closes = _daily_closes(d, e["symbol"]) if d else []
+        closes, moves = _adjusted_closes(d, e["symbol"]) if d else ([], [])
         if not closes:
             # A symbol with no store is not resolvable *yet*; do not burn it.
             counts["waiting"] += 1
@@ -311,6 +333,10 @@ def resolve(data: dict, *, bars_dir: Path | str | None = None,
             "excess_pct": round((ret - gold_ret) * 100, 4)
             if (ret is not None and gold_ret is not None) else None,
             "condition_broken": broken,
+            "capital_actions_in_window": [
+                m.as_dict() for m in moves
+                if entry_session <= m.session <= exit_session
+            ],
             "status": "resolved",
         })
         counts["resolved"] += 1

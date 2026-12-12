@@ -72,18 +72,26 @@ def store_symbols(bars_dir: pathlib.Path | str | None = None) -> list[str]:
     return names
 
 
+# A stored file is not a licence to offer a symbol. وزمین has 285 bars with
+# 100% zero volume: it can be plotted but never traded, and its screener rows
+# are all NaN. Keep it in the store for provenance, never in the product list.
+QUARANTINED = {"وزمین"}
+
+
 def product_universe(bars_dir: pathlib.Path | str | None = None) -> list[str]:
-    """UNIVERSE first (stable, frozen order), then any other stored symbol.
+    """UNIVERSE first (stable, frozen order), then any usable stored symbol.
 
     Order matters: the frozen names come first so the UI's default symbol does
-    not change just because a new file appeared.
+    not change just because a new file appeared. Quarantined stores are read
+    but never offered through the product API.
     """
     out = list(UNIVERSE)
     seen = set(out)
     for sym in store_symbols(bars_dir):
-        if sym not in seen:
-            out.append(sym)
-            seen.add(sym)
+        if sym in QUARANTINED or sym in seen:
+            continue
+        out.append(sym)
+        seen.add(sym)
     return out
 
 # Gold and USD are not exchange-traded instruments; they enter as benchmarks.

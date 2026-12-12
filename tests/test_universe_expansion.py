@@ -95,3 +95,15 @@ def test_config_api_exposes_frozen_and_live_universes(client):
     assert d["universes"]["research"] == RESEARCH_UNIVERSE
     assert d["universes"]["new"] == NEW_SYMBOLS
     assert d["universes"]["live"] == UNIVERSE
+
+
+def test_quarantined_store_is_never_offered_to_the_product(tmp_path):
+    """A stored file with no trades must not become a selectable symbol."""
+    from live.config import QUARANTINED, product_universe
+
+    (tmp_path / "نوری.parquet").touch()
+    (tmp_path / "وزمین.parquet").touch()
+    pu = product_universe(tmp_path)
+    assert "نوری" in pu
+    assert "وزمین" not in pu
+    assert "وزمین" in QUARANTINED

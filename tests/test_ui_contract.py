@@ -206,3 +206,42 @@ def test_alert_catalogue_shape_is_what_the_ui_consumes():
     for kind, meta in d["kinds"].items():
         assert "label" in meta and "unit" in meta, kind
         assert meta["unit"] in ("price", "percent", "flag"), kind
+
+
+def test_every_features_json_helper_is_defined():
+    """The features tab used getJSON() before anyone defined it.
+
+    Every call sat inside a try/catch, so the whole tab rendered "خوانده نشد"
+    with no console error in the UI. Pin the helper, not just the API path.
+    """
+    js = JS.read_text(encoding="utf-8")
+    block = _features_js()
+    if "getJSON(" not in block:
+        return
+    assert re.search(r"const\s+getJSON\s*=\s*get\s*;", js) or re.search(
+        r"async\s+function\s+getJSON\s*\(", js), "getJSON is called but never defined"
+
+
+def test_every_features_json_helper_is_defined():
+    """The features tab used getJSON() before anyone defined it.
+
+    Every call sat inside a try/catch, so the whole tab rendered "خوانده نشد"
+    with no console error in the UI. Pin the helper, not just the API path.
+    """
+    js = JS.read_text(encoding="utf-8")
+    block = _features_js()
+    if "getJSON(" not in block:
+        return
+    assert re.search(r"const\s+getJSON\s*=\s*get\s*;", js) or re.search(
+        r"async\s+function\s+getJSON\s*\(", js), "getJSON is called but never defined"
+
+
+def test_features_view_fills_sorts_before_screening():
+    """An empty <select> used to send sort='' and fail the whole screener."""
+    js = JS.read_text(encoding="utf-8")
+    i = js.index("async function loadFeatureView")
+    block = js[i:i + 700]
+    assert block.index("await loadScreenPresets()") < block.index("loadFeatureScreener()")
+    screener = js[js.index("async function loadFeatureScreener"):]
+    screener = screener[:screener.index("\n}\n")]
+    assert "|| 'ret_20'" in screener

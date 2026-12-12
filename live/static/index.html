@@ -8,8 +8,8 @@
 <link rel="icon" href="/static/icons/icon-192.png">
 <meta name="theme-color" content="#0b1017">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-<link rel="stylesheet" href="/static/app.css?v=20261212mvp36">
-<link rel="stylesheet" href="/static/dashboard.css?v=20261212mvp36">
+<link rel="stylesheet" href="/static/app.css?v=20261212mvp38">
+<link rel="stylesheet" href="/static/dashboard.css?v=20261212mvp38">
 </head>
 <body>
 <div class="shell dash-shell">
@@ -542,6 +542,22 @@
         </div>
       </div>
 
+      <div class="glass screen-card">
+        <div class="card-head">
+          <h2>فرصت‌های آربیتراژ</h2>
+          <span class="note" id="arb-status">در حال بررسی…</span>
+        </div>
+        <div class="card-body">
+          <div class="row-actions">
+            <button class="btn" id="arb-refresh" type="button">به‌روزرسانی</button>
+            <span class="note" id="arb-asof"></span>
+          </div>
+          <div id="arb-summary" class="note"></div>
+          <div id="arb-panel"><p class="note">در حال بارگذاری…</p></div>
+          <p class="note">این بخش فقط تشخیص است؛ هیچ سفارشی ثبت نمی‌شود و خروجی، توصیهٔ خرید یا فروش نیست.</p>
+        </div>
+      </div>
+
       <div class="dash-grid">
         <div class="glass">
           <div class="card-head"><h2>عمق دفتر سفارش</h2><span class="note">تجمعی</span></div>
@@ -749,7 +765,7 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
   }
 </script>
-<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261212mvp36"></script>
-<script src="/static/app.js?v=20261212mvp36"></script>
+<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261212mvp38"></script>
+<script src="/static/app.js?v=20261212mvp38"></script>
 </body>
 </html>

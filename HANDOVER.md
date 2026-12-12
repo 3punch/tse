@@ -1,7 +1,7 @@
 # سند تحویل — همراه سرمایه (MVP)
 
 **تاریخ تحویل:** ۱۴۰۵/۰۹/۱۷  
-**نسخه:** 2026-12-12-mvp36  
+**نسخه:** 2026-12-12-mvp38  
 **دامنه:** ابزار رصد بورس تهران، چهار تب، بدون سفارش واقعی
 
 ---
@@ -93,7 +93,7 @@ PY
 
 ## ۶. شمارهٔ نسخه و کش مرورگر
 
-فایلهای ثابت با `?v=20261212mvp36` و service worker با `tse-shell-v52` منتشر میشوند.
+فایلهای ثابت با `?v=20261212mvp38` و service worker با `tse-shell-v54` منتشر میشوند.
 اگر کارفرما نسخهٔ قدیمی را دید، کافی است یک بار refresh سخت (`Ctrl+F5`) بزند تا
 service worker نسخهٔ جدید را بگیرد.
 
@@ -104,3 +104,10 @@ service worker نسخهٔ جدید را بگیرد.
 آخرین اجرای کامل: **۷۵۳ passed، ۱ skipped**.  
 پوشههای `reports/`، `docs/`، `scripts/` و فایلهای آزمایشی قدیمی جزو بستهٔ تحویل
 کارفرما نیستند و فقط در مخزن توسعه نگهداری میشوند.
+
+
+## Arbitrage detector
+
+`live/arbitrage.py` reads `runtime_config/arbitrage_input.json` and exposes
+`GET /api/arbitrage/scan`. See `docs/ARBITRAGE.md` for the snapshot schema.
+It is read-only and has no order path.

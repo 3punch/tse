@@ -322,3 +322,30 @@ def test_the_journal_never_claims_a_real_trade():
     for banned in ("سفارش خرید", "ثبت سفارش", "کارگزاری", "buy_order"):
         assert banned not in js, f"journal JS mentions a real order path: {banned}"
     assert "معامله نمی‌کند" in HTML.read_text(encoding="utf-8")
+
+
+def test_arbitrage_card_is_wired_without_an_order_path():
+    html = HTML.read_text(encoding="utf-8")
+    js = JS.read_text(encoding="utf-8")
+    assert 'id="arb-panel"' in html and 'id="arb-refresh"' in html
+    assert "loadArbitrage()" in js
+    assert "/api/arbitrage/scan" in js
+    assert "سفارشی ثبت نمی‌شود" in html
+
+
+def test_arbitrage_card_is_wired_without_an_order_path():
+    html = HTML.read_text(encoding="utf-8")
+    js = JS.read_text(encoding="utf-8")
+    assert 'id="arb-panel"' in html and 'id="arb-refresh"' in html
+    assert "loadArbitrage()" in js
+    assert "/api/arbitrage/scan" in js
+    assert "سفارشی ثبت نمی‌شود" in html
+
+
+def test_arbitrage_percentages_are_passed_as_fractions():
+    """The API returns 3.0 for 3%; featPct expects 0.03 and multiplies by 100."""
+    js = JS.read_text(encoding="utf-8")
+    block = js[js.index("async function loadArbitrage"):]
+    block = block[:block.index("\n}\n")]
+    assert "featPct(x.gap_percent / 100" in block
+    assert "featPct(x.net_profit_percent / 100" in block

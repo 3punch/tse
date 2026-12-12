@@ -167,4 +167,6 @@ reports/evaluation/
 
 # Local UI state and verification screenshots are not part of the source tree.
 runtime_config/dashboard_profile.json
+runtime_config/journal.json
+runtime_config/arbitrage_input.json
 ui_*.png

@@ -235,7 +235,7 @@ def headlines_for(con: sqlite3.Connection, symbol: str, limit: int = 40,
         "),"
         "links AS ("
         "  SELECT *, ROW_NUMBER() OVER ("
-        "    PARTITION BY channel, message_id"
+        "    PARTITION BY channel, message_id, symbol"
         "    ORDER BY CASE WHEN source='model' THEN 0 ELSE 1 END"
         "  ) AS rn FROM raw_links"
         "),"

@@ -60,3 +60,30 @@
 ## خروجی
 
 `GET /api/arbitrage/scan` آرایه‌ای از ردیف‌های ETF و طلا برمی‌گرداند؛ هر ردیف شامل `gap_percent`، `net_profit_percent`، `risk_flags` و `execution_notes` است.
+
+## بک‌تست بدون Lookahead
+
+```bash
+python scripts/arbitrage_backtest.py --kind etf --symbol عیار --z 2 --horizon 10 --cost 2.5
+python scripts/arbitrage_backtest.py --kind ime --fund ime_fund_ayar --z 2 --horizon 10 --cost 2.5
+```
+
+- سیگنال در Close روز `t`؛ ورود در Close روز `t+1`؛ خروج در `t+1+horizon`.
+- سیگنال‌های هم‌پوشان حذف می‌شوند.
+- `cost_pct` از هر معامله کم می‌شود.
+- این بک‌تست **پروکسی** است (ETF/صندوق طلا در برابر طلای ۱۸ عیار)، نه NAV واقعی.
+
+## لاگ سیگنال زنده
+
+```bash
+python scripts/arbitrage_log.py
+python scripts/arbitrage_log.py --json
+```
+
+خروجی در `runtime_config/arbitrage_signals.jsonl` اضافه می‌شود؛ اسکن تکراری دوباره ثبت نمی‌شود. خواندن آخرین ردیف‌ها:
+
+```bash
+GET /api/arbitrage/signals?limit=50
+```
+
+این لاگ فقط برای ارزیابی و audit است؛ هیچ سفارشی در آن ثبت نمی‌شود.

@@ -389,6 +389,25 @@ pre.lab-json { background: var(--surface-2); border: 1px solid var(--line);
 table.kv { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.kv th { text-align: start; font-weight: 500; opacity: .75; padding: 4px 0; }
 table.kv td { text-align: end; padding: 4px 0; }
+/* The history filter has eight numeric columns; a half-width card crushed it. */
+.screen-card { grid-column: 1 / -1; }
+.screen-card .card-body { padding: 18px; }
+#screen-table {
+  max-height: 430px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+#screen-table table { min-width: 780px; }
+#screen-table th {
+  position: sticky; top: 0; z-index: 1;
+  background: var(--surface-2);
+}
+#screen-table .note { margin: 12px; }
+@media (max-width: 720px) {
+  #screen-table { max-height: 340px; }
+  #screen-table table { min-width: 700px; }
+}
 .row-actions { display: flex; gap: 8px; margin: 8px 0; }
 .alert-list { list-style: none; padding: 0; margin: 8px 0 0; }
 .alert-list li { border-inline-start: 3px solid #6b7280; padding: 8px 10px;

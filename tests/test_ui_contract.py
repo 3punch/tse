@@ -355,3 +355,21 @@ def test_symbol_news_renders_written_impact_analysis():
     js = JS.read_text(encoding="utf-8")
     assert "impact_reason" in js and "impact_analysis" in js
     assert "impact-note" in js and "تحلیل تأثیر" in js
+
+
+def test_news_tab_lists_affected_symbols_per_headline():
+    js = JS.read_text(encoding="utf-8")
+    assert "S.newsImpacts" in js
+    assert "/api/news/impacts?limit=500" in js
+    assert "news-impacts" in js
+    assert "تحلیل تأثیر:" in js
+    assert "replace(/\\n/g, '<br>')" in js
+
+
+def test_news_tab_lists_affected_symbols_per_headline():
+    js = JS.read_text(encoding="utf-8")
+    assert "S.newsImpacts" in js
+    assert "/api/news/impacts?limit=500" in js
+    assert "news-impacts" in js
+    assert "تحلیل تأثیر:" in js
+    assert "replace(/\\n/g, '<br>')" in js

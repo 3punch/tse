@@ -541,12 +541,42 @@ def api_journal_delete(entry_id: str):
                          "summary": jmod.summary(data)})
 
 
+def _greg_date(value: str, field: str) -> date:
+    """Parse a Gregorian ISO date, refusing anything the calendar cannot answer.
+
+    `date.fromisoformat` happily accepts "1405-09-21", which is a Jalali date a
+    user might type by habit and which would silently become the year 1405 CE —
+    six centuries before any data. The range check turns that into an error.
+    """
+    try:
+        day = date.fromisoformat(str(value))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422,
+                            detail=f"{field} نامعتبر است (YYYY-MM-DD میلادی لازم است): {exc}") from None
+    if not 1900 <= day.year <= 2100:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{field} باید تاریخ میلادی باشد؛ {value} خارج از بازهٔ پشتیبانی‌شده است")
+    return day
+
+
 # --------------------------------------------------------------------------
 # Market calendar
 # --------------------------------------------------------------------------
 # Literal paths only, so this block is safe after the parameterised routes
 # above. Nothing here reads or writes the trading tables: a calendar answers
 # "could you trade", never "what should you trade".
+# Fields the calendar computes for itself. They matter inside the model (the
+# UI must not paint a predicted session like a confirmed one) but they are not
+# part of the response: a dashboard that shows `certain: false` is exposing its
+# own plumbing, not answering the user's question.
+_INTERNAL_CELL_KEYS = {"certain", "observed_traded"}
+
+
+def _cal_cell(cell: dict) -> dict:
+    return {k: v for k, v in cell.items() if k not in _INTERNAL_CELL_KEYS}
+
+
 @router.get("/api/calendar/today")
 def api_calendar_today():
     """Is the market open right now, and when does it next open?
@@ -572,7 +602,7 @@ def api_calendar_month(year: int | None = None, month: int | None = None):
     if not (1390 <= jy <= 1420 and 1 <= jm <= 12):
         raise HTTPException(status_code=422,
                             detail="سال یا ماه جلالی خارج از بازهٔ پشتیبانی‌شده است")
-    weeks = c.month_grid(jy, jm)
+    weeks = [[_cal_cell(d) for d in week] for week in c.month_grid(jy, jm)]
     return JSONResponse({
         "ok": True,
         "jalali": {"year": jy, "month": jm},
@@ -581,9 +611,11 @@ def api_calendar_month(year: int | None = None, month: int | None = None):
         "counts": {
             "sessions": sum(1 for w in weeks for d in w if not d.get("empty") and d.get("is_session")),
             "holidays": sum(1 for w in weeks for d in w if not d.get("empty") and d.get("reason") == "holiday"),
-            "observed_closed": sum(1 for w in weeks for d in w if not d.get("empty") and d.get("reason") == "observed_closed"),
+            "observed_closed": sum(1 for w in weeks for d in w
+                                   if not d.get("empty") and d.get("reason") == "observed_closed"),
+            "data_gaps": sum(1 for w in weeks for d in w
+                             if not d.get("empty") and d.get("reason") == "no_data"),
         },
-        "coverage": {"first": c.store_first, "last": c.store_last},
         "notice": "روزهای آینده پیش‌بینی تقویم است، نه تأیید بورس.",
     })
 
@@ -597,22 +629,18 @@ def api_calendar_sessions(start: str | None = None, end: str | None = None,
     c = cal.get_calendar()
     if count is not None:
         n = max(1, min(int(count), 250))
-        day = datetime.now(cal.TEHRAN).date()
-        out = []
-        while len(out) < n:
+        today = datetime.now(cal.TEHRAN).date()
+        day, out = today, []
+        while len(out) < n and (day - today).days <= 400:
             day += timedelta(days=1)
             st = c.session(day)
             if st.is_session:
-                out.append(st.as_dict())
-            if (day - datetime.now(cal.TEHRAN).date()).days > 400:
-                break
+                out.append({"date": day.isoformat(),
+                            "date_fa": cal.jalali_label(day),
+                            "weekday_fa": cal.WEEKDAY_FA[day.weekday()]})
         return JSONResponse({"ok": True, "sessions": out, "count": len(out)})
-    try:
-        s = date.fromisoformat(str(start)) if start else date.fromisoformat(str(c.store_first))
-        e = date.fromisoformat(str(end)) if end else date.fromisoformat(str(c.store_last))
-    except (TypeError, ValueError) as exc:
-        raise HTTPException(status_code=422,
-                            detail=f"تاریخ نامعتبر (YYYY-MM-DD لازم است): {exc}") from None
+    s = _greg_date(start, "شروع") if start else date.fromisoformat(str(c.store_first))
+    e = _greg_date(end, "پایان") if end else date.fromisoformat(str(c.store_last))
     if e < s:
         raise HTTPException(status_code=422, detail="پایان بازه پیش از شروع آن است")
     if (e - s).days > 3660:
@@ -637,6 +665,85 @@ def api_calendar_holidays(year: int | None = None, limit: int = 400):
             for d, n in sorted(table.items())]
     return JSONResponse({"ok": True, "count": len(rows),
                          "items": rows[:max(1, min(int(limit), 2000))]})
+
+
+@router.get("/api/calendar/upcoming")
+def api_calendar_upcoming(days: int = 120, limit: int = 6):
+    """The next official holidays. The question "is anything coming up?"."""
+    from live import calendar_ir as cal
+
+    today = datetime.now(cal.TEHRAN).date()
+    horizon = today + timedelta(days=max(1, min(int(days), 730)))
+    table = cal.all_holidays()
+    rows = []
+    for day in sorted(d for d in table if today <= d <= horizon):
+        rows.append({
+            "date": day.isoformat(),
+            "date_fa": cal.jalali_label(day),
+            "weekday_fa": cal.WEEKDAY_FA[day.weekday()],
+            "name": table[day],
+            "kind": "lunar" if day.isoformat() in cal.holidays() else "solar",
+            "in_days": (day - today).days,
+        })
+    return JSONResponse({"ok": True, "today": today.isoformat(),
+                         "horizon_days": (horizon - today).days,
+                         "count": len(rows),
+                         "items": rows[:max(1, min(int(limit), 50))]})
+
+
+@router.get("/api/calendar/plan")
+def api_calendar_plan(horizon: int = 10, start: str | None = None):
+    """When does a `horizon`-session window actually end?
+
+    A journal entry is measured in trading sessions, but the user plans in
+    calendar days. This bridges the two and names the holidays inside the
+    window, so "10 sessions" stops being a number they have to count out.
+    """
+    from live import calendar_ir as cal
+
+    c = cal.get_calendar()
+    n = max(1, min(int(horizon), 250))
+    now = datetime.now(cal.TEHRAN)
+    if start:
+        anchor = _greg_date(start, "تاریخ شروع")
+        closed_today = False
+    else:
+        anchor = now.date()
+        # Planning "from today" after the bell is wrong: today's session has
+        # already printed, so a window cannot start there. Same rule the journal
+        # applies to a decision made after the close.
+        closed_today = now.hour * 60 + now.minute > cal.SESSION_CLOSE.hour * 60 + cal.SESSION_CLOSE.minute
+
+    can_start_today = c.is_session(anchor) and not (closed_today and not start)
+    begin = anchor if can_start_today else c.next_session(anchor)
+    if begin is None:
+        return JSONResponse({"ok": False, "notice": "جلسهٔ آغازی پیدا نشد."})
+
+    session = begin
+    for _ in range(n - 1):
+        nxt = c.next_session(session)
+        if nxt is None:
+            return JSONResponse({"ok": False, "notice": "افق از محدودهٔ تقویم بیرون است."})
+        session = nxt
+
+    table = cal.all_holidays()
+    inside = [{"date_fa": cal.jalali_label(d), "name": table[d]}
+              for d in sorted(table) if begin < d <= session]
+
+    return JSONResponse({
+        "ok": True,
+        "horizon": n,
+        "start": begin.isoformat(),
+        "start_fa": cal.jalali_label(begin),
+        "start_weekday_fa": cal.WEEKDAY_FA[begin.weekday()],
+        "end": session.isoformat(),
+        "end_fa": cal.jalali_label(session),
+        "end_weekday_fa": cal.WEEKDAY_FA[session.weekday()],
+        "calendar_days": (session - begin).days,
+        "starts_today": begin == now.date(),
+        "holidays": inside,
+        "notice": "روزهای آینده پیش‌بینی تقویم است؛ تعطیلی اضطراری را شامل نمی‌شود.",
+    })
 
 
 @router.get("/api/calendar/audit")

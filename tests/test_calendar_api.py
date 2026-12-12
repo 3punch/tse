@@ -12,8 +12,9 @@ Two things are pinned here that are easy to regress:
 
 from __future__ import annotations
 
+import re
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -135,7 +136,8 @@ def test_sessions_next_n_are_all_in_the_future(client):
     assert d["count"] == 5
     today = client.get("/api/calendar/today").json()["today"]
     assert all(s["date"] > today for s in d["sessions"])
-    assert all(s["is_session"] for s in d["sessions"])
+    # A product response carries what the UI shows, not the model's internals.
+    assert all(set(s) == {"date", "date_fa", "weekday_fa"} for s in d["sessions"])
 
 
 def test_sessions_rejects_a_backwards_range(client):
@@ -235,3 +237,130 @@ def test_market_status_open_on_an_ordinary_weekday():
     from live.api import _market_status
 
     assert _market_status(datetime(2026, 12, 9, 6, 30, tzinfo=UTC)) == "open"
+
+
+# ---------------------------------------------------------------------------
+# /api/calendar/upcoming -- "is anything coming up?"
+# ---------------------------------------------------------------------------
+
+def test_upcoming_is_ordered_and_in_the_future(client):
+    d = client.get("/api/calendar/upcoming").json()
+    assert d["ok"] is True
+    dates = [row["date"] for row in d["items"]]
+    assert dates == sorted(dates)
+    today = client.get("/api/calendar/today").json()["today"]
+    assert all(row["date"] >= today for row in d["items"])
+    assert all(row["in_days"] >= 0 for row in d["items"])
+
+
+def test_upcoming_marks_lunar_vs_solar(client):
+    d = client.get("/api/calendar/upcoming", params={"days": 400, "limit": 50}).json()
+    kinds = {row["kind"] for row in d["items"]}
+    assert kinds <= {"lunar", "solar"}
+    assert "lunar" in kinds, "a 400-day horizon must contain a moving holiday"
+
+
+def test_upcoming_respects_limit(client):
+    d = client.get("/api/calendar/upcoming", params={"days": 730, "limit": 2}).json()
+    assert len(d["items"]) <= 2
+
+
+# ---------------------------------------------------------------------------
+# /api/calendar/plan -- the session-horizon bridge
+# ---------------------------------------------------------------------------
+
+def test_plan_ends_horizon_sessions_later(client):
+    from live import calendar_ir as C
+
+    cal = C.get_calendar()
+    d = client.get("/api/calendar/plan", params={"horizon": 10, "start": "2026-12-12"}).json()
+    assert d["ok"] is True
+    start = date.fromisoformat(d["start"])
+    end = date.fromisoformat(d["end"])
+    assert cal.is_session(start) and cal.is_session(end)
+    # Exactly `horizon` sessions from start to end, inclusive of start.
+    assert len(cal.sessions_between(start, end)) == 10
+
+
+def test_plan_calendar_days_exceed_sessions(client):
+    """Ten sessions never fit in ten calendar days — weekends intervene."""
+    d = client.get("/api/calendar/plan", params={"horizon": 10, "start": "2026-12-12"}).json()
+    assert d["calendar_days"] > 10
+
+
+def test_plan_horizon_changes_the_end_date(client):
+    short = client.get("/api/calendar/plan", params={"horizon": 3, "start": "2026-12-12"}).json()
+    long = client.get("/api/calendar/plan", params={"horizon": 20, "start": "2026-12-12"}).json()
+    assert short["end"] < long["end"]
+
+
+def test_plan_lists_only_holidays_inside_the_window(client):
+    d = client.get("/api/calendar/plan", params={"horizon": 20, "start": "2026-12-12"}).json()
+    from live import calendar_ir as C
+
+    table = C.all_holidays()
+    start = date.fromisoformat(d["start"])
+    end = date.fromisoformat(d["end"])
+    expected = sorted(x for x in table if start < x <= end)
+    # The payload carries Persian labels, so compare by count.
+    assert len(d["holidays"]) == len(expected)
+
+
+def test_plan_after_the_bell_starts_next_session():
+    """A window cannot start on a session that already printed."""
+    from unittest.mock import patch
+
+    late = datetime(2026, 12, 12, 15, 0, tzinfo=C.TEHRAN)   # 15:00, after 12:30
+    with patch("live.api_features.datetime") as fake:
+        fake.now.return_value = late
+        d = TestClient(api.app).get("/api/calendar/plan", params={"horizon": 3}).json()
+    assert d["ok"] is True
+    assert d["starts_today"] is False
+    assert d["start"] > "2026-12-12"
+
+
+def test_plan_rejects_a_bad_date(client):
+    assert client.get("/api/calendar/plan",
+                      params={"start": "1405-09-21"}).status_code == 422
+
+
+def test_plan_clamps_a_silly_horizon(client):
+    d = client.get("/api/calendar/plan", params={"horizon": 100000}).json()
+    assert d["ok"] is True
+    assert d["horizon"] <= 250
+
+
+def test_jalali_input_is_rejected_not_silently_reinterpreted(client):
+    """`date.fromisoformat("1405-09-21")` is a valid year-1405 CE date.
+
+    A user typing a Jalali date by habit must get an error, not a result six
+    centuries out of range.
+    """
+    for route, params in (
+        ("/api/calendar/plan", {"start": "1405-09-21"}),
+        ("/api/calendar/sessions", {"start": "1405-01-01", "end": "1405-12-29"}),
+    ):
+        r = client.get(route, params=params)
+        assert r.status_code == 422, f"{route} accepted a Jalali date"
+        assert "میلادی" in r.json()["detail"]
+
+
+def test_ui_legend_matches_the_reasons_the_grid_emits():
+    """A legend that names a colour the grid never uses (or misses one it does)
+    is a UI bug a user sees immediately. Pin the two together."""
+    html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
+    js = (ROOT / "live" / "static" / "app.js").read_text(encoding="utf-8")
+    legend = set(re.findall(r'cal-key (\w+)"', html))
+    # The classes calCellClass() can return.
+    emitted = set(re.findall(r"return '(?:cal-day|session) (\w+)'", js))
+    emitted |= set(re.findall(r"'cal-day (\w+)'", js))
+    emitted.discard("empty")          # placeholder cells, never coloured
+    assert legend == emitted, f"legend {legend} != grid {emitted}"
+
+
+def test_calendar_tab_is_reachable_from_the_nav():
+    html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
+    assert '<button data-view="calendar">' in html
+    assert 'id="section-calendar"' in html
+    assert "if (name === 'calendar') loadCalendarView();" in (
+        ROOT / "live" / "static" / "app.js").read_text(encoding="utf-8")

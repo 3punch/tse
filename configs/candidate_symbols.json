@@ -1,0 +1,51 @@
+{
+  "_comment": [
+    "Symbols to add to the store, chosen from a live market observation",
+    "compared against the current 33-name universe, with funds, مرابحه,",
+    "اخزا and options excluded.",
+    "",
+    "This file is a PLAN, not data. Nothing here is fetched until",
+    "`scripts/fetch_universe.py plan/fetch --from-config` is run, and a symbol",
+    "listed here has no store until the fetch succeeds. Keeping the intent",
+    "separate from the evidence is the point: a name in this file must never",
+    "appear in the product's universe.",
+    "",
+    "`value_bn` is traded value in billions of rials on the observation date,",
+    "as reported. It is a selection criterion, not a return claim — this project",
+    "has measured that ranking by past return picks names that cannot be traded.",
+    "`why` is coverage reasoning (which sector is missing), not a buy reason."
+  ],
+  "observed_on": "2026-12-09",
+  "selection_rule": "most liquid symbols NOT already in the store, excluding funds, مرابحه, اخزا, options",
+  "stage_1_most_liquid": [
+    {"symbol": "خگستر", "value_bn": 7747, "sector": "خودرو", "why": "هلدینگ خودرو؛ بالاترین نقدینگی خارج از جهان فعلی"},
+    {"symbol": "ومعادن", "value_bn": 6420, "sector": "معدن", "why": "زنجیرهٔ معادن و فلزات"},
+    {"symbol": "شغدیر", "value_bn": 2770, "sector": "پتروشیمی", "why": "پتروشیمی پرحجم"},
+    {"symbol": "شپدیس", "value_bn": 2734, "sector": "پتروشیمی", "why": "مکمل تاپیکو/پارس/مارون"},
+    {"symbol": "شبریز", "value_bn": 2096, "sector": "پالایش", "why": "پالایشگاه؛ پوشش شبندر/شتران/شپنا را کامل می‌کند"},
+    {"symbol": "اخابر", "value_bn": 1546, "sector": "مخابرات", "why": "تنها نماد بزرگ مخابرات؛ صنعت کاملاً غایب"}
+  ],
+  "stage_2_sector_coverage": [
+    {"symbol": "نوری", "value_bn": 1404, "sector": "پتروشیمی", "why": "پتروشیمی با نقدینگی بالا"},
+    {"symbol": "ذوب", "value_bn": 1396, "sector": "فولاد", "why": "زنجیرهٔ فولاد را کامل می‌کند"},
+    {"symbol": "خبهمن", "value_bn": 1296, "sector": "خودرو", "why": "گروه خودروسازی"},
+    {"symbol": "کالا", "value_bn": 1232, "sector": "مالی", "why": "بورس کالای ایران؛ صنعت مالی منحصربه‌فرد"},
+    {"symbol": "دسبحان", "value_bn": 944, "sector": "دارو", "why": "صنعت دارو فعلاً صفر است"},
+    {"symbol": "سکارون", "value_bn": 862, "sector": "سیمان", "why": "صنعت سیمان فعلاً صفر است"}
+  ],
+  "optional_wider": [
+    {"symbol": "کربن", "value_bn": 2190, "sector": "معدن", "why": "کانی کربن طبس"},
+    {"symbol": "ونوین", "value_bn": 2120, "sector": "بانک", "why": "بانک اقتصاد نوین"},
+    {"symbol": "فاراک", "value_bn": 844, "sector": "ماشین‌سازی", "why": "ماشین‌سازی"},
+    {"symbol": "غزر", "value_bn": 831, "sector": "غذایی", "why": "صنایع غذایی"},
+    {"symbol": "شسپا", "value_bn": 737, "sector": "پالایش", "why": "پالایش نفت سپاهان"},
+    {"symbol": "زاگرس", "value_bn": 707, "sector": "پتروشیمی", "why": "پتروشیمی"}
+  ],
+  "notes": [
+    "Every one of the 18 was checked against the store: none is already present.",
+    "Expanding the store changes cross-sectional features and the rank pool. The",
+    "research model is frozen on 20 names, so anything computed over the expanded",
+    "set must be marked expand_unvalidated — live/scorer.live_rule_hash already",
+    "emits that suffix, and it must key off the STORE, not off UNIVERSE."
+  ]
+}

@@ -231,3 +231,73 @@ def test_verification_notices_a_tampered_member(tmp_path):
 def test_exporting_an_empty_directory_is_an_error(tmp_path):
     with pytest.raises(FileNotFoundError):
         eb.export(tmp_path, tmp_path / "b.zip")
+
+
+# ---------------------------------------------------------------------------
+# the validation label: growth must be visible, not silent
+# ---------------------------------------------------------------------------
+def test_every_screener_row_says_whether_it_is_inside_the_frozen_panel(tmp_path):
+    from live import screener
+
+    ib.import_frame(frame(("فولاد", "نمادتازه"), n=60, start="2024-01-01"),
+                    bars_dir=tmp_path, min_rows=1)
+    rows, _ = screener.build(bars_dir=tmp_path, timeframe="1w")
+    by_sym = {r["symbol"]: r["outside_research_panel"] for r in rows}
+    assert by_sym["فولاد"] is False, "فولاد is in the research panel"
+    assert by_sym["نمادتازه"] is True, "a new symbol is outside the panel"
+
+
+def test_market_summary_counts_the_symbols_that_are_outside_the_panel(tmp_path):
+    from live import screener
+
+    ib.import_frame(frame(("فولاد", "تازه۱", "تازه۲"), n=60), bars_dir=tmp_path, min_rows=1)
+    rows, _ = screener.build(bars_dir=tmp_path, timeframe="1w")
+    assert screener.summary(rows)["outside_research_panel"] == 2
+
+
+def test_rule_hash_changes_when_only_the_store_grows(tmp_path, monkeypatch):
+    """The suffix must key off the store, or 18 new symbols record as frozen."""
+    from live import config, scorer
+
+    base = scorer.rule_hash(scorer.usable()) if hasattr(scorer, "rule_hash") else None
+    monkeypatch.setattr(config, "store_symbols",
+                        lambda bars_dir=None: [f"s{i}" for i in range(20)])
+    small = scorer.live_rule_hash("momentum")
+    monkeypatch.setattr(config, "store_symbols",
+                        lambda bars_dir=None: [f"s{i}" for i in range(51)])
+    big = scorer.live_rule_hash("momentum")
+    assert small != big, "growing the store must change the recorded rule hash"
+    assert "UNVALIDATED" in big and "expanded51" in big
+
+
+def test_rule_hash_is_unchanged_at_the_frozen_panel_size(monkeypatch):
+    from live import config, scorer
+
+    monkeypatch.setattr(config, "UNIVERSE", list(config.RESEARCH_UNIVERSE))
+    monkeypatch.setattr(config, "store_symbols",
+                        lambda bars_dir=None: list(config.RESEARCH_UNIVERSE))
+    assert scorer.live_rule_hash("momentum") == scorer.rule_hash("momentum")
+
+
+# ---------------------------------------------------------------------------
+# the candidate list
+# ---------------------------------------------------------------------------
+def test_candidate_list_is_a_plan_and_never_leaks_into_the_universe():
+    import json
+    cfg = json.loads((ROOT / "configs" / "candidate_symbols.json")
+                     .read_text(encoding="utf-8"))
+    names = [r["symbol"] for k in ("stage_1_most_liquid", "stage_2_sector_coverage",
+                                   "optional_wider") for r in cfg[k]]
+    assert len(names) == len(set(names)) == 18
+    # a candidate is a plan, not data: none may be in the product universe
+    assert not (set(names) & set(config.product_universe()))
+
+
+def test_stage_one_is_ordered_by_liquidity():
+    import json
+    cfg = json.loads((ROOT / "configs" / "candidate_symbols.json")
+                     .read_text(encoding="utf-8"))
+    vals = [r["value_bn"] for r in cfg["stage_1_most_liquid"]]
+    assert vals == sorted(vals, reverse=True)
+    assert all(all({"symbol", "value_bn", "why"} <= set(r) for r in cfg[k])
+               for k in ("stage_1_most_liquid", "stage_2_sector_coverage"))

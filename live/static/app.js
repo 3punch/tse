@@ -58,6 +58,7 @@ const directionLabel = key => DIRECTION_LABEL[key] || key || 'خنثی';
 const LINK_SOURCE_LABEL = {
   company: 'نام شرکت', ticker: 'نماد', ticker_context: 'نماد + بازار',
   ticker_weak: 'نماد ضعیف', macro: 'کلان', model: 'مدل', ollama: 'هوش مصنوعی',
+  impact: 'تحلیل اثر',
 };
 const linkSourceLabel = key => LINK_SOURCE_LABEL[key] || key || '';
 function newsDate(value) {
@@ -1030,6 +1031,11 @@ async function loadGlobalNews() {
         (S.newsImpacts[key] = S.newsImpacts[key] || []).push(x);
       }
     } catch (e) { /* the feed still works without impact annotations */ }
+    try {
+      const st = await getJSON('/api/news/impact-status');
+      $('news-count').textContent = $('news-count').textContent +
+        ' · ' + fa(st.impacts || 0) + ' تحلیل اثر';
+    } catch (e) { /* the count is informational only */ }
     const affFor = e => S.newsImpacts[(e.channel || '') + '|' + (e.message_id || '')] || [];
     const affBadges = aff => aff.map(x =>
       '<span class="badge ' + (x.direction === 'positive' ? 'pos' : 'neg') +

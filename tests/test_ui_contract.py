@@ -373,3 +373,9 @@ def test_news_tab_lists_affected_symbols_per_headline():
     assert "news-impacts" in js
     assert "تحلیل تأثیر:" in js
     assert "replace(/\\n/g, '<br>')" in js
+
+
+def test_news_tab_shows_impact_count():
+    js = JS.read_text(encoding="utf-8")
+    assert "/api/news/impact-status" in js
+    assert "impact: 'تحلیل اثر'" in js

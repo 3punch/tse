@@ -185,3 +185,22 @@ def test_run_returns_a_manifest_not_just_prints(tmp_path, monkeypatch):
     m = eu.run(["نماد"], merge_only=True)
     assert "merged" in m and m["merged"][0]["symbol"] == "نماد"
     assert json.loads((tmp_path / "manifest.json").read_text())["merged"]
+
+
+def test_discovery_falls_back_to_working_market_watch(monkeypatch):
+    """The index views can 404 while the live market tab still works."""
+    from live import bourse
+    from live.sources import tsetmc
+
+    def _dead(path):
+        raise RuntimeError("404")
+
+    monkeypatch.setattr(tsetmc, "_get", _dead)
+    monkeypatch.setattr(bourse, "_watch_rows", lambda: [
+        {"symbol": "ومعادن", "name": "توسعه معادن", "value": 100},
+        {"symbol": "صندوق", "name": "صندوق س. آوند", "value": 999},
+        {"symbol": "اراد", "name": "مرابحه عام دولت", "value": 998},
+    ])
+    res = fu.discover()
+    assert res["ok"] and res["source"] == "market_watch"
+    assert [r["symbol"] for r in res["rows"]] == ["ومعادن"]

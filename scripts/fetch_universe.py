@@ -108,15 +108,52 @@ def _rows_from_payload(payload) -> list[dict]:
     return []
 
 
+# Names that are not ordinary company shares. The market watch includes funds,
+# government murabaha, treasury bills and options; ranking those by traded
+# value would fill the universe with instruments TSETMC does not treat as shares.
+_NON_SHARE_MARKERS = ("صندوق", "ص.س", "مرابحه", "اسناد خزانه", "اخزا", "اختیار")
+
+
+def _market_watch_fallback() -> list[dict]:
+    """Use the project's working market-watch endpoint when index views fail.
+
+    The index endpoints tried by `_try_index_view` are not served by every CDN
+    version. `bourse._watch_rows()` is already used by the live market tab and
+    demonstrably returns 3,500+ rows from the same host, so silently reporting
+    "no market" while that endpoint works was a real bug.
+    """
+    from live import bourse
+
+    rows = []
+    for r in bourse._watch_rows():
+        sym = str(r.get("symbol") or "").strip()
+        name = str(r.get("name") or "")
+        if not sym or any(m in name for m in _NON_SHARE_MARKERS):
+            continue
+        rows.append({"symbol": sym, "ins_code": "",
+                     "name": name, "value": r.get("value") or 0})
+    rows.sort(key=lambda r: r["value"], reverse=True)
+    return rows
+
+
 def discover(*, client=None, index: str = "32097828799138957") -> dict:
-    """Return the market list, most liquid first. Never invents names."""
+    """Return the market list, most liquid first. Never invents names.
+
+    An injected client is used verbatim so tests stay offline. With no client,
+    the working market-watch endpoint is a fallback after the index views.
+    """
+    allow_fallback = client is None
     if client is None:
         from live.sources import tsetmc
 
         client = tsetmc._get
     rows = _try_index_view(client, index)
+    source = "market_index"
+    if not rows and allow_fallback:
+        rows = _market_watch_fallback()
+        source = "market_watch"
     return {"ok": bool(rows), "index": index, "count": len(rows),
-            "rows": rows, "source": "market_index"}
+            "rows": rows, "source": source}
 
 
 # ---------------------------------------------------------------------------

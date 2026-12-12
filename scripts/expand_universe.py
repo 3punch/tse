@@ -54,7 +54,7 @@ def _normalize(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
         if c not in df.columns:
             raise ValueError(f"missing column {c}: {list(df.columns)}")
     df = df[COLS].sort_values("DateTime")
-    len(df)
+    # (a bare `len(df)` sat here: it filtered nothing, it only looked like it did)
     df = df.drop_duplicates(subset=["DateTime"], keep="last")
     return df
 
@@ -65,9 +65,19 @@ def download_one(symbol: str, year: int) -> dict:
     out_dir = RAW / symbol
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"{year}.parquet"
+    # A file on disk is not proof the year is good. An empty or truncated
+    # download used to be skipped forever, which is how a hole becomes permanent.
+    # Re-fetch only when the stored year has no usable rows.
     if out.exists():
-        return {"symbol": symbol, "year": year, "status": "exists",
-                "path": str(out.relative_to(ROOT))}
+        try:
+            have = pd.read_parquet(out)
+            if have is not None and len(have) > 0:
+                return {"symbol": symbol, "year": year, "status": "exists",
+                        "rows": len(have),
+                        "path": str(out.relative_to(ROOT))}
+        except Exception:                                        # noqa: BLE001
+            pass
+        # unreadable or empty: fall through and re-download
     try:
         raw = att.get_intraday(symbol, interval="5min",
                                start=f"{year}-01-01", end=f"{year}-12-29",
@@ -107,6 +117,43 @@ def merge_one(symbol: str) -> dict:
             "path": str(out.relative_to(ROOT))}
 
 
+def run(symbols: list[str], *, workers: int = 4,
+        merge_only: bool = False) -> dict:
+    """Fetch + merge `symbols`. Callable, so fetch_universe can delegate.
+
+    Returns the manifest dict rather than only printing it, because the caller
+    needs to know which symbols actually produced data — "the script exited 0"
+    is not the same claim.
+    """
+    RAW.mkdir(parents=True, exist_ok=True)
+    FINAL.mkdir(parents=True, exist_ok=True)
+    t0 = time.time()
+    results = []
+    if not merge_only:
+        jobs = [(s, y) for s in symbols for y in YEARS]
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(download_one, s, y) for s, y in jobs]
+            for i, f in enumerate(as_completed(futures), 1):
+                r = f.result()
+                results.append(r)
+                print(f"[{i}/{len(jobs)}] {r['symbol']} {r['year']} "
+                      f"{r['status']} {r.get('rows', '')}", flush=True)
+    merged = [merge_one(s) for s in symbols]
+    for m in merged:
+        print("MERGE", json.dumps(m, ensure_ascii=False), flush=True)
+    manifest = {"generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "elapsed_s": round(time.time() - t0, 1),
+                "downloads": results, "merged": merged}
+    MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=2),
+                        encoding="utf-8")
+    return manifest
+
+
+def main_for_symbols(symbols: list[str], *, workers: int = 4) -> dict:
+    """Entry point for `fetch_universe.py fetch`."""
+    return run(symbols, workers=workers)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=4)
@@ -117,28 +164,8 @@ def main() -> None:
     RAW.mkdir(parents=True, exist_ok=True)
     FINAL.mkdir(parents=True, exist_ok=True)
 
-    t0 = time.time()
-    results = []
-    if not a.merge_only:
-        jobs = [(s, y) for s in a.symbols for y in YEARS]
-        with ThreadPoolExecutor(max_workers=a.workers) as pool:
-            futures = [pool.submit(download_one, s, y) for s, y in jobs]
-            for i, f in enumerate(as_completed(futures), 1):
-                r = f.result()
-                results.append(r)
-                print(f"[{i}/{len(jobs)}] {r['symbol']} {r['year']} "
-                      f"{r['status']} {r.get('rows', '')}", flush=True)
-
-    merged = [merge_one(s) for s in a.symbols]
-    for m in merged:
-        print("MERGE", json.dumps(m, ensure_ascii=False), flush=True)
-
-    MANIFEST.write_text(json.dumps({
-        "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "elapsed_s": round(time.time() - t0, 1),
-        "downloads": results, "merged": merged,
-    }, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"DONE {time.time() - t0:.1f}s -> {MANIFEST}")
+    m = run(a.symbols, workers=a.workers, merge_only=a.merge_only)
+    print(f"DONE {m['elapsed_s']}s -> {MANIFEST}")
 
 
 if __name__ == "__main__":

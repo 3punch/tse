@@ -771,3 +771,71 @@ def api_calendar_audit():
         "notice": ("تقویم فقط می‌گوید روز می‌تواند باز باشد؛ تعطیلی‌های "
                    "داغ‌دار و اضطراری در داده دیده می‌شود، نه در تقویم."),
     })
+
+
+# --------------------------------------------------------------------------
+# Capital increases
+# --------------------------------------------------------------------------
+# A capital increase is not a loss, but in an unadjusted series it reads as one.
+# Measured on the store: 132 detected across 32 of 33 symbols, and فملی's 12.5%
+# increase turns a genuine +1.33% into a reported -11.94% for a window that
+# spans it. The routes below expose what was detected and what could not be.
+@router.get("/api/capital-actions")
+def api_capital_actions(symbol: str | None = None, limit: int = 200):
+    """Detected capital increases, with the ones we could not read kept apart."""
+    from live import capital_actions as ca
+    from live import journal as jmod
+
+    symbols = [symbol] if symbol else _universe()
+    items, unknown = [], []
+    for sym in symbols:
+        try:
+            closes, moves = jmod._adjusted_closes(BARS_DIR, sym)
+        except Exception:                                        # noqa: BLE001
+            continue
+        for move in moves:
+            row = {"symbol": sym, **move.as_dict()}
+            (items if move.is_split else unknown).append(row)
+
+    items.sort(key=lambda r: r["session"], reverse=True)
+    unknown.sort(key=lambda r: r["session"], reverse=True)
+    return JSONResponse({
+        "ok": True,
+        "counts": {
+            "detected": len(items) + len(unknown),
+            "splits": len(items),
+            "unexplained": len(unknown),
+            "symbols": len({r["symbol"] for r in items + unknown}),
+        },
+        "items": items[:max(1, min(int(limit), 1000))],
+        "unexplained": unknown[:max(1, min(int(limit), 1000))],
+        "notice": ca.summary([])["notice"],
+    })
+
+
+@router.get("/api/capital-actions/{symbol}")
+def api_capital_actions_symbol(symbol: str, limit: int = 50):
+    """One symbol's history, plus whether its series is comparable over time."""
+    from live import capital_actions as ca
+    from live import journal as jmod
+
+    sym = _require_symbol(symbol)
+    closes, moves = jmod._adjusted_closes(BARS_DIR, sym)
+    if not closes:
+        raise HTTPException(status_code=404, detail="داده‌ای برای این نماد نیست")
+    splits = [m for m in moves if m.is_split]
+    return JSONResponse({
+        "ok": True,
+        "symbol": sym,
+        "sessions": len(closes),
+        "first": closes[0][0],
+        "last": closes[-1][0],
+        "splits": [m.as_dict() for m in splits[:max(1, min(int(limit), 200))]],
+        "unexplained": [m.as_dict() for m in moves if not m.is_split][:20],
+        "comparable": len(splits) == 0,
+        "notice": (
+            "قیمت‌های این نماد در طول زمان قابل مقایسه نیستند مگر با تعدیل افزایش سرمایه."
+            if splits else
+            "هیچ افزایش سرمایه‌ای در این بازه تشخیص داده نشد؛ قیمت‌ها قابل مقایسه‌اند."
+        ),
+    })

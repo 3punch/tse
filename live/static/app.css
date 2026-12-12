@@ -505,3 +505,16 @@ table td.num.neg { color: #ef8a87; }
   padding: 6px 8px;
   border-bottom: 1px solid var(--line, rgba(255,255,255,.07));
 }
+
+/* capital increase marker inside a journal row */
+.ca-tag {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 1px 6px;
+  font-size: 10px;
+  border-radius: 999px;
+  background: rgba(230, 170, 60, .22);
+  border: 1px solid rgba(230, 170, 60, .5);
+  white-space: nowrap;
+  cursor: help;
+}

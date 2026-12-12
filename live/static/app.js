@@ -2038,7 +2038,16 @@ function journalRenderItems(items) {
       '<td class="num">' + (it.exit_price == null ? '—' : fmt(it.exit_price)) + '</td>' +
       '<td class="num">' + journalPct(it.return_pct) + '</td>' +
       '<td class="num ' + (it.excess_pct == null ? '' : (it.excess_pct > 0 ? 'pos' : 'neg')) + '">' +
-        journalPct(it.excess_pct) + '</td>' +
+        journalPct(it.excess_pct) +
+        // A capital increase inside the window changes the share count. The
+        // return already accounts for it; saying so stops the user reading an
+        // adjusted number as if it were a raw one.
+        ((it.capital_actions_in_window || []).length
+          ? '<span class="ca-tag" title="' +
+            journalEsc(it.capital_actions_in_window.map(c => c.session + ' · ' + c.label_fa).join(' | ')) +
+            '">افزایش سرمایه</span>'
+          : '') +
+        '</td>' +
       '<td>' + journalEsc(statusFa[it.status] || it.status) +
         (it.condition_broken ? '<br><span class="note">شرط خروج نقض شد</span>' : '') + '</td>' +
       '<td><button class="btn btn-sm" data-del-journal="' + journalEsc(it.id) + '">حذف</button></td>' +

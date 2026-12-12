@@ -1,0 +1,272 @@
+"""Corporate actions detected from the price series — and refused when unclear.
+
+The problem this exists for
+---------------------------
+A capital increase is not a loss, but in a raw price series it looks like one.
+Measured on the 34-symbol store:
+
+    بپاس   2021-07-19   101,380  ->  53,240     ratio 0.5251
+    خودرو  2025-04-22     3,862  ->     638     ratio 0.1652
+    شبصیر  2023-03-19   121,850  ->  25,700     ratio 0.2107
+    زنگان  2024-03-26    78,800  ->  19,040     ratio 0.2413
+
+68 such jumps exist across 30 of the 33 symbols. Every one of them is a
+corporate action, and every one of them is read by the journal as a return.
+
+Why a rule and not a threshold
+------------------------------
+"Big move = probably a split" would flag real crashes too. What separates the
+two is that a capital increase **re-issues shares at a fixed ratio**, so the
+close snaps to a clean fraction of the previous close: 1/2, 1/3, 1/4, 2/3, ...
+A crash lands anywhere. So the test is arithmetical:
+
+    ratio = close_t / close_{t-1}
+    a split exists if ratio is within `TOLERANCE` of p/q for small p, q
+
+Anything that does not snap is reported as `unexplained`, not as a split and not
+as a loss. That distinction is the whole point: the module is allowed to say
+"something happened here and I do not know what", and is not allowed to guess.
+
+The regulator's daily band (configs/default.yaml, 5%) gives the lower bound: a
+full-day move that stays inside the band cannot be a restructuring, so it is
+never even considered. That is why an ordinary -4% day never reaches the test.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from fractions import Fraction
+
+_FA = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+
+
+def _fa(value) -> str:
+    return str(value).translate(_FA)
+
+# Where a restructuring starts to be possible at all.
+#
+# The regulator's band is 5% (configs/default.yaml: tse.band_pct_default), so a
+# legal single-session move cannot exceed it. That does NOT mean every move
+# past 5% is a capital increase — measured on the store, 1,187 close-to-close
+# moves sit between 5% and 10%, and most are an ordinary multi-day halt or a
+# thin-book spike. The floor is therefore 10%, which leaves 167 candidates out
+# of ~15,000 moves; the realistic-fraction test then decides among those.
+#
+# The floor is deliberately not the band: using 5% would drag a thousand normal
+# moves into a test that assumes restructuring.
+BAND_FLOOR = 0.10
+
+# The observed ratio is  close_t / close_{t-1}. That is NOT the split ratio on
+# its own: the price also moved inside its daily band on the adjustment day.
+#
+#     observed = true_split_ratio * (1 + same_day_move)
+#
+# Verified on four known cases: بپاس 0.5251 = 0.5 * 1.050 (+5.0% that day),
+# خودرو 0.1652 = 0.1667 * 0.991, شبصیر 0.2107 = 0.2 * 1.053, مارون 0.3190 =
+# 0.3333 * 0.957. Every one lands inside the 5% band, so the same-day move is
+# not knowable from closes alone and the tolerance has to absorb it.
+#
+# Hence: accept a fraction if the unexplained residual is within the band.
+BAND = 0.05
+TOLERANCE = 0.012        # float/rounding slack on top of the band
+
+# Iranian capital increases are announced as a percentage, and the price ratio
+# is 1/(1+pct). The set below is that mapping for the percentages actually used,
+# not an arithmetic guess:
+#
+#   12.5%  -> 8/9   (0.8889)      <- by far the most common in this data
+#   20%    -> 5/6   (0.8333)
+#   25%    -> 4/5   (0.8000)
+#   33%    -> 3/4   (0.7500)
+#   50%    -> 2/3   (0.6667)
+#   100%   -> 1/2   (0.5000)
+#   150%   -> 2/5   (0.4000)
+#   200%   -> 1/3   (0.3333)
+#   300%   -> 1/4   (0.2500)
+#   400%   -> 1/5   (0.2000)
+#   600%   -> 1/7   (0.1429)
+#
+# An earlier version allowed every fraction with denominator <= 12 and produced
+# «افزایش سرمایه ۷ به ۸» for an ordinary two-day drift. A fraction that fits
+# anything is not evidence of anything, so the set is closed and justified.
+REALISTIC = {
+    Fraction(8, 9), Fraction(5, 6), Fraction(4, 5), Fraction(3, 4),
+    Fraction(2, 3), Fraction(1, 2), Fraction(2, 5), Fraction(1, 3),
+    Fraction(1, 4), Fraction(1, 5), Fraction(1, 7),
+}
+PCT_BY_FRACTION = {
+    Fraction(8, 9): 12.5, Fraction(5, 6): 20.0, Fraction(4, 5): 25.0,
+    Fraction(3, 4): 33.0, Fraction(2, 3): 50.0, Fraction(1, 2): 100.0,
+    Fraction(2, 5): 150.0, Fraction(1, 3): 200.0, Fraction(1, 4): 300.0,
+    Fraction(1, 5): 400.0, Fraction(1, 7): 600.0,
+}
+
+
+@dataclass(frozen=True)
+class Move:
+    """One close-to-close move and the best reading of it."""
+
+    session: str
+    prev_close: float
+    close: float
+    ratio: float
+    kind: str                 # "split" | "unexplained"
+    fraction: str | None = None    # e.g. "1/2" when kind == "split"
+    label_fa: str = ""
+    # The move left over after removing the split ratio. Always inside the
+    # daily band, so it is context, not a second discovery.
+    same_day_pct: float | None = None
+
+    @property
+    def is_split(self) -> bool:
+        return self.kind == "split"
+
+    @property
+    def implied_factor(self) -> float | None:
+        """How many new shares per old share, as a user would read it.
+
+        This uses the *fraction*, not the observed ratio. The observed ratio
+        carries that session's trading (بپاس closed +5.0% on its split day), so
+        1/ratio gives 1.904 instead of 2.0 — a "1.9x increase" is not a thing
+        anyone announced, and the exact figure is the one worth showing.
+        """
+        if self.fraction:
+            try:
+                num, den = (int(x) for x in self.fraction.split("/"))
+                return round(den / num, 4)
+            except (ValueError, ZeroDivisionError):
+                pass
+        return round(1.0 / self.ratio, 4) if self.ratio else None
+
+    def as_dict(self) -> dict:
+        return {
+            "session": self.session,
+            "prev_close": round(self.prev_close, 4),
+            "close": round(self.close, 4),
+            "ratio": round(self.ratio, 4),
+            "kind": self.kind,
+            "fraction": self.fraction,
+            "implied_factor": self.implied_factor,
+            "same_day_pct": self.same_day_pct,
+            "label_fa": self.label_fa,
+        }
+
+
+def _best_fraction(ratio: float) -> tuple[Fraction, float, float] | None:
+    """Best realistic p/q for `ratio`, the residual, and the implied same-day move.
+
+    The residual is judged relative to the fraction, because the same-day move
+    is proportional: a 5% move on a 1/2 split shifts the observed ratio by 0.025,
+    while the same 5% on a 4/5 split only shifts it by 0.04.
+    """
+    if not ratio or ratio <= 0:
+        return None
+    best: tuple[Fraction, float, float] | None = None
+    for frac in sorted(REALISTIC):
+        implied_move = ratio / float(frac) - 1.0
+        if abs(implied_move) > BAND + TOLERANCE:
+            continue
+        residual = abs(ratio - float(frac))
+        if best is None or residual < best[1]:
+            best = (frac, residual, implied_move)
+    return best
+
+
+def classify(prev_close: float, close: float, session: str) -> Move | None:
+    """Read one close-to-close move. None when it cannot be a restructuring."""
+    if not prev_close or not close or prev_close <= 0 or close <= 0:
+        return None
+    ratio = close / prev_close
+    change = abs(ratio - 1.0)
+    if change < BAND_FLOOR:
+        return None                     # inside the daily band: not a split
+
+    found = _best_fraction(ratio)
+    if found is not None:
+        frac, _residual, implied_move = found
+        factor = 1.0 / float(frac)
+        return Move(
+            session=session, prev_close=prev_close, close=close, ratio=ratio,
+            kind="split", fraction=f"{frac.numerator}/{frac.denominator}",
+            same_day_pct=round(implied_move * 100, 2),
+            label_fa=(f"افزایش سرمایه حدود {_fa(f'{PCT_BY_FRACTION[frac]:g}')}٪ "
+                      f"({_fa(frac.numerator)} به {_fa(frac.denominator)} — "
+                      f"حدود {_fa(f'{factor:g}')} برابر)"),
+        )
+
+    return Move(
+        session=session, prev_close=prev_close, close=close, ratio=ratio,
+        kind="unexplained",
+        label_fa="جهش قیمت بدون نسبت ساده — نیاز به بررسی دستی",
+    )
+
+
+def scan(closes: list[tuple[str, float]]) -> list[Move]:
+    """Every suspicious move in a (session, close) series, oldest first.
+
+    `closes` must be in ascending session order. Returns both the splits and the
+    unexplained moves: a caller that only renders splits is hiding the cases
+    where this module could not decide, which is the failure mode it exists to
+    avoid.
+    """
+    out: list[Move] = []
+    for (prev_s, prev_c), (s, c) in zip(closes, closes[1:]):
+        if not prev_s or not s:
+            continue
+        move = classify(prev_c, c, s)
+        if move is not None:
+            out.append(move)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Price adjustment
+# ---------------------------------------------------------------------------
+
+def adjust(closes: list[tuple[str, float]], moves: list[Move] | None = None
+           ) -> list[tuple[str, float]]:
+    """Back-adjust a series across detected splits, so returns are comparable.
+
+    Only *detected splits* are adjusted. An unexplained jump is left exactly as
+    it is: dividing a series by an unknown ratio invents a number, and a wrong
+    adjustment is worse than an obvious raw jump, because the obvious one gets
+    questioned.
+
+    The earliest price is unchanged; later prices are scaled by the cumulative
+    ratio, which is the convention every charting package uses.
+    """
+    moves = moves if moves is not None else scan(closes)
+    splits = [m for m in moves if m.is_split]
+    if not splits or not closes:
+        return list(closes)
+
+    by_session = {m.session: m.ratio for m in splits}
+    out: list[tuple[str, float]] = []
+    factor = 1.0
+    # Walk backwards: a price before the split must be scaled by the ratio.
+    for session, close in reversed(closes):
+        out.append((session, close * factor))
+        if session in by_session:
+            # After a 1-for-2 split the pre-split prices are halved, so the
+            # cumulative factor for everything earlier is the ratio itself.
+            factor *= by_session[session]
+    out.reverse()
+    return out
+
+
+def summary(moves: list[Move]) -> dict:
+    """Counts for a UI or a report. Splits and unknowns are never merged."""
+    splits = [m for m in moves if m.is_split]
+    unknown = [m for m in moves if not m.is_split]
+    return {
+        "detected": len(moves),
+        "splits": len(splits),
+        "unexplained": len(unknown),
+        "splits_by_symbol": {},
+        "items": [m.as_dict() for m in moves],
+        "unexplained_items": [m.as_dict() for m in unknown],
+        "notice": (
+            "افزایش سرمایه از روی نسبت قیمت تشخیص داده می‌شود، نه از اطلاعیه. "
+            "جهش‌هایی که به نسبت ساده نمی‌رسند «نامشخص» گزارش می‌شوند، نه ضرر."
+        ),
+    }

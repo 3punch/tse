@@ -427,3 +427,81 @@ table td.reason { max-width: 260px; opacity: .85; font-size: 12px; }
 table td.num.pos { color: #8fd694; }
 table td.num.neg { color: #ef8a87; }
 .glass.wide { grid-column: 1 / -1; }
+
+/* ---------------- market calendar ---------------- */
+/* Colour encodes the *reason*, not just open/closed: a predicted session must
+   not look like a confirmed one, and a data gap must not look like a holiday. */
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.cal-dow {
+  text-align: center;
+  font-size: 12px;
+  opacity: .65;
+  padding: 4px 0;
+}
+.cal-day {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  font-size: 13px;
+  border: 1px solid var(--line, rgba(255,255,255,.08));
+  background: rgba(255,255,255,.03);
+}
+.cal-day.empty { border: none; background: none; }
+.cal-day.session { background: rgba(46, 160, 100, .22); }
+.cal-day.future  { background: rgba(46, 160, 100, .10); border-style: dashed; }
+.cal-day.holiday { background: rgba(200, 70, 70, .22); }
+.cal-day.weekend { background: rgba(255,255,255,.02); opacity: .45; }
+.cal-day.gap     { background: rgba(230, 170, 60, .18); }
+.cal-day .dot {
+  position: absolute;
+  bottom: 4px;
+  width: 4px; height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .7;
+}
+.cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+}
+.cal-key {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line, rgba(255,255,255,.1));
+}
+.cal-key.session { background: rgba(46, 160, 100, .22); }
+.cal-key.holiday { background: rgba(200, 70, 70, .22); }
+.cal-key.weekend { opacity: .5; }
+.cal-key.gap     { background: rgba(230, 170, 60, .18); }
+.cal-key.future  { background: rgba(46, 160, 100, .10); border-style: dashed; }
+.cal-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+.cal-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255,255,255,.03);
+}
+.cal-fact .k { font-size: 12px; opacity: .65; }
+.cal-fact .v { font-size: 14px; }
+.cal-today .note { margin-top: 10px; }
+.cal-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cal-table th, .cal-table td {
+  text-align: right;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line, rgba(255,255,255,.07));
+}

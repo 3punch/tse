@@ -228,6 +228,10 @@ tbody tr:hover { background: var(--surface-2); }
 .news-item:last-child { border-bottom: 0; }
 .news-meta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 5px; }
 .news-text { font-size: 11.5px; color: var(--ink-2); line-height: 1.8; }
+.impact-note { margin-top: 8px; padding: 9px 11px; border-inline-start: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; }
+.impact-head { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 12px; }
+.impact-note p { margin: 3px 0; font-size: 11.5px; line-height: 1.7; }
+.impact-note p.mut { opacity: .85; }
 .src { font-size: 10px; color: var(--ink-3); border: 1px solid var(--line);
   border-radius: 5px; padding: 1px 6px; }
 .src.weak { border-color: var(--warn-line); color: var(--warn); }

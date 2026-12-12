@@ -349,3 +349,9 @@ def test_arbitrage_percentages_are_passed_as_fractions():
     block = block[:block.index("\n}\n")]
     assert "featPct(x.gap_percent / 100" in block
     assert "featPct(x.net_profit_percent / 100" in block
+
+
+def test_symbol_news_renders_written_impact_analysis():
+    js = JS.read_text(encoding="utf-8")
+    assert "impact_reason" in js and "impact_analysis" in js
+    assert "impact-note" in js and "تحلیل تأثیر" in js

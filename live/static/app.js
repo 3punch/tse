@@ -489,13 +489,26 @@ function renderSymbolNews(d) {
           ? '<span class="badge neu">' +
             (n.impact === 'positive' ? 'اثر: مثبت' : 'اثر: منفی') + '</span>'
           : '';
+        const analysed = (n.impact_reason || n.impact_analysis)
+          ? '<div class="impact-note"><div class="impact-head"><b>تحلیل تأثیر</b>' +
+            (n.impact_direction === 'positive' || n.impact_direction === 'negative'
+              ? '<span class="badge ' + (n.impact_direction === 'positive' ? 'pos' : 'neg') + '">' +
+                (n.impact_direction === 'positive' ? 'مثبت' : 'منفی') +
+                (n.impact_magnitude != null ? ' · ' + fa(Math.round(n.impact_magnitude * 100)) + '٪' : '') +
+                '</span>' : '') +
+            '</div>' +
+            (n.impact_reason ? '<p>' + esc(n.impact_reason) + '</p>' : '') +
+            (n.impact_analysis ? '<p class="mut">' + esc(n.impact_analysis) + '</p>' : '') +
+            '</div>'
+          : '';
         return '<div class="news-item"><div class="news-meta">' +
           '<span class="badge ' + (strong ? 'observe' : 'neu') + '">' + kind + '</span>' +
           (n.source ? '<span class="badge neu">' + esc(linkSourceLabel(n.source)) + '</span>' : '') +
           impact +
           (n.phrase ? '<span class="mut">' + esc(n.phrase) + '</span>' : '') +
           '<span class="mut">' + esc(newsDate(n.posted_at)) + '</span>' +
-          '</div><div class="news-text">' + esc(sentenceCut(n.text, 360)) + '</div></div>';
+          '</div><div class="news-text">' + esc(sentenceCut(n.text, 360)) + '</div>' +
+          analysed + '</div>';
       }).join('')
     : '<div class="empty">خبر مرتبطی برای این نماد ثبت نشده است.</div>';
 }

@@ -120,6 +120,7 @@ function openView(name) {
   if (name === 'analysis') loadVisual();
   if (name === 'news') loadGlobalNews();
   if (name === 'features') loadFeatureView();
+  if (name === 'journal') loadJournalView();
 }
 
 /* ---------------- analysis ---------------- */
@@ -1943,4 +1944,190 @@ async function loadFeatureView() {
   on('screen-limit', 'change', loadFeatureScreener);
   on('alert-add', 'click', featAddRule);
   on('alert-eval', 'click', featEvaluate);
+})();
+
+/* ======================================================================
+   Journal view — the user's own decisions, and what happened to them.
+   Paper only. Nothing here calls a broker or writes an order.
+   ====================================================================== */
+
+const JRN = { actions: {}, loaded: false };
+
+function journalEsc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+const JOURNAL_VERDICT_FA = {
+  not_conclusive: 'هنوز زود است',
+  not_measurable: 'قابل اندازه‌گیری نیست',
+  ahead_of_gold: 'جلوتر از طلا',
+  behind_gold: 'عقب‌تر از طلا',
+  even: 'برابر با طلا'
+};
+
+function journalPct(v, d) {
+  if (v == null || Number.isNaN(v)) return '—';
+  const sign = v > 0 ? '+' : '';
+  return sign + Number(v).toFixed(d == null ? 2 : d) + '٪';
+}
+
+async function journalLoadSymbols() {
+  const sel = $('journal-symbol');
+  if (!sel) return;
+  try {
+    const d = await getJSON('/api/config');
+    const syms = (d.universes && d.universes.stored) || (d.universes && d.universes.live) || [];
+    sel.innerHTML = syms.map(s => '<option value="' + journalEsc(s) + '">' +
+      journalEsc(s) + '</option>').join('');
+  } catch (e) { /* the form still works with an empty select */ }
+}
+
+function journalToggleExit() {
+  const action = $('journal-action').value;
+  const wrap = $('journal-exit-wrap');
+  // a watch or a refusal has no paper entry, so no exit price
+  if (wrap) wrap.style.display = action === 'buy_paper' ? '' : 'none';
+}
+
+function journalRenderSummary(s) {
+  const box = $('journal-summary');
+  if (!box) return;
+  if (!s) { box.innerHTML = '<p class="note">نتیجه‌ای نیست.</p>'; return; }
+  const verdict = JOURNAL_VERDICT_FA[s.verdict] || s.verdict;
+  const chip = $('journal-verdict');
+  if (chip) chip.textContent = verdict;
+  const counts = $('journal-counts');
+  if (counts) {
+    counts.textContent = s.entries + ' ثبت · ' + s.resolved + ' حل‌شده · ' + s.open + ' باز';
+  }
+  const rows = [
+    ['میانگین بازده تصمیم‌ها', journalPct(s.mean_return_pct)],
+    ['میانگین اختلاف با طلا', journalPct(s.mean_excess_pct)],
+    ['جلوتر از طلا', s.beat_gold + ' تصمیم'],
+    ['عقب‌تر از طلا', s.lost_to_gold + ' تصمیم'],
+    ['شرط خروج نقض‌شده', s.conditions_broken + ' تصمیم']
+  ];
+  box.innerHTML = '<table class="kv"><tbody>' +
+    rows.map(r => '<tr><th>' + r[0] + '</th><td class="num">' + r[1] + '</td></tr>').join('') +
+    '</tbody></table>' +
+    (s.conclusive ? '' : '<p class="note">زیر ' + s.min_for_conclusion +
+      ' تصمیمِ حل‌شده، هیچ میانگینی معنا ندارد. این عدد فقط برای پیگیری است.</p>') +
+    '<p class="note">' + journalEsc(s.notice || '') + '</p>';
+}
+
+function journalRenderItems(items) {
+  const box = $('journal-items');
+  if (!box) return;
+  if (!items || !items.length) {
+    box.innerHTML = '<p class="note">هنوز تصمیمی ثبت نشده. اولین تصمیمت را با دلیل بنویس — ' +
+      'همان چیزی که بعداً می‌توانی بسنجی.</p>';
+    return;
+  }
+  const statusFa = { open: 'باز', resolved: 'حل‌شده', unresolvable: 'قابل حل نیست' };
+  box.innerHTML = '<table><thead><tr><th>تاریخ</th><th>نماد</th><th>نوع</th>' +
+    '<th>دلیل</th><th>ورود</th><th>خروج</th><th>بازده</th><th>نسبت به طلا</th>' +
+    '<th>وضعیت</th><th></th></tr></thead><tbody>' +
+    items.map(it => '<tr>' +
+      '<td>' + journalEsc((it.decided_at || '').slice(0, 10)) + '</td>' +
+      '<td>' + journalEsc(it.symbol) + '</td>' +
+      '<td>' + journalEsc(JRN.actions[it.action] || it.action) + '</td>' +
+      '<td class="reason">' + journalEsc(it.reason) + '</td>' +
+      '<td class="num">' + (it.entry_price == null ? '—' : fmt(it.entry_price)) + '</td>' +
+      '<td class="num">' + (it.exit_price == null ? '—' : fmt(it.exit_price)) + '</td>' +
+      '<td class="num">' + journalPct(it.return_pct) + '</td>' +
+      '<td class="num ' + (it.excess_pct == null ? '' : (it.excess_pct > 0 ? 'pos' : 'neg')) + '">' +
+        journalPct(it.excess_pct) + '</td>' +
+      '<td>' + journalEsc(statusFa[it.status] || it.status) +
+        (it.condition_broken ? '<br><span class="note">شرط خروج نقض شد</span>' : '') + '</td>' +
+      '<td><button class="btn btn-sm" data-del-journal="' + journalEsc(it.id) + '">حذف</button></td>' +
+      '</tr>').join('') + '</tbody></table>' +
+    '<p class="note">بازده نسبت به طلا سنجیده می‌شود. سودی که از طلا عقب بماند اینجا باخت است.</p>';
+  box.querySelectorAll('[data-del-journal]').forEach(b => {
+    b.onclick = async () => {
+      try {
+        await fetch('/api/journal/' + encodeURIComponent(b.dataset.delJournal),
+                    { method: 'DELETE' });
+        await journalLoad();
+      } catch (e) { /* the refresh below is the source of truth */ }
+    };
+  });
+}
+
+async function journalLoad() {
+  try {
+    const d = await getJSON('/api/journal');
+    JRN.actions = d.actions || {};
+    JRN.loaded = true;
+    journalRenderSummary(d.summary);
+    journalRenderItems(d.items);
+    const deg = $('journal-degraded');
+    if (deg) {
+      deg.textContent = d.degraded
+        ? 'فایل ژورنال خوانده نشد؛ نسخهٔ خالی نشان داده می‌شود.'
+        : '';
+    }
+    const nt = $('journal-notice-text');
+    if (nt && d.notice) nt.textContent = d.notice;
+  } catch (e) {
+    const box = $('journal-items');
+    if (box) box.innerHTML = '<p class="note">ژورنال خوانده نشد.</p>';
+  }
+}
+
+async function journalSave() {
+  const msg = $('journal-form-msg');
+  const action = $('journal-action').value;
+  const payload = {
+    symbol: $('journal-symbol').value,
+    action: action,
+    reason: $('journal-reason').value,
+    horizon_sessions: Number($('journal-horizon').value)
+  };
+  if (action === 'buy_paper') {
+    const v = parseFloat($('journal-exit').value);
+    if (!Number.isFinite(v) || v <= 0) {
+      if (msg) msg.innerHTML = '<p class="note">برای خرید کاغذی، شرط خروج لازم است.</p>';
+      return;
+    }
+    payload.exit_condition = v;
+  }
+  try {
+    const res = await fetch('/api/journal', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.detail || 'خطا در ثبت');
+    if (msg) msg.innerHTML = '<p class="note">ثبت شد.</p>';
+    $('journal-reason').value = '';
+    $('journal-exit').value = '';
+    await journalLoad();
+  } catch (e) {
+    if (msg) msg.innerHTML = '<p class="note">' + journalEsc(e.message) + '</p>';
+  }
+}
+
+async function journalResolve() {
+  const msg = $('journal-form-msg');
+  try {
+    await fetch('/api/journal/resolve', { method: 'POST' });
+    await journalLoad();
+    if (msg) msg.innerHTML = '<p class="note">نتیجه‌ها به‌روز شد.</p>';
+  } catch (e) {
+    if (msg) msg.innerHTML = '<p class="note">به‌روزرسانی انجام نشد.</p>';
+  }
+}
+
+async function loadJournalView() {
+  await journalLoadSymbols();
+  journalToggleExit();
+  await journalLoad();
+}
+
+(function journalWire() {
+  const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
+  on('journal-action', 'change', journalToggleExit);
+  on('journal-save', 'click', journalSave);
+  on('journal-resolve', 'click', journalResolve);
 })();

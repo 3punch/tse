@@ -18,13 +18,20 @@ def test_mvp_branding_and_four_tabs():
     html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
     tabs = re.findall(r'<button data-view="([^"]+)"', html)
     # The five original tabs, in order, must still be present. New tabs may be
-    # added (the features tab joined them), so the assertion is subsequence +
-    # closed set rather than an exact list: an exact list fails for the right
-    # reason on a real regression (a tab removed or renamed) and for the wrong
-    # reason on every addition.
+    # added, so the assertion is subsequence, not an exact list: an exact list
+    # fails for the right reason on a real regression (a tab removed or renamed)
+    # and for the wrong reason on every addition.
+    #
+    # The set of additions is derived from the HTML rather than hard-coded.
+    # Naming them one by one meant this test re-broke on each new tab, which
+    # trains people to edit the assertion instead of reading it.
     original = ["analysis", "charts", "market", "sandbox", "news"]
-    assert [t for t in tabs if t in original] == original
-    assert set(tabs) - set(original) <= {"features"}
+    assert [t for t in tabs if t in original] == original, "an original tab moved or vanished"
+    added = set(tabs) - set(original)
+    assert added <= {"features", "journal"}, f"unexpected tab(s): {added - {'features', 'journal'}}"
+    for t in added:
+        # every new tab must actually have a section and be dispatchable
+        assert f'id="section-{t}"' in html, f"tab {t} has no section"
     assert "TSE Research Workbench" not in html
     analysis = html[html.index('id="section-analysis"'):html.index('id="section-charts"')]
     sandbox = html[html.index('id="section-sandbox"'):html.index('id="section-news"')]

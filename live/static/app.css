@@ -415,3 +415,15 @@ table.kv td { text-align: end; padding: 4px 0; }
 .alert-list li.sev-critical { border-color: #ef5350; }
 .alert-list li.sev-warning { border-color: #f0a35e; }
 .alert-list li.sev-info { border-color: #6ea8fe; }
+
+/* ---- journal view ---- */
+textarea {
+  width: 100%; font-family: inherit; font-size: 13px; resize: vertical;
+  background: rgba(255,255,255,.04); color: inherit;
+  border: 1px solid rgba(255,255,255,.14); border-radius: 8px; padding: 8px;
+}
+label.block { display: block; margin: 10px 0 0; font-size: 12px; opacity: .85; }
+table td.reason { max-width: 260px; opacity: .85; font-size: 12px; }
+table td.num.pos { color: #8fd694; }
+table td.num.neg { color: #ef8a87; }
+.glass.wide { grid-column: 1 / -1; }

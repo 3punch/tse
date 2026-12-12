@@ -49,6 +49,10 @@ ALERT_RULES_PATH = Path(os.environ.get(
     "TSE_ALERT_RULES_PATH", ROOT / "runtime_config" / "alert_rules.json"))
 ALERT_LOG_PATH = Path(os.environ.get(
     "TSE_ALERT_LOG_PATH", ROOT / "runtime_config" / "alert_log.json"))
+# The journal module owns the format; this is only where it lives, so a test can
+# point the whole feature at tmp_path without touching runtime_config.
+JOURNAL_PATH = Path(os.environ.get(
+    "TSE_JOURNAL_PATH", ROOT / "runtime_config" / "journal.json"))
 
 MAX_RULES = 200
 MAX_WATCHLIST = 200  # the grown universe is 150+; do not tie a cap to a constant
@@ -466,3 +470,72 @@ def api_alert_history(limit: int = 50):
                          "count": len(items)})
 
 
+
+
+# --------------------------------------------------------------------------
+# Decision journal
+# --------------------------------------------------------------------------
+# Declared before any parameterised sibling would be, and on this router rather
+# than in api.py, because a literal path added after `/api/bars/{symbol}` is
+# swallowed by it (that bug cost a debugging session already).
+@router.get("/api/journal")
+def api_journal(limit: int = 100):
+    """The user's own decisions, with outcomes filled in where measurable."""
+    from live import journal as jmod
+
+    data = jmod.load(JOURNAL_PATH)
+    return JSONResponse({
+        "ok": True,
+        "summary": jmod.summary(data),
+        "degraded": data.get("degraded", False),
+        "items": (data.get("entries") or [])[:max(1, min(int(limit), 1000))],
+        "actions": jmod.ACTIONS,
+        "notice": jmod.summary(data)["notice"],
+    })
+
+
+@router.post("/api/journal")
+def api_journal_add(payload: dict | None = None):
+    """Record one decision. Resolves existing entries first, then appends."""
+    from live import journal as jmod
+
+    data = jmod.load(JOURNAL_PATH)
+    try:
+        entry = jmod.validate(payload or {}, _universe())
+    except jmod.JournalError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    data, row = jmod.add(data, entry)
+    # Resolve before writing so a long-open entry does not wait for a second
+    # request that may never come.
+    data, counts = jmod.resolve(data, bars_dir=BARS_DIR)
+    jmod.save(data, JOURNAL_PATH)
+    return JSONResponse({"ok": True, "entry": row, "resolved": counts,
+                         "summary": jmod.summary(data)})
+
+
+@router.post("/api/journal/resolve")
+def api_journal_resolve():
+    """Fill in outcomes for every open entry. Safe to call repeatedly."""
+    from live import journal as jmod
+
+    data = jmod.load(JOURNAL_PATH)
+    data, counts = jmod.resolve(data, bars_dir=BARS_DIR)
+    jmod.save(data, JOURNAL_PATH)
+    return JSONResponse({"ok": True, "resolved": counts,
+                         "summary": jmod.summary(data)})
+
+
+@router.delete("/api/journal/{entry_id}")
+def api_journal_delete(entry_id: str):
+    """Remove one entry. Deleting history is allowed, silently rewriting is not."""
+    from live import journal as jmod
+
+    data = jmod.load(JOURNAL_PATH)
+    before = len(data.get("entries") or [])
+    data["entries"] = [e for e in (data.get("entries") or [])
+                       if e.get("id") != entry_id]
+    if len(data["entries"]) == before:
+        raise HTTPException(status_code=404, detail="ردیفی با این شناسه نیست")
+    jmod.save(data, JOURNAL_PATH)
+    return JSONResponse({"ok": True, "deleted": entry_id,
+                         "summary": jmod.summary(data)})

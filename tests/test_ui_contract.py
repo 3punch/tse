@@ -245,3 +245,13 @@ def test_features_view_fills_sorts_before_screening():
     screener = js[js.index("async function loadFeatureScreener"):]
     screener = screener[:screener.index("\n}\n")]
     assert "|| 'ret_20'" in screener
+
+
+def test_history_filter_table_has_room_to_breathe():
+    """Eight numeric columns cannot live in a half-width dashboard card."""
+    html = HTML.read_text(encoding="utf-8")
+    css = CSS.read_text(encoding="utf-8")
+    assert 'class="glass screen-card"' in html
+    assert "grid-column: 1 / -1" in css
+    assert "#screen-table" in css and "overflow: auto" in css
+    assert "min-width: 780px" in css

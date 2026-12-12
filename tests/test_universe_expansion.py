@@ -71,10 +71,22 @@ def test_universe_has_no_duplicates_and_full_ins_codes():
 
 
 def test_live_rule_hash_marks_expansion_as_unvalidated():
-    from live import scorer
+    """The suffix must follow the STORE, not just UNIVERSE.
+
+    This used to assert the literal `expanded33` — the size of UNIVERSE. But
+    the store can grow without UNIVERSE moving (that is the whole point of
+    keeping the frozen panel frozen), and growing the cross-section from 33 to
+    51 names changes the rank pool exactly as much as editing UNIVERSE would.
+    Pinning the literal would have recorded 18 new symbols as the same frozen
+    rule. So the test derives the expected count the same way the code does.
+    """
+    from live import config, scorer
+    from live.config import store_symbols
+
     assert scorer.rule_hash("h3") == "h3_triple_barrier_v1"
+    n = max(len(config.UNIVERSE), len(store_symbols()))
     assert scorer.live_rule_hash("h3") == \
-        "h3_triple_barrier_v1__expanded33_UNVALIDATED"
+        f"h3_triple_barrier_v1__expanded{n}_UNVALIDATED"
 
 
 

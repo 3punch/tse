@@ -38,6 +38,7 @@ import pandas as pd
 
 from live import bars as B
 from live import features_ta as FT
+from live.config import RESEARCH_UNIVERSE
 
 ROOT = Path(__file__).resolve().parent.parent
 BARS_DIR = ROOT / "final_5min"
@@ -242,6 +243,10 @@ def build(symbols: list[str] | None = None, *,
     d = Path(bars_dir) if bars_dir else BARS_DIR
     if symbols is None:
         symbols = sorted(p.stem for p in d.glob("*.parquet"))
+    # Which symbols sit outside the frozen 20-name panel. Every row carries this
+    # flag, because a number computed over a cross-section the model was not
+    # validated on is a different number — not a wrong one, an unvalidated one.
+    research = set(RESEARCH_UNIVERSE)
     rows, failures = [], []
     for sym in symbols:
         try:
@@ -254,6 +259,7 @@ def build(symbols: list[str] | None = None, *,
             if row is None:
                 failures.append({"symbol": sym, "reason": "no feature row"})
                 continue
+            row["outside_research_panel"] = sym not in research
             rows.append(row)
         except FileNotFoundError:
             failures.append({"symbol": sym, "reason": "no file"})
@@ -354,7 +360,8 @@ def summary(rows: list[dict]) -> dict:
                                        ">=70": (70, 1e9)}),
         "adx_buckets": _dist("adx14", {"<15 (بدون روند)": (-1e9, 15),
                                        "15-25": (15, 25), ">=25 (روند)": (25, 1e9)}),
-        "illiquid_count": int((frame["flat_share20"].fillna(0) > 0.4).sum())
-        if "flat_share20" in frame.columns else None,
+        "illiquid_count": int((frame["flat_share20"].fillna(0) > 0.4).sum()),
+        "outside_research_panel": int(frame["outside_research_panel"].sum())
+        if "outside_research_panel" in frame.columns else 0,
         "notice": "خلاصهٔ وضعیت است، نه پیش‌بینی.",
     }

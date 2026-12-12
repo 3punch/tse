@@ -69,7 +69,8 @@ from live import (
     strategies,
     symbols,
 )
-from live.config import HORIZON, NEW_SYMBOLS, POLL_SECONDS, RESEARCH_UNIVERSE, UNIVERSE
+from live.config import (HORIZON, NEW_SYMBOLS, POLL_SECONDS, RESEARCH_UNIVERSE,
+                         UNIVERSE, product_universe)
 
 STATIC = Path(__file__).parent / "static"
 
@@ -728,6 +729,10 @@ def api_config_get():
             "research": RESEARCH_UNIVERSE,
             "new": NEW_SYMBOLS,
             "live": UNIVERSE,
+            # What the product can actually show: UNIVERSE plus everything with
+            # a store on disk. `live` stays the frozen list so the UI does not
+            # silently change meaning as data grows.
+            "stored": product_universe(),
         },
         "frozen": c["frozen"],
         "context": c["context"],

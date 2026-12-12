@@ -36,6 +36,56 @@ NEW_SYMBOLS = [
 
 UNIVERSE = RESEARCH_UNIVERSE + NEW_SYMBOLS
 
+
+# --------------------------------------------------------------------------
+# The grown universe
+# --------------------------------------------------------------------------
+# Adding a symbol to the product is not the same as adding it to `UNIVERSE`.
+# `UNIVERSE` is load-bearing: it is the research panel, the collector, the
+# scorer's expected-symbol count and the screener's coverage. Widening it to a
+# couple of hundred names would silently change every one of those, including
+# the 20-name panel every frozen verdict was produced on.
+#
+# So there are two lists, and the second is the product's:
+#
+#   UNIVERSE      the frozen panel + the live watch candidates. Unchanged.
+#   STORE_SYMBOLS symbols that actually have a usable store in final_5min/,
+#                 read from disk so it cannot claim data that is not there.
+#
+# `product_universe()` is what the features tab, the screener and the alerts
+# should use. It is UNIVERSE plus whatever the store can back up.
+BARS_DIR = ROOT / "final_5min"
+
+
+def store_symbols(bars_dir: pathlib.Path | str | None = None) -> list[str]:
+    """Symbols with a parquet store, in stable order.
+
+    Read from disk on every call rather than cached: the refresh writes files
+    and a stale cache would let the API offer a symbol whose data was never
+    written. A missing directory is not an error — it means no data yet.
+    """
+    d = pathlib.Path(bars_dir) if bars_dir else BARS_DIR
+    try:
+        names = [p.stem for p in sorted(d.glob("*.parquet"))]
+    except OSError:
+        return []
+    return names
+
+
+def product_universe(bars_dir: pathlib.Path | str | None = None) -> list[str]:
+    """UNIVERSE first (stable, frozen order), then any other stored symbol.
+
+    Order matters: the frozen names come first so the UI's default symbol does
+    not change just because a new file appeared.
+    """
+    out = list(UNIVERSE)
+    seen = set(out)
+    for sym in store_symbols(bars_dir):
+        if sym not in seen:
+            out.append(sym)
+            seen.add(sym)
+    return out
+
 # Gold and USD are not exchange-traded instruments; they enter as benchmarks.
 BENCHMARKS = ["GOLD", "USD"]
 

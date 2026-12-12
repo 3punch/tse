@@ -112,3 +112,23 @@ def test_api_returns_reason_and_analysis(tmp_path, monkeypatch):
     assert len(items) == 1
     assert items[0]["reason"] == "قیمت محصول بالا میرود"
     assert "حاشیه سود" in items[0]["analysis"]
+
+
+def test_event_only_headline_is_eligible_for_news_tab(tmp_path):
+    """The news tab is fed by events; those headlines need analysis too."""
+    path = _db(tmp_path)
+    con = db.connect(path)
+    con.execute("INSERT INTO news_raw (channel,message_id,text) VALUES (?,?,?)",
+                ("irna", "m3", "خبری که فقط رویداد استخراج کرده است"))
+    con.execute("INSERT INTO events (channel,message_id,event_type,text) "
+                "VALUES (?,?,?,?)",
+                ("irna", "m3", "general", "خبری که فقط رویداد استخراج کرده است"))
+    con.commit()
+    con.close()
+    out = NI.analyze(client=_client(), only_linked=True, db_path=path)
+    assert out["ok"] and out["headlines"] == 1
+    con = sqlite3.connect(path)
+    assert con.execute(
+        "SELECT COUNT(*) FROM news_impact_run WHERE message_id='m3'"
+    ).fetchone()[0] == 1
+    con.close()

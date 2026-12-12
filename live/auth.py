@@ -22,7 +22,13 @@ USERNAME = os.environ.get("TSE_WEB_USER", "karbar")
 PASSWORD = os.environ.get("TSE_WEB_PASSWORD", "bourse1405")
 COOKIE = "tse_session"
 TTL_S = 7 * 24 * 3600
-SECRET_PATH = ROOT / "runtime_config" / "session_secret"
+# Env-overridable so the test suite can point it at tmp_path. Importing this
+# module used to write a secret into runtime_config/ as a side effect, which the
+# test safety guard correctly refuses — every test module that imports the API
+# therefore failed at collection time.
+SECRET_PATH = Path(
+    os.environ.get("TSE_SESSION_SECRET_PATH",
+                   ROOT / "runtime_config" / "session_secret"))
 
 
 def _secret() -> bytes:

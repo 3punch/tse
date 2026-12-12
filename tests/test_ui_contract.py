@@ -1,0 +1,208 @@
+"""Static contract checks between the HTML, the JS and the API.
+
+A browser test would be better, and there is no browser in this environment
+(the Playwright download is blocked here). These checks catch the failure modes
+that actually happen when adding a tab:
+
+    * JS reaching for an id the HTML does not have  -> silent null, dead button
+    * JS calling an endpoint that was never routed  -> 404 the user sees
+    * an API path that shadows another one          -> the wrong handler answers
+    * unescaped user text into innerHTML            -> broken Persian, or worse
+
+They parse the real files, so they cannot drift from the app.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("fastapi")
+
+from fastapi.routing import APIRoute              # noqa: E402
+from fastapi.testclient import TestClient         # noqa: E402
+
+from live.api import app                          # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+HTML = ROOT / "live" / "static" / "index.html"
+JS = ROOT / "live" / "static" / "app.js"
+CSS = ROOT / "live" / "static" / "app.css"
+
+
+def _features_js() -> str:
+    """The features block only — the rest of app.js predates this work."""
+    text = JS.read_text(encoding="utf-8")
+    marker = "Features view — timeframe chart"
+    i = text.find(marker)
+    assert i > 0, "the features block is missing from app.js"
+    return text[i:]
+
+
+def _ids_in_html() -> set[str]:
+    return set(re.findall(r'id="([^"]+)"', HTML.read_text(encoding="utf-8")))
+
+
+# --------------------------------------------------------------------------
+# id contract
+# --------------------------------------------------------------------------
+def test_every_element_the_features_js_reaches_for_exists():
+    """`$('typo')` returns null and the handler dies silently in the browser."""
+    used = set(re.findall(r"\$\('([a-z0-9\-]+)'\)", _features_js()))
+    missing = sorted(used - _ids_in_html())
+    assert not missing, f"JS uses ids the HTML does not define: {missing}"
+
+
+def test_every_id_used_in_a_listener_exists():
+    used = set(re.findall(r"on\('([a-z0-9\-]+)'", _features_js()))
+    missing = sorted(used - _ids_in_html())
+    assert not missing, f"listeners bound to missing ids: {missing}"
+
+
+def test_the_features_section_is_registered_as_a_view():
+    html = HTML.read_text(encoding="utf-8")
+    assert 'id="section-features"' in html
+    assert 'data-view="features"' in html
+    # openView() must dispatch to it, otherwise the tab renders an empty section
+    assert "name === 'features'" in JS.read_text(encoding="utf-8")
+
+
+# --------------------------------------------------------------------------
+# route contract
+# --------------------------------------------------------------------------
+def _api_paths_called_by_js() -> set[str]:
+    """Literal API prefixes the features JS calls, without their arguments.
+
+    The JS builds URLs by concatenation (`'/api/features/' + encodeURIComponent(sym)`),
+    so the captured prefix stops at the concatenation point. A prefix counts as
+    routed when an OpenAPI path has it as a segment-wise prefix — either the same
+    path, or the same path followed by a `{param}`.
+    """
+    js = _features_js()
+    raw = re.findall(r"'(/api/[a-zA-Z0-9_\-/]*)'", js)
+    out = set()
+    for p in raw:
+        p = p.rstrip("/")
+        if p and p != "/api":
+            out.add(p)
+    return out
+
+
+def _routed_paths() -> list[str]:
+    """Every route path, including the ones behind an included router.
+
+    FastAPI 0.162 no longer flattens an included router into `app.routes`; it
+    keeps an `_IncludedRouter` object whose routes live on `original_router`.
+    Walking only `app.routes` therefore finds just the 60-odd routes declared
+    directly in api.py and silently concludes that every new path is unrouted —
+    which is a false failure, not a real one. The authoritative, version-proof
+    source is the OpenAPI schema, so that is what this uses.
+    """
+    from fastapi.testclient import TestClient as _TC
+
+    schema = _TC(app).get("/openapi.json").json()
+    return [p.rstrip("/") for p in (schema.get("paths") or {})]
+
+
+def test_every_api_path_the_js_calls_is_routed():
+    routed = _routed_paths()
+    assert len(routed) > 40, "the route walk found suspiciously few paths"
+    called = _api_paths_called_by_js()
+    assert called, "no API paths found — the regex or the block changed"
+    assert any("features" in p for p in routed), "the features router is not mounted"
+    def _served(prefix: str) -> bool:
+        for r in routed:
+            if r == prefix:
+                return True
+            m = re.fullmatch(re.escape(prefix) + r"/\{[^}]+\}", r)
+            if m:
+                return True
+        return False
+
+    unmatched = [p for p in called if not _served(p)]
+    assert not unmatched, f"JS calls unrouted paths: {sorted(unmatched)}"
+
+
+def _matches(called: str, routed: str) -> bool:
+    """True when `routed` (which may hold {params}) can serve `called`."""
+    r = re.sub(r"\{[^}]+\}", "[^/]+", routed)
+    return re.fullmatch(r, called) is not None
+
+
+def test_no_literal_api_path_sits_behind_a_parameterised_one():
+    """`/api/bars/health` was silently answered by `/api/bars/{symbol}`.
+
+    Starlette matches in declaration order, so a literal path declared after a
+    parameterised sibling with the same prefix is unreachable. This asserts the
+    ordering rule holds for every literal path in the app.
+
+    Scoped to the features router on purpose: the legacy api.py has routes that
+    predate this rule, and changing their order is not part of this work.
+    """
+    from live.api_features import router as feat_router
+    paths = [r.path for r in feat_router.routes if isinstance(r, APIRoute)]
+    problems = []
+    for i, path in enumerate(paths):
+        if "{" in path:
+            continue
+        prefix_siblings = [p for p in paths[:i]
+                           if "{" in p and re.fullmatch(
+                               re.sub(r"\{[^}]+\}", "[^/]+", p), path)]
+        if prefix_siblings:
+            problems.append((path, prefix_siblings[0]))
+    assert not problems, f"unreachable literal routes: {problems}"
+
+
+# --------------------------------------------------------------------------
+# escaping
+# --------------------------------------------------------------------------
+def test_user_supplied_text_goes_through_the_escaper():
+    """Alert titles and notes are user text that lands in innerHTML."""
+    js = _features_js()
+    # every interpolation of a rule/alert field must be wrapped
+    for field in ("r.symbol", "r.kind", "a.title", "a.detail", "r.note"):
+        for m in re.finditer(re.escape(field), js):
+            line = js[js.rfind("\n", 0, m.start()) + 1:js.find("\n", m.end())]
+            if "featEsc" in line:
+                continue
+            # a bare use is fine only in a comparison or a guard
+            if any(tok in line for tok in ("===", "!==", "?", "if (", "push(")):
+                continue
+            pytest.fail(f"{field} reaches innerHTML without featEsc: {line.strip()}")
+
+
+# --------------------------------------------------------------------------
+# css
+# --------------------------------------------------------------------------
+def test_chart_layers_have_styles():
+    css = CSS.read_text(encoding="utf-8")
+    for cls in ("ln-price", "ln-rsi", "ln-adx", "ln-guide", "alert-list"):
+        assert cls in css, f"missing style for {cls}"
+
+
+# --------------------------------------------------------------------------
+# live smoke: the page still serves and the JSON is parseable
+# --------------------------------------------------------------------------
+def test_root_page_serves_and_references_the_features_view():
+    client = TestClient(app)
+    r = client.get("/")
+    assert r.status_code == 200
+    assert "section-features" in r.text
+
+
+def test_presets_endpoint_shape_is_what_the_ui_consumes():
+    client = TestClient(app)
+    d = client.get("/api/screener/presets").json()
+    assert "items" in d and "sorts" in d
+    assert all({"name", "label", "question"} <= set(i) for i in d["items"])
+
+
+def test_alert_catalogue_shape_is_what_the_ui_consumes():
+    client = TestClient(app)
+    d = client.get("/api/alerts/rules").json()
+    assert "kinds" in d
+    for kind, meta in d["kinds"].items():
+        assert "label" in meta and "unit" in meta, kind
+        assert meta["unit"] in ("price", "percent", "flag"), kind

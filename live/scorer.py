@@ -299,11 +299,19 @@ def live_rule_hash(name: str | None = None) -> str:
     file is loaded. The suffix makes that visible instead of pretending the
     20-name verdict still applies.
     """
-    from live.config import RESEARCH_UNIVERSE, UNIVERSE
+    from live.config import RESEARCH_UNIVERSE, UNIVERSE, store_symbols
     base = rule_hash(name)
-    if base == "unknown" or set(UNIVERSE) == set(RESEARCH_UNIVERSE):
+    if base == "unknown":
         return base
-    return f"{base}__expanded{len(UNIVERSE)}_UNVALIDATED"
+    # Key off the STORE, not off UNIVERSE. Growing the store from 33 to 51 names
+    # changes the cross-section and the rank pool exactly as much as editing
+    # UNIVERSE would, but leaves UNIVERSE untouched (deliberately — it is the
+    # frozen panel). Hashing only UNIVERSE would have recorded 18 new symbols as
+    # the same frozen rule, which is the opposite of what this suffix is for.
+    live_count = max(len(UNIVERSE), len(store_symbols()))
+    if live_count <= len(RESEARCH_UNIVERSE):
+        return base
+    return f"{base}__expanded{live_count}_UNVALIDATED"
 
 
 def available() -> str:

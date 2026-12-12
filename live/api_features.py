@@ -1,0 +1,441 @@
+"""HTTP surface for the timeframe/feature and alert/screener layers.
+
+Kept out of `live/api.py` on purpose: that file is already the biggest module in
+the project, and these routes have a different job. They read the local bar store
+instead of SQLite, and the alert routes write user rules to a small JSON file.
+
+Routes
+------
+    GET  /api/bars/{symbol}                 OHLCV on any timeframe
+    GET  /api/features/{symbol}             latest indicators + coverage
+    GET  /api/features/{symbol}/history     feature series for charting
+    GET  /api/screener                      history-based screen
+    GET  /api/screener/presets              the questions a user can ask
+    GET  /api/market/summary                breadth, regime, liquidity count
+    GET  /api/watchlist                     user watchlist with live rows
+    PUT  /api/watchlist                     save it
+    GET  /api/alerts/rules                  user rules + the kind catalogue
+    PUT  /api/alerts/rules                  save rules (validated)
+    GET  /api/alerts/evaluate               what would fire right now
+    GET  /api/alerts/history                what did fire recently
+
+Every response carries `notice`. Nothing here can place an order or change a
+score; the modules it calls have no write path to the trading tables.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
+
+from live import alerts as alerts_mod
+from live import bars as bars_mod
+from live import features_ta as ft
+from live import screener as screener_mod
+from live.config import BARS_DIR, ROOT, UNIVERSE, product_universe
+
+router = APIRouter()
+
+# Env-overridable so tests can point it at tmp_path instead of runtime_config.
+WATCHLIST_PATH = Path(os.environ.get(
+    "TSE_WATCHLIST_PATH", ROOT / "runtime_config" / "watchlist.json"))
+ALERT_RULES_PATH = Path(os.environ.get(
+    "TSE_ALERT_RULES_PATH", ROOT / "runtime_config" / "alert_rules.json"))
+ALERT_LOG_PATH = Path(os.environ.get(
+    "TSE_ALERT_LOG_PATH", ROOT / "runtime_config" / "alert_log.json"))
+
+MAX_RULES = 200
+MAX_WATCHLIST = 200  # the grown universe is 150+; do not tie a cap to a constant
+
+
+def _universe() -> list[str]:
+    """Symbols the product can serve: frozen UNIVERSE + whatever is stored.
+
+    Kept behind a function because it is read from disk, and a module-level
+    snapshot would go stale the moment a refresh writes a new store.
+    """
+    return product_universe()
+
+NOTICE = ("داده از انبار محلی خوانده می‌شود و ممکن است کهنه باشد؛ تاریخ هر ردیف "
+          "کنارش آمده است. هیچ‌کدام از این خروجی‌ها توصیهٔ خرید یا فروش نیست.")
+DISCLAIMER = ("ابزار رصد و انضباط شخصی است، نه سرویس سیگنال. سفارش واقعی ثبت "
+              "نمی‌شود و سود تضمین نمی‌شود.")
+
+
+# --------------------------------------------------------------------------
+# Small file store — atomic, tolerant of a corrupt file
+# --------------------------------------------------------------------------
+def _read_json(path: Path, default):
+    try:
+        if path.exists():
+            return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    return default
+
+
+def _write_json(path: Path, payload) -> None:
+    """Atomic JSON write: a crash must never leave a half-written rule file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    try:
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2),
+                       encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+def _require_symbol(symbol: str) -> str:
+    if symbol not in _universe():
+        raise HTTPException(status_code=422, detail="symbol: not in the live universe")
+    return symbol
+
+
+# --------------------------------------------------------------------------
+# Health — registered before the parameterised bar route.
+#
+# It used to be `/api/bars/health`, which FastAPI matched against
+# `/api/bars/{symbol}` and answered 422 "not in the live universe". A literal
+# path declared after a parameterised one does not win; declaring it first with a
+# name that cannot be a symbol is the fix, and it is checked by a test.
+# --------------------------------------------------------------------------
+@router.get("/api/market/bars-store")
+def api_bars_store_health():
+    """Report what the bar store can actually answer right now."""
+    bars_dir = bars_mod.BARS_DIR
+    files = sorted(bars_dir.glob("*.parquet")) if bars_dir.exists() else []
+    newest = max((f.stat().st_mtime for f in files), default=None)
+    return JSONResponse({
+        "ok": bool(files),
+        "bars_dir": str(bars_dir),
+        "files": len(files),
+        "newest_mtime": (datetime.fromtimestamp(newest).isoformat(timespec="seconds")
+                         if newest else None),
+        "timeframes": sorted(bars_mod.TIMEFRAMES),
+        "universe": len(_universe()),
+        "notice": NOTICE,
+    })
+
+
+# --------------------------------------------------------------------------
+# Bars and features
+# --------------------------------------------------------------------------
+@router.get("/api/bars/{symbol}")
+def api_bars(symbol: str, timeframe: str = "1d", limit: int = 300):
+    _require_symbol(symbol)
+    if timeframe not in bars_mod.TIMEFRAMES:
+        raise HTTPException(status_code=422,
+                            detail=f"timeframe must be one of {sorted(bars_mod.TIMEFRAMES)}")
+    limit = max(10, min(2000, int(limit)))
+    try:
+        df = bars_mod.load(symbol)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="no stored bars for this symbol") from exc
+    try:
+        res = bars_mod.resample(df, timeframe)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if res.empty:
+        raise HTTPException(status_code=404, detail="no usable bars on this timeframe")
+    tail = res.tail(limit)
+    return JSONResponse({
+        "ok": True, "symbol": symbol, "timeframe": timeframe,
+        "bars": bars_mod.to_records(tail),
+        "meta": {
+            "shown": int(len(tail)), "available": int(len(res)),
+            "dropped_untraded": int(res.attrs.get("dropped_untraded", 0)),
+            "window": dict(zip(("open", "close", "source"),
+                               bars_mod.window_for(df))),
+            "notice": NOTICE,
+        },
+    })
+
+
+def _feature_frame(symbol: str, timeframe: str):
+    df = bars_mod.load(symbol)
+    res = bars_mod.resample(df, timeframe)
+    if res.empty:
+        raise HTTPException(status_code=404, detail="no usable bars on this timeframe")
+    return ft.compute(res)
+
+
+@router.get("/api/features/{symbol}")
+def api_features(symbol: str, timeframe: str = "1d"):
+    _require_symbol(symbol)
+    if timeframe not in bars_mod.TIMEFRAMES:
+        raise HTTPException(status_code=422, detail="timeframe: invalid")
+    try:
+        frame = _feature_frame(symbol, timeframe)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="no stored bars for this symbol") from exc
+    return JSONResponse({
+        "ok": True, "symbol": symbol, "timeframe": timeframe,
+        "summary": ft.summary(frame),
+        "latest": ft.latest(frame),
+        "coverage": ft.coverage(frame),
+        "notice": NOTICE,
+    })
+
+
+@router.get("/api/features/{symbol}/history")
+def api_features_history(symbol: str, timeframe: str = "1d", limit: int = 250,
+                         columns: str | None = None):
+    _require_symbol(symbol)
+    limit = max(10, min(2000, int(limit)))
+    try:
+        frame = _feature_frame(symbol, timeframe)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="no stored bars for this symbol") from exc
+    wanted = ([c.strip() for c in (columns or "").split(",") if c.strip()]
+              or ["Close", "sma20", "sma50", "rsi14", "adx14", "atr_pct",
+                  "vol20", "drawdown", "flat_share20"])
+    unknown = [c for c in wanted if c not in frame.columns]
+    if unknown:
+        raise HTTPException(status_code=422, detail=f"unknown columns: {unknown}")
+    tail = frame.tail(limit)
+    series = {}
+    for c in wanted:
+        vals = tail[c]
+        series[c] = [None if _isnan(v) else _round(v) for v in vals]
+    return JSONResponse({
+        "ok": True, "symbol": symbol, "timeframe": timeframe,
+        "dates": [pd_iso(i) for i in tail.index],
+        "series": series, "notice": NOTICE,
+    })
+
+
+def _isnan(v) -> bool:
+    try:
+        return v is None or v != v
+    except (TypeError, ValueError):
+        return False
+
+
+def _round(v, digits: int = 6):
+    try:
+        return round(float(v), digits)
+    except (TypeError, ValueError):
+        return v
+
+
+def pd_iso(idx) -> str:
+    return str(idx)[:10]
+
+
+# --------------------------------------------------------------------------
+# Screener and market summary
+# --------------------------------------------------------------------------
+@router.get("/api/screener")
+def api_screener(preset: str | None = None, sort: str | None = "ret_20",
+                 descending: bool = True, limit: int = 50,
+                 max_flat_share: float | None = None,
+                 timeframe: str = "1d"):
+    rows, failures = screener_mod.build(timeframe=timeframe)
+    try:
+        out = screener_mod.screen(rows, preset=preset, sort=sort,
+                                  descending=descending, limit=limit,
+                                  max_flat_share=max_flat_share)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    out.update({"ok": True, "timeframe": timeframe,
+                "failures": failures, "notice": out["notice"]})
+    return JSONResponse(out)
+
+
+@router.get("/api/screener/presets")
+def api_screener_presets():
+    return JSONResponse({"ok": True, "items": screener_mod.presets(),
+                         "sorts": screener_mod.SORTS,
+                         "notice": "هر گزینه یک پرسش است، نه یک توصیه."})
+
+
+@router.get("/api/market/summary")
+def api_market_summary(timeframe: str = "1d"):
+    rows, failures = screener_mod.build(timeframe=timeframe)
+    if not rows:
+        return JSONResponse({"ok": False, "error": "no rows",
+                             "failures": failures, "notice": NOTICE})
+    return JSONResponse({
+        "ok": True,
+        "summary": screener_mod.summary(rows),
+        "failures": failures,
+        "notice": NOTICE,
+        "disclaimer": DISCLAIMER,
+    })
+
+
+# --------------------------------------------------------------------------
+# Watchlist
+# --------------------------------------------------------------------------
+def _load_watchlist() -> list[str]:
+    data = _read_json(WATCHLIST_PATH, {"symbols": []})
+    raw = data.get("symbols") if isinstance(data, dict) else data
+    out = []
+    for s in (raw or []):
+        s = str(s).strip()
+        if s in _universe() and s not in out:
+            out.append(s)
+    return out[:MAX_WATCHLIST]
+
+
+@router.get("/api/watchlist")
+def api_watchlist_get(with_rows: bool = True):
+    symbols = _load_watchlist()
+    payload = {"ok": True, "symbols": symbols, "notice": NOTICE}
+    if with_rows and symbols:
+        rows, failures = screener_mod.build(symbols)
+        by_symbol = {r["symbol"]: r for r in rows}
+        payload["items"] = [by_symbol[s] for s in symbols if s in by_symbol]
+        payload["failures"] = failures
+    elif with_rows:
+        payload["items"] = []
+    return JSONResponse(payload)
+
+
+@router.put("/api/watchlist")
+async def api_watchlist_put(payload: dict):
+    raw = payload.get("symbols")
+    if not isinstance(raw, list):
+        raise HTTPException(status_code=422, detail="symbols: must be a list")
+    clean, errors = [], []
+    for s in raw:
+        s = str(s).strip()
+        if s not in _universe():
+            errors.append(f"unknown symbol: {s}")
+            continue
+        if s not in clean:
+            clean.append(s)
+    if len(clean) > MAX_WATCHLIST:
+        raise HTTPException(status_code=422,
+                            detail=f"watchlist: at most {MAX_WATCHLIST} symbols")
+    if errors:
+        raise HTTPException(status_code=422, detail="; ".join(errors[:5]))
+    _write_json(WATCHLIST_PATH, {"symbols": clean,
+                                 "updated_at": datetime.now().isoformat(
+                                     timespec="seconds")})
+    return JSONResponse({"ok": True, "symbols": clean})
+
+
+# --------------------------------------------------------------------------
+# Alerts
+# --------------------------------------------------------------------------
+def _load_rules() -> list[alerts_mod.Rule]:
+    data = _read_json(ALERT_RULES_PATH, {"rules": []})
+    raw = data.get("rules") if isinstance(data, dict) else data
+    out = []
+    for item in (raw or [])[:MAX_RULES]:
+        try:
+            out.append(alerts_mod.validate(item, _universe()))
+        except alerts_mod.RuleError:
+            continue                       # a saved rule that no longer validates
+    return out
+
+
+@router.get("/api/alerts/rules")
+def api_alert_rules_get():
+    rules = _load_rules()
+    return JSONResponse({
+        "ok": True,
+        "rules": [r.to_dict() for r in rules],
+        "kinds": alerts_mod.catalogue(),
+        "notice": ("هشدارها قاعده‌های خودت را می‌سنجند. ما هیچ سطح قیمتی "
+                   "پیشنهاد نمی‌کنیم."),
+    })
+
+
+@router.put("/api/alerts/rules")
+async def api_alert_rules_put(payload: dict):
+    raw = payload.get("rules")
+    if not isinstance(raw, list):
+        raise HTTPException(status_code=422, detail="rules: must be a list")
+    if len(raw) > MAX_RULES:
+        raise HTTPException(status_code=422, detail=f"rules: at most {MAX_RULES}")
+    clean, errors = [], []
+    for item in raw:
+        try:
+            clean.append(alerts_mod.validate(item, _universe()).to_dict())
+        except alerts_mod.RuleError as exc:
+            errors.append(str(exc))
+    if errors:
+        raise HTTPException(status_code=422, detail="; ".join(errors[:5]))
+    _write_json(ALERT_RULES_PATH, {"rules": clean,
+                                   "updated_at": datetime.now().isoformat(
+                                       timespec="seconds")})
+    return JSONResponse({"ok": True, "count": len(clean)})
+
+
+def _last_fired() -> dict[str, datetime]:
+    data = _read_json(ALERT_LOG_PATH, {"fired": {}})
+    out: dict[str, datetime] = {}
+    for fp, ts in (data.get("fired") or {}).items():
+        try:
+            out[fp] = datetime.fromisoformat(str(ts))
+        except ValueError:
+            continue
+    return out
+
+
+def _evaluate_now() -> tuple[list[alerts_mod.Alert], list[dict]]:
+    rules = _load_rules()
+    if not rules:
+        return [], []
+    symbols = sorted({r.symbol for r in rules})
+    rows, failures = screener_mod.build(symbols)
+    by_symbol = {r["symbol"]: r for r in rows}
+    snaps = {}
+    for sym in symbols:
+        row = by_symbol.get(sym)
+        if row is None:
+            continue
+        snaps[sym] = {
+            "symbol": sym,
+            "last": row.get("close"),
+            "drawdown": row.get("drawdown"),
+            "flat_share20": row.get("flat_share20"),
+            "integrity": "ok",
+            "stale_days": None,
+        }
+    fired = alerts_mod.evaluate(rules, snaps, last_fired=_last_fired())
+    return fired, failures
+
+
+@router.get("/api/alerts/evaluate")
+def api_alert_evaluate(persist: bool = False):
+    fired, failures = _evaluate_now()
+    if persist and fired:
+        log = _read_json(ALERT_LOG_PATH, {"fired": {}, "history": []})
+        log.setdefault("fired", {})
+        log.setdefault("history", [])
+        for a in fired:
+            log["fired"][a.fingerprint] = a.fired_at
+            log["history"].append(a.to_dict())
+        log["history"] = log["history"][-200:]
+        _write_json(ALERT_LOG_PATH, log)
+    return JSONResponse({
+        "ok": True,
+        "items": [a.to_dict() for a in fired],
+        "count": len(fired),
+        "failures": failures,
+        "notice": ("اگر هشداری نیست یعنی هیچ‌کدام از شرط‌های خودت برقرار نشده؛ "
+                   "این به معنی امن بودن بازار نیست."),
+    })
+
+
+@router.get("/api/alerts/history")
+def api_alert_history(limit: int = 50):
+    log = _read_json(ALERT_LOG_PATH, {"history": []})
+    items = list(log.get("history") or [])[-max(1, min(200, int(limit))):]
+    return JSONResponse({"ok": True, "items": list(reversed(items)),
+                         "count": len(items)})
+
+

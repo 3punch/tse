@@ -383,7 +383,7 @@ def test_news_tab_shows_impact_count():
 
 def test_codal_state_is_labelled_when_stale():
     js = JS.read_text(encoding="utf-8")
-    assert "دادهٔ ذخیرهشده" in js
+    assert "دادهٔ ذخیره شده" in js
 
 
 def test_news_tab_shows_written_analysis_and_clickable_symbol_tags():

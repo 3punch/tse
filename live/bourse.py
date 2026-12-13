@@ -31,8 +31,8 @@ MIN_INTERVAL_S = 0.5
 MAX_LIMIT = 20
 
 _NOTICE = (
-    "اطلاعات بازار فقط برای رصد است؛ وارد رتبه بندی نمیشود و توصیهٔ خرید "
-    "یا فروش نیست. برخی مقادیر تخمینی اند و با برچسب مشخص میشوند."
+    "اطلاعات بازار فقط برای رصد است؛ وارد رتبه بندی نمی شود و توصیهٔ خرید "
+    "یا فروش نیست. برخی مقادیر تخمینی اند و با برچسب مشخص می شوند."
 )
 _empty = lambda what: f"{what} در حال حاضر در دسترس نیست."
 
@@ -445,7 +445,7 @@ def indicators(symbol: str, days: int = 90) -> dict:
                 "items": items,
                 "summary": {"close": last["close"], "sma20": last["sma20"],
                             "rsi14": last["rsi14"], "macd": last["macd"]},
-                "notice": ("اندیکاتورها از قیمتهای روزانه محاسبه میشوند؛ "
+                "notice": ("اندیکاتور ها از قیمتهای روزانه محاسبه می شوند؛ "
                            "سیگنال خرید یا فروش نیستند."), "error": ""}
     except Exception as exc:                                      # noqa: BLE001
         return _degraded("indicators", exc)

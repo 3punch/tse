@@ -78,7 +78,7 @@ def evaluate() -> dict:
         "pnl": (total_value - total_cost) if items else 0.0,
         "pnl_pct": ((total_value / total_cost - 1) * 100) if total_cost else None,
         "as_of": max((q.get("d_even") for q in quotes.values()), default=None),
-        "notice": "پرتفوی کاغذی و فقط برای رصد است؛ هیچ سفارش واقعی ثبت نمیشود.",
+        "notice": "پرتفوی کاغذی و فقط برای رصد است؛ هیچ سفارش واقعی ثبت نمی شود.",
     }
 
 

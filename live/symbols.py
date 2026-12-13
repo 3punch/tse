@@ -411,7 +411,8 @@ def relink_llm(limit: int | None = None, batch_size: int = 8,
         payload = {
             "model": E.OLLAMA_MODEL, "stream": False, "format": link_schema,
             "think": False, "keep_alive": E.OLLAMA_KEEP_ALIVE,
-            "options": {"temperature": 0, "num_predict": 768},
+            "options": {"temperature": 0, "num_ctx": E.OLLAMA_NUM_CTX,
+                     "num_predict": 768},
             "messages": [{"role": "system", "content": prompt}],
         }
         try:

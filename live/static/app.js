@@ -324,8 +324,8 @@ async function saveProfile() {
       body: JSON.stringify({ watchlist, controls: profileControls() }),
     });
     const d = await res.json();
-    $('analysis-msg').textContent = res.ok ? 'فهرست نمادها ذخیره شد' : (d.errors || []).join(' · ');
-  } catch (e) { $('analysis-msg').textContent = 'ذخیرهٔ فهرست نمادها ممکن نشد'; }
+    $('analysis-msg').textContent = res.ok ? 'فهرست نماد ها ذخیره شد' : (d.errors || []).join(' · ');
+  } catch (e) { $('analysis-msg').textContent = 'ذخیرهٔ فهرست نماد ها ممکن نشد'; }
 }
 
 function renderAnalysis(d) {
@@ -475,7 +475,7 @@ async function loadSymbol(sym) {
     if (!bench) {
       try { S.codal = await get('/api/codal/news?symbols=' + encodeURIComponent(sym) + '&days=60'); }
       catch (e) { S.codal = null; }
-    } else { S.codal = { ok: false, items: [], notice: 'کدال فقط برای نمادهای بورسی است.' }; }
+    } else { S.codal = { ok: false, items: [], notice: 'کدال فقط برای نماد های بورسی است.' }; }
     renderSymbolNews(d);
     const q = d.quote || {};
     const prof = d.profile || {};
@@ -862,8 +862,8 @@ function visualParams() {
 function renderVisual(d) {
   const items = d.items || [];
   $('vis-count').textContent = items.length
-    ? fa(items.length) + ' نماد تحت بررسی · ' + fa(d.excluded_count || 0) + ' کنار گذاشتهشده'
-    : 'هیچ نمادهای یافت نشد';
+    ? fa(items.length) + ' نماد تحت بررسی · ' + fa(d.excluded_count || 0) + ' کنار گذاشته شده'
+    : 'هیچ نماد های یافت نشد';
   $('vis-note').textContent = d.as_of ? 'تاریخ داده: ' + fa(d.as_of) : '';
   $('vis-result').innerHTML = items.length
     ? items.map(x => {
@@ -883,7 +883,7 @@ function renderVisual(d) {
             ? '<div class="vis-warn">' + esc(x.warnings.join(' ')) + '</div>' : '') +
           '</div>';
       }).join('')
-    : '<div class="empty">' + esc(d.notice || 'هیچ نمادهای یافت نشد') + '</div>';
+    : '<div class="empty">' + esc(d.notice || 'هیچ نماد های یافت نشد') + '</div>';
 }
 
 async function loadVisual() {
@@ -924,7 +924,7 @@ async function loadLab() {
     S.lab.items = list.items || [];
     S.lab.audit = audit.items || [];
     $('lab-notice').innerHTML = '<b>قواعد کاربر همیشه پژوهشی و تأییدنشدهاند.</b> ' +
-      'اسکریپت در فرایند جداگانه و محدود اجرا میشود؛ هیچ سفارش واقعی ثبت نمیشود.';
+      'اسکریپت در فرایند جداگانه و محدود اجرا می شود؛ هیچ سفارش واقعی ثبت نمی شود.';
     renderLabList(); renderLabAudit();
   } catch (e) { $('lab-notice').textContent = e.message; }
 }
@@ -934,7 +934,7 @@ function renderLabList() {
     ? '<table><thead><tr><th>نام</th><th>نوع</th><th>وضعیت</th></tr></thead><tbody>' +
       S.lab.items.map(x => '<tr><td>' + esc(x.name || x.id) + '</td><td>' + esc(x.kind) +
         '</td><td>' + esc(x.verdict || 'پژوهش') + '</td></tr>').join('') + '</tbody></table>'
-    : '<div class="empty">قاعدهای ذخیره نشده است</div>';
+    : '<div class="empty">قاعده ای ذخیره نشده است</div>';
 }
 
 function renderLabAudit() {
@@ -1007,7 +1007,7 @@ function renderLabResult(d) {
   const a = (d.result && d.result.arm) || {};
   $('lab-result').innerHTML = '<div class="dash-kpis">' + [
     ['نوع', esc(d.kind || ''), 'پژوهش کاربر'],
-    ['حکم', esc((d.result && d.result.verdict) || 'تأییدنشده'), ''],
+    ['حکم', esc((d.result && d.result.verdict) || 'تأیید نشده'), ''],
     ['نسبت به طلا', pct(a.cagr_vs_gold), ''],
     ['معاملات', fa(a.trades || 0), ''],
   ].map(([l, v, s]) => '<div class="kpi"><div class="l">' + l + '</div><div class="v">' + v +
@@ -1066,8 +1066,8 @@ function syncImpactToggle(d) {
   b.setAttribute('aria-pressed', on ? 'true' : 'false');
   b.classList.toggle('primary', on);
   if (note) note.textContent = on
-    ? 'هر ۳۰ ثانیه یک دسته تازه تحلیل میشود'
-    : (d.analysis ? fa(d.analysis.analyzed_headlines || 0) + ' خبر تحلیلشده' : '');
+    ? 'هر ۳۰ ثانیه یک دسته تازه تحلیل می شود'
+    : (d.analysis ? fa(d.analysis.analyzed_headlines || 0) + ' خبر تحلیل شده' : '');
 }
 
 async function analyzeThisHeadline(btn, after) {
@@ -1096,7 +1096,7 @@ async function loadGlobalNews() {
     const s = await get('/api/state');
     const m = s.meta || {};
     $('news-notice').textContent =
-      'پیوند خبر به نماد فقط برای نمایش است و وارد موتور معامله نمیشود.';
+      'پیوند خبر به نماد فقط برای نمایش است و وارد موتور معامله نمی شود.';
     $('news-count').textContent = fa((m.counts || {}).events || 0) + ' رویداد · ' +
       fa((m.counts || {}).news_symbols || 0) + ' پیوند خبر';
     S.newsEvents = (s.events || []).slice(0, 40);
@@ -1226,7 +1226,7 @@ function renderCodal(d) {
   }
   $('codal-msg').textContent = (d.truncated
     ? 'نمایش ' + items.length + ' از ' + d.total + ' اعلامیه'
-    : items.length + ' اعلامیه') + (d.stale ? ' · دادهٔ ذخیرهشده' : '');
+    : items.length + ' اعلامیه') + (d.stale ? ' · دادهٔ ذخیره شده' : '');
 }
 
 async function loadCodalNews() {
@@ -1278,7 +1278,7 @@ async function loadMarketDetails() {
 
 function renderMarketFlow(d) {
   if (!d.ok || !(d.items || []).length) {
-    $('market-flow').innerHTML = '<div class="empty">' + esc(d.error || 'دادهای نیست') + '</div>';
+    $('market-flow').innerHTML = '<div class="empty">' + esc(d.error || 'داده ای نیست') + '</div>';
     return;
   }
   const chartHost = $('market-flow-chart');
@@ -1308,7 +1308,7 @@ function renderMarketFlow(d) {
 
 function renderMarketBook(d) {
   if (!d.ok) {
-    $('market-book').innerHTML = '<div class="empty">' + esc(d.error || 'دادهای نیست') + '</div>';
+    $('market-book').innerHTML = '<div class="empty">' + esc(d.error || 'داده ای نیست') + '</div>';
     return;
   }
   const cell = (side, rows) => '<div class="glass"><div class="card-body">' +
@@ -1336,7 +1336,7 @@ function renderMarketBook(d) {
 
 function renderMarketHolders(d) {
   if (!d.ok || !(d.items || []).length) {
-    $('market-holders').innerHTML = '<div class="empty">' + esc(d.error || 'دادهای نیست') + '</div>';
+    $('market-holders').innerHTML = '<div class="empty">' + esc(d.error || 'داده ای نیست') + '</div>';
     return;
   }
   $('market-holders').innerHTML = '<table><thead><tr><th>سهامدار</th><th>درصد</th>' +
@@ -1360,7 +1360,7 @@ function _lwcLine(host, rows, lines, key) {
   if (S[key]) { try { S[key].remove(); } catch (e) {} S[key] = null; }
   const data = _chartRows(rows);
   if (!data.length) {
-    host.innerHTML = '<div class="empty">دادهای برای نمودار موجود نیست</div>';
+    host.innerHTML = '<div class="empty">داده ای برای نمودار موجود نیست</div>';
     return;
   }
   if (typeof window.LightweightCharts === 'undefined') {
@@ -1498,7 +1498,7 @@ async function loadArbitrage() {
     $('arb-status').textContent = st.stale ? 'داده کهنه' :
       (opps.length ? opps.length + ' فرصت' : 'بدون فرصت');
     $('arb-summary').textContent = rows.length + ' مورد بررسی شد · ' +
-      opps.length + ' مورد از فیلترها عبور کرد' +
+      opps.length + ' مورد از فیلتر ها عبور کرد' +
       (st.stale ? ' · داده قدیمی تر از ۵ دقیقه است' : '');
     if (!rows.length) {
       panel.innerHTML = '<div class="empty">داده ای برای اسکن نیست.</div>';
@@ -1594,7 +1594,7 @@ async function loadWatchFlow() {
         d.items.map(r => '<tr><td>' + esc(r.symbol) + '</td><td class="num ' +
           cls(r.real_net_volume) + '">' + fmt(r.real_net_volume) + '</td></tr>').join('') +
         '</tbody></table>'
-      : '<div class="empty">دادهای یافت نشد</div>';
+      : '<div class="empty">داده ای یافت نشد</div>';
   } catch (e) { $('watch-flow-msg').textContent = e.message; }
 }
 
@@ -1639,7 +1639,7 @@ async function loadPortfolio() {
     $('portfolio-note').textContent = d.as_of ? 'تاریخ نقلقول: ' + fa(d.as_of) : '';
     $('portfolio-kpis').innerHTML = [
       ['ارزش فعلی', fmt(d.total_value), 'ریال'],
-      ['بهای تمامشده', fmt(d.total_cost), ''],
+      ['بهای تمام شده', fmt(d.total_cost), ''],
       ['سود / زیان', fmt(d.pnl), ''],
       ['درصد بازده', pct(d.pnl_pct || 0), ''],
     ].map(([l, v, s]) => '<div class="kpi"><div class="l">' + l +
@@ -2027,7 +2027,7 @@ async function loadScreenPresets() {
   try {
     const d = await getJSON('/api/screener/presets');
     const p = $('screen-preset'), s = $('screen-sort');
-    if (p) p.innerHTML = '<option value="">همهٔ نمادها</option>' +
+    if (p) p.innerHTML = '<option value="">همهٔ نماد ها</option>' +
       (d.items || []).map(i => '<option value="' + featEsc(i.name) + '">' + featEsc(i.label) + '</option>').join('');
     if (s) {
       s.innerHTML = (d.sorts || []).map(x => '<option value="' + featEsc(x) + '">' + featEsc(x) + '</option>').join('');
@@ -2077,7 +2077,7 @@ async function loadMarketSummary() {
     const rsi = s.rsi_buckets || {};
     box.innerHTML =
       '<table class="kv"><tbody>' +
-      '<tr><th>نمادهای پوشش داده شده</th><td class="num">' + featNum(s.symbols, 0) + '</td></tr>' +
+      '<tr><th>نماد های پوشش داده شده</th><td class="num">' + featNum(s.symbols, 0) + '</td></tr>' +
       '<tr><th>افزایش / کاهش</th><td class="num">' + featNum(s.advances, 0) + ' / ' + featNum(s.declines, 0) + '</td></tr>' +
       '<tr><th>میانهٔ تغییر</th><td class="num">' + featPct(s.median_ret, 2) + '</td></tr>' +
       '<tr><th>RSI زیر ۳۰</th><td class="num">' + featNum(rsi['<30'], 0) + '</td></tr>' +

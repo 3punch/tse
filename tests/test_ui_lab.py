@@ -209,7 +209,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const codal = document.getElementById('codal-list').innerHTML;
   const num = fmt(1234);
   const clipped = sentenceCut('جملهٔ اول تمام شد. جملهٔ دوم ناتمام ماند');
-  const typo = faTypography('نمادها,فولاد پیش تنظیم');
+  const typo = faTypography('نماد ها,فولاد پیش تنظیم');
   const typo2 = faTypography('رصداند؛هیچ ۱۴۰۵سال نقل قول');
   const typo3 = faTypography('نماد های پوشش شده ذخیره شده');
   console.log('DASHSMIM analysis=' + analysis.length + ' profile=' + profile.length + ' symnews=' + symbolNews.length + ' price=' + price.length +

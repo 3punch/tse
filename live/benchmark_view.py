@@ -88,7 +88,7 @@ def detail(sym: str, candles_n: int = 400, min_confidence: float = 0.0) -> dict:
                      "exchange_events": 0, "decisions": 0},
         "attribution_note": (
             "طلا و دلار ابزار بورسی نیستند؛ فقط برای رصد و مقایسه نمایش "
-            "داده میشوند و وارد رتبهبندی یا تصمیم نمیشوند."),
+            "داده می شوند و وارد رتبه بندی یا تصمیم نمی شوند."),
     }
 
 

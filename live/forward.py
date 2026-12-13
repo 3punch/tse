@@ -341,7 +341,7 @@ def report_markdown(con) -> str:
                          book_excess_main=(r["book_excess_main"]
                                            if r["book_excess_main"] is not None else "—"),
                          status=r["status"]))
-    lines += ["", "هیچ سفارش واقعی ثبت نمیشود و گذشته تضمین آینده نیست.", ""]
+    lines += ["", "هیچ سفارش واقعی ثبت نمی شود و گذشته تضمین آینده نیست.", ""]
     return "\n".join(lines)
 
 

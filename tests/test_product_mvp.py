@@ -41,7 +41,7 @@ def test_mvp_branding_and_four_tabs():
     assert 'id="lab-editor"' in sandbox and 'id="lab-run"' in sandbox
     assert "همراه سرمایه" in html
     assert api.app.title.startswith("همراه سرمایه")
-    assert "v=20261212mvp48" in html
+    assert "v=20261212mvp49" in html
 
 
 def test_mvp_visual_controls_live_in_analysis():
@@ -244,3 +244,13 @@ def test_gold_and_usd_are_display_instruments():
     assert "renderSymbolNews(d)" in js
     assert "is_benchmark" in js
     assert 'id="symbol-news"' in html
+
+
+def test_gpu_overlay_is_optional_and_ollama_only():
+    compose = ROOT / "docker-compose.yml"
+    gpu = ROOT / "docker-compose.gpu.yml"
+    assert gpu.exists()
+    text = gpu.read_text(encoding="utf-8")
+    assert "driver: nvidia" in text and "capabilities: [gpu]" in text
+    assert "services:" in text and "ollama:" in text
+    assert "web:" not in text and "sandbox:" not in text

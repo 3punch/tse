@@ -1,7 +1,7 @@
 # سند تحویل — همراه سرمایه (MVP)
 
 **تاریخ تحویل:** ۱۴۰۵/۰۹/۱۷  
-**نسخه:** 2026-12-12-mvp48  
+**نسخه:** 2026-12-12-mvp49  
 **دامنه:** ابزار رصد بورس تهران، چهار تب، بدون سفارش واقعی
 
 ---
@@ -51,6 +51,14 @@ docker compose down           # توقف (دادهها میمانند)
 docker compose logs -f web    # مشاهدهٔ لاگ
 ```
 
+برای اجرای Ollama روی GPU (فقط NVIDIA):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --force-recreate ollama
+```
+
+BASE compose بدون GPU هم کار میکند. اندازهگیری: ۴ خبر ~۱۸۲s (CPU) → ~۷s (GPU).
+
 آدرس: `http://localhost:8000`
 
 ---
@@ -93,7 +101,7 @@ PY
 
 ## ۶. شمارهٔ نسخه و کش مرورگر
 
-فایلهای ثابت با `?v=20261212mvp48` و service worker با `tse-shell-v64` منتشر میشوند.
+فایلهای ثابت با `?v=20261212mvp49` و service worker با `tse-shell-v65` منتشر میشوند.
 اگر کارفرما نسخهٔ قدیمی را دید، کافی است یک بار refresh سخت (`Ctrl+F5`) بزند تا
 service worker نسخهٔ جدید را بگیرد.
 

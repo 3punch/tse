@@ -1,0 +1,15 @@
+# Optional overlay: run Ollama on an NVIDIA GPU instead of CPU.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+#
+# The base compose file stays portable on machines without a GPU. Only the
+# ollama service is overridden; web and sandbox are unchanged.
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

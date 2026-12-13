@@ -95,7 +95,7 @@ def test_syndicated_story_produces_one_event(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "connect", lambda *a, **k: real_connect(path))
     monkeypatch.setattr(db, "session", lambda *a, **k: real_session(path))
 
-    text = "🔴 بازگشایی منفی صندوق‌های طلا @TsePress"
+    text = "🔴 بازگشایی منفی صندوق های طلا @TsePress"
     with real_session(path) as con:
         for ch, mid in (("tsepress", "a"), ("twitter_bourse", "b")):
             con.execute(

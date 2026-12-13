@@ -1,5 +1,5 @@
 """
-risk_5m.py — لایه مدیریت ریسک برای سیستم ۵-دقیقه‌ای.
+risk_5m.py — لایه مدیریت ریسک برای سیستم ۵-دقیقه ای.
 =======================================================================
 تکمیل لایه allocator با سه conserved-overlay:
   ۱. Dynamic Trailing Stop-Loss (درmediately poistion zadan):
@@ -27,7 +27,7 @@ import config_5m as C
 class DrawdownGuard:
     """
     محافظت از سبد در برابر افت تجمعی.
-    اگر equity از اوج بیشتر از آستانه افت کرد → Exposure را half می‌کند.
+    اگر equity از اوج بیشتر از آستانه افت کرد → Exposure را half می کند.
     """
 
     def __init__(self, max_dd: float = C.MAX_DRAWDOWN_GUARD,
@@ -60,8 +60,8 @@ class DrawdownGuard:
 # ---------------------------------------------------------------------------
 class VolTarget:
     """
-    اگر نوسان réalisé سبد (از بازده‌های اخیر) از VOL_TARGET بیشتر شود،
-    کل Exposure را به نسبت کاهش می‌دهد (بقیه → نقد).
+    اگر نوسان réalisé سبد (از بازده های اخیر) از VOL_TARGET بیشتر شود،
+    کل Exposure را به نسبت کاهش می دهد (بقیه → نقد).
     """
 
     def __init__(self, target: float = C.VOL_TARGET, window: int = 60):
@@ -69,10 +69,10 @@ class VolTarget:
         self.window = window
 
     def scale(self, port_ret_recent: pd.Series) -> float:
-        """بازگشت: ضریب نمایش‌ده Exposure در [0, 1] — causal (داده‌های گذشته)."""
+        """بازگشت: ضریب نمایش ده Exposure در [0, 1] — causal (داده های گذشته)."""
         if len(port_ret_recent) < self.window:
             return 1.0
-        # نوسان سالانه از بازده ۵-دقیقه‌ای: ضرب در √(252×78)
+        # نوسان سالانه از بازده ۵-دقیقه ای: ضرب در √(252×78)
         vol = float(port_ret_recent.tail(self.window).std() * np.sqrt(252 * 78))
         if vol > self.target and vol > 1e-6:
             return float(min(1.0, self.target / vol))
@@ -86,7 +86,7 @@ class TrailingStopLoss:
     """
     پیگیری اوج قیمت هر سهم بعد از ورود (High-Watermark).
     اگر قیمت فعلی از آخرین اوج بیشتر از `stop_pct` پایین بیاید → خروج از سهم.
-    نکته: برای بک‌تست باید با قیمتِ جاری (نه سیگنال آینده) آپدیت شود.
+    نکته: برای بک تست باید با قیمتِ جاری (نه سیگنال آینده) آپدیت شود.
     """
 
     def __init__(self, stop_pct: float = 0.08):
@@ -131,12 +131,12 @@ class TrailingStopLoss:
 
 
 # ---------------------------------------------------------------------------
-# ۴. یکپارچه‌سازی: Risk Overlay روی وزن‌های allocator
+# ۴. یکپارچه سازی: Risk Overlay روی وزن های allocator
 # ---------------------------------------------------------------------------
 class RiskOverlay5M:
     """
     ترکیب سه لایه: DrawdownGuard + VolTarget + TrailingStopLoss.
-    ورودی : وزن خام allocator + قیمت‌های جاری + بازده‌های اخیر سبد + equity.
+    ورودی : وزن خام allocator + قیمت های جاری + بازده های اخیر سبد + equity.
     خروجی : وزن نهایی (پس از ریسک) + dict اطلاعات دیاگنوستیک.
     """
 
@@ -158,12 +158,12 @@ class RiskOverlay5M:
               port_ret_recent: pd.Series,
               equity_now: float) -> Tuple[Dict[str, float], Dict]:
         """
-        اعمال لایه‌های ریسک روی w_raw. همه ورودی‌ها trailing هستند.
+        اعمال لایه های ریسک روی w_raw. همه ورودی ها trailing هستند.
 
         params:
-            w_raw          : وزن‌های خام از allocator (جمع ≈ ۱)
+            w_raw          : وزن های خام از allocator (جمع ≈ ۱)
             prices_now     : قیمت جاری هر سهم (برای trailing HWM)
-            port_ret_recent: بازده‌های اخیر سبد (برای vol targeting)
+            port_ret_recent: بازده های اخیر سبد (برای vol targeting)
             equity_now     : ارزش جاری سبد (برای drawdown guard)
         returns:
             (w_final, info) — w_final جمعش = ۱
@@ -180,7 +180,7 @@ class RiskOverlay5M:
         # --- لایه ۱: Stop-Loss per stock ---
         w_after_sl: Dict[str, float] = {}
         for a, weight in w_raw.items():
-            # فقط سهم‌ها مشمول استاپ هستند (طلا/دلار نه)
+            # فقط سهم ها مشمول استاپ هستند (طلا/دلار نه)
             if a not in C.STOCK_SYMBOLS:
                 w_after_sl[a] = weight
                 continue
@@ -209,12 +209,12 @@ class RiskOverlay5M:
         info["dd_scale"] = round(dd_scale, 4)
         info["dd_guard_active"] = bool(self.dd_guard.active)
 
-        # --- ترکیب محافظه‌کارانه: ضریب نهایی = min(vol, dd) ---
+        # --- ترکیب محافظه کارانه: ضریب نهایی = min(vol, dd) ---
         combined = float(min(vol_scale, dd_scale))
         info["combined_scale"] = round(combined, 4)
 
-        # --- اعمال: فقط دارایی‌های پرریسک (سهام) × combined؛ کسری → نقد ---
-        # فاز ۲: طلا/دلار خودِ سبد دفاعی (ریسک-آف) هستند؛ مقیاس‌گیری آن‌ها
+        # --- اعمال: فقط دارایی های پرریسک (سهام) × combined؛ کسری → نقد ---
+        # فاز ۲: طلا/دلار خودِ سبد دفاعی (ریسک-آف) هستند؛ مقیاس گیری آن ها
         # به نقد یعنی بازگشت به همان باگ «نقد-محور در ریزش» که فاز ۲ حل کرد.
         w_final: Dict[str, float] = {}
         cash_add = 0.0
@@ -230,7 +230,7 @@ class RiskOverlay5M:
             w_final[a] = reduced
         w_final[C.ASSET_CASH] = w_after_sl.get(C.ASSET_CASH, 0.0) + cash_add
 
-        # نرمال‌سازی نهایی (ایمن در برابر جمع صفر)
+        # نرمال سازی نهایی (ایمن در برابر جمع صفر)
         total = sum(w_final.values())
         if total > 1e-12:
             w_final = {a: w_final[a] / total for a in C.ASSETS_5M}

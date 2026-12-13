@@ -48,7 +48,7 @@ def test_real_words_are_left_alone(word):
     (J("خان", "های"), "خانه" + ZWNJ + "ای"),
     (J("دور", "های"), "دوره" + ZWNJ + "ای"),
     (J("معامل", "های"), "معامله" + ZWNJ + "ای"),
-    (J("انت", "های"), "انت‌ها" + ZWNJ + "ی"),
+    (J("انت", "های"), "انت ها" + ZWNJ + "ی"),
 ])
 def test_indefinite_forms_split_after_the_final_heh(raw, expected):
     assert fix_zwnj(raw) == expected

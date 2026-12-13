@@ -49,10 +49,10 @@ KINDS: dict[str, dict[str, Any]] = {
         "description": "قیمت آخر از عددی که خودت گذاشتی بالاتر رفت.",
     },
     "price_below": {
-        "label": "قیمت پایین‌تر از",
+        "label": "قیمت پایین تر از",
         "unit": "price",
         "cooldown_h": 12,
-        "description": "قیمت آخر از عددی که خودت گذاشتی پایین‌تر رفت.",
+        "description": "قیمت آخر از عددی که خودت گذاشتی پایین تر رفت.",
     },
     "condition_broken": {
         "label": "شرط خروج نقض شد",
@@ -76,7 +76,7 @@ KINDS: dict[str, dict[str, Any]] = {
         "label": "نقدشوندگی تغییر کرد",
         "unit": "percent",
         "cooldown_h": 48,
-        "description": "سهم کندل‌های بی‌معامله از حدی بیشتر شد؛ معامله سخت‌تر از قبل است.",
+        "description": "سهم کندل های بی معامله از حدی بیشتر شد؛ معامله سخت تر از قبل است.",
     },
 }
 
@@ -219,7 +219,7 @@ def _eval_price_below(rule: Rule, snap: Snapshot) -> Alert | None:
         return None
     return Alert(rule.symbol, rule.kind, "warning",
                  f"{rule.symbol} زیر {_n(rule.value)} رفت",
-                 f"قیمت آخر {_n(px)} است که پایین‌تر از حد {_n(rule.value)} توست. "
+                 f"قیمت آخر {_n(px)} است که پایین تر از حد {_n(rule.value)} توست. "
                  f"تصمیمت را با این عدد مرور کن.",
                  {"last": px, "threshold": rule.value, "source": "quote"})
 
@@ -275,9 +275,9 @@ def _eval_liquidity_regime(rule: Rule, snap: Snapshot) -> Alert | None:
         return None
     return Alert(rule.symbol, rule.kind, "warning",
                  f"نقدشوندگی {rule.symbol} کم شد",
-                 f"{share_pct:.0f}% کندل‌های ۲۰ روز اخیر بی‌معامله بوده‌اند "
-                 f"(حد تو: {_n(rule.value)}%). معامله در این وضعیت سخت‌تر و "
-                 f"خروج پرهزینه‌تر است.",
+                 f"{share_pct:.0f}% کندل های ۲۰ روز اخیر بی معامله بوده اند "
+                 f"(حد تو: {_n(rule.value)}%). معامله در این وضعیت سخت تر و "
+                 f"خروج پرهزینه تر است.",
                  {"flat_share20_pct": round(share_pct, 1), "threshold": rule.value})
 
 

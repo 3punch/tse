@@ -1,12 +1,12 @@
 """
-feature_engineering.py — ویژگی‌سازی因ّی (causal) برای سیستم ۵-دقیقه‌ای.
+feature_engineering.py — ویژگی سازی因ّی (causal) برای سیستم ۵-دقیقه ای.
 =======================================================================
-ویژگی‌ها فقط از دادهٔ قبل یا برابر t ساخته می‌شوند (بدون لو-ره).
+ویژگی ها فقط از دادهٔ قبل یا برابر t ساخته می شوند (بدون لو-ره).
 هدف: بازده FORWARD_H_BARهای آینده هر دارایی.
 
-دسته‌بندی ویژگی‌ها:
+دسته بندی ویژگی ها:
   A. تک-سهمی (per-stock): بازده، نوسان، مومنتوم، RSI، حجم، فاصله از سقف/کف قیمت.
-  B. بین-سهمی (cross-sectional): رتبه مومنتوم، قدرت نسبی در برابر سبد هم‌وزن.
+  B. بین-سهمی (cross-sectional): رتبه مومنتوم، قدرت نسبی در برابر سبد هم وزن.
   C. Macro: بازده طلا/دلار، نسبت طلا/بورس، نوسان بازار.
   D. خبری (sentiment): میانگین احساس، تعداد خبر،鲄د ({news_minutes_since}).
 
@@ -25,7 +25,7 @@ import config_5m as C
 logger = logging.getLogger("trading_5m.features")
 
 # ---------------------------------------------------------------------------
-# کمک‌افزار‌های indicators (تمامی‌ها trailing)
+# کمک افزار های indicators (تمامی ها trailing)
 # ---------------------------------------------------------------------------
 def _rsi(close: pd.Series, window: int = 14) -> pd.Series:
     """RSI trailed ( Wilder smoothingApproximation )."""
@@ -49,10 +49,10 @@ def _atr(high: pd.Series, low: pd.Series, close: pd.Series, window: int = 14) ->
     return tr.ewm(alpha=1 / window, min_periods=window).mean()
 
 # ---------------------------------------------------------------------------
-# ویژگی‌های تک-سهمی (A)
+# ویژگی های تک-سهمی (A)
 # ---------------------------------------------------------------------------
 def _per_stock_features(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
-    """ویژگی‌های related به یک سهم از بازده ۵-دقیقه‌ای و قیمت."""
+    """ویژگی های related به یک سهم از بازده ۵-دقیقه ای و قیمت."""
     close = df["Close"]
     high = df["High"]
     low = df["Low"]
@@ -62,13 +62,13 @@ def _per_stock_features(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
     feat = pd.DataFrame(index=df.index)
     feat["symbol"] = symbol
 
-    # بازده روی افق‌های مختلف (trailing)
+    # بازده روی افق های مختلف (trailing)
     for h in [1, 3, 12, 60, 240]:  # ۵m, ۱۵m, ۱h, ۵h, ۲۰h
         feat[f"ret_{h}"] = close / close.shift(h) - 1.0
 
     # نوسان rolling
     for w in [20, 60, 240]:
-        feat[f"vol_{w}"] = ret.rolling(w).std() * np.sqrt(252 * 78)  # سالانه‌سازی
+        feat[f"vol_{w}"] = ret.rolling(w).std() * np.sqrt(252 * 78)  # سالانه سازی
 
     # مومنتوم returns-adjusted (بازده ÷ نوسان)
     feat["mom_vol_adj_60"] = feat["ret_60"] / (feat["vol_60"] + 1e-9)
@@ -85,7 +85,7 @@ def _per_stock_features(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
     # حجم نسبی (حجم فعلی ÷ میانگین حجم ۶۰ بار)
     feat["vol_rel_60"] = vol / (vol.rolling(60).mean() + 1e-9)
 
-    # تگ قیمت‌محدود (Damaneh Nosan) — قابل معامله بودن
+    # تگ قیمت محدود (Damaneh Nosan) — قابل معامله بودن
     feat["is_up_limit"] = df["is_up_limit"].astype(float)
     feat["is_down_limit"] = df["is_down_limit"].astype(float)
 
@@ -95,7 +95,7 @@ def _per_stock_features(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
 
     # ------------------------------------------------------------------
     # فاز ۲ — Smart-Money / میکروساختار (پروکسی از OHLCV؛ TSE دادهٔ
-    # سفارش‌بنیادی ندارد → تهاجم خریدار از موقعیت close در دامنهٔ بار)
+    # سفارش بنیادی ندارد → تهاجم خریدار از موقعیت close در دامنهٔ بار)
     # ------------------------------------------------------------------
     rng_hl = (high - low).abs().replace(0.0, np.nan)
     buy_share = (((close - low) - (high - close)) / rng_hl).clip(0.0, 1.0).fillna(0.5)
@@ -107,7 +107,7 @@ def _per_stock_features(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
     feat["buy_pressure_12"] = buy_vol.rolling(12).sum() / (vol.rolling(12).sum() + 1e-9)
     feat["buyer_seller_ratio"] = buy_vol.rolling(12).sum() / (sell_vol.rolling(12).sum() + 1e-9)
 
-    # ۲) ورود/خروج پول حقیقی در پنجره‌های ۵ و ۱۵ دقیقه و ۱ ساعت (نرمال‌شده [-1,1])
+    # ۲) ورود/خروج پول حقیقی در پنجره های ۵ و ۱۵ دقیقه و ۱ ساعت (نرمال شده [-1,1])
     for w in (C.FLOW_WINDOW_FAST, C.FLOW_WINDOW_SLOW, C.FLOW_WINDOW_HOUR):
         net = ((buy_vol - sell_vol) * close).rolling(w).sum()
         tot = (vol * close).rolling(w).sum()
@@ -116,26 +116,26 @@ def _per_stock_features(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
     feat["real_inflow_3"] = trade_val.rolling(C.FLOW_WINDOW_SLOW).sum()
     feat["real_inflow_12"] = trade_val.rolling(C.FLOW_WINDOW_HOUR).sum()
 
-    # ۳) دینامیک صف (پروکسی عدم‌تعادل سفارش انباشته نسبت به گردش ≈ ۱ جلسه)
+    # ۳) دینامیک صف (پروکسی عدم تعادل سفارش انباشته نسبت به گردش ≈ ۱ جلسه)
     imb = (buy_vol - sell_vol).rolling(C.QUEUE_WINDOW_BARS).sum()
     feat["queue_pressure_240"] = imb / ((buy_vol + sell_vol).rolling(C.QUEUE_WINDOW_BARS).sum() + 1e-9)
 
-    # ۴) نقدشوندگی: ارزش معاملات (ریال) در پنجرهٔ ۴ جلسه — مبنای فیلتر رتبه‌بندی
+    # ۴) نقدشوندگی: ارزش معاملات (ریال) در پنجرهٔ ۴ جلسه — مبنای فیلتر رتبه بندی
     feat["turnover_value_312"] = (close * vol).rolling(C.LIQUIDITY_LOOKBACK_BARS).sum()
 
-    # ستون‌ها را با symbol prefix
+    # ستون ها را با symbol prefix
     feat.columns = [f"{symbol}_{c}" if c != "symbol" else c for c in feat.columns]
     return feat
 
 # ---------------------------------------------------------------------------
-# ویژگی‌های بین-سهمی (B) — رنک و قدرت نسبی
+# ویژگی های بین-سهمی (B) — رنک و قدرت نسبی
 # ---------------------------------------------------------------------------
 def _cross_sectional_features(px: pd.DataFrame, ret: pd.DataFrame,
                               symbols: List[str]) -> pd.DataFrame:
-    """ویژگی‌های cross-sectional: رنک مومنتوم و قدرت نسبی در برابر سبد هم‌وزن."""
+    """ویژگی های cross-sectional: رنک مومنتوم و قدرت نسبی در برابر سبد هم وزن."""
     feat = pd.DataFrame(index=px.index)
 
-    # سبد هم‌وزن TSE (esanally equal-weight index)
+    # سبد هم وزن TSE (esanally equal-weight index)
     ew_index = px[symbols].mean(axis=1)
     ew_ret = ew_index.pct_change()
     feat["tse_ew_ret_60"] = ew_index / ew_index.shift(60) - 1.0
@@ -151,7 +151,7 @@ def _cross_sectional_features(px: pd.DataFrame, ret: pd.DataFrame,
         feat[f"{sym}_rel_strength_mom20"] = feat[f"{sym}_rel_strength"] / \
                                             feat[f"{sym}_rel_strength"].shift(20) - 1.0
 
-        # رنک مومنتوم بین همه سهم‌ها (cross-sectional z-score)
+        # رنک مومنتوم بین همه سهم ها (cross-sectional z-score)
         all_mom = ret[symbols].rolling(60).sum()
         mom_z = (all_mom[sym] - all_mom.mean(axis=1)) / (all_mom.std(axis=1) + 1e-9)
         feat[f"{sym}_mom_zscore"] = mom_z
@@ -160,13 +160,13 @@ def _cross_sectional_features(px: pd.DataFrame, ret: pd.DataFrame,
 
 
 # ---------------------------------------------------------------------------
-# ویژگی‌های macro (C) — طلا، دلار
+# ویژگی های macro (C) — طلا، دلار
 # ---------------------------------------------------------------------------
 def _macro_features(macro: pd.DataFrame, px: pd.DataFrame,
                     symbols: List[str]) -> pd.DataFrame:
     feat = pd.DataFrame(index=macro.index)
 
-    # بازده طلا و دلار (۵دقیقه‌ای و rolling)
+    # بازده طلا و دلار (۵دقیقه ای و rolling)
     feat["gold_ret_5m"] = macro[C.ASSET_GOLD].pct_change()
     feat["gold_ret_60"] = macro[C.ASSET_GOLD] / macro[C.ASSET_GOLD].shift(60) - 1.0
     feat["usd_ret_5m"] = macro[C.ASSET_USD].pct_change()
@@ -188,7 +188,7 @@ def _macro_features(macro: pd.DataFrame, px: pd.DataFrame,
     return feat
 
 # ---------------------------------------------------------------------------
-# ویژگی‌های خبری (D) — Sentiment
+# ویژگی های خبری (D) — Sentiment
 # ---------------------------------------------------------------------------
 def _sentiment_features(news: pd.DataFrame) -> pd.DataFrame:
     feat = pd.DataFrame(index=news.index)
@@ -220,15 +220,15 @@ def make_triple_barrier_labels(px: pd.DataFrame, symbols: List[str],
                                upper: float = None, lower: float = None,
                                max_h: int = None) -> pd.DataFrame:
     """
-    برچسب دودهه‌ای برای هر (سهم، نوبت t):
+    برچسب دودهه ای برای هر (سهم، نوبت t):
 
       1 = سقف بالایی (+upper) زودتر از سقف پایینی (−lower) لمس شود
-      0 = سقف پایینی زودتر لمس شود، یا هیچ‌کدام تا سقف زمانی (max_h بار) لمس نشود
+      0 = سقف پایینی زودتر لمس شود، یا هیچ کدام تا سقف زمانی (max_h بار) لمس نشود
       NaN = پنجرهٔ کامل آینده در داده موجود نیست (آخرین max_h نوبت)
 
-    تساوی در یک بار (هر دو سقف همزمان) → 0 (محافظه‌کارانه).
-    causal: برچسب t فقط از قیمت‌های t+1 … t+max_h استفاده می‌کند و در زمان t
-    قابل مشاهده نیست (فقط برای آموزشِ walk-forward قبل از مرز سال به کار می‌رود).
+    تساوی در یک بار (هر دو سقف همزمان) → 0 (محافظه کارانه).
+    causal: برچسب t فقط از قیمت های t+1 … t+max_h استفاده می کند و در زمان t
+    قابل مشاهده نیست (فقط برای آموزشِ walk-forward قبل از مرز سال به کار می رود).
     """
     upper = C.BARRIER_UPPER if upper is None else float(upper)
     lower = C.BARRIER_LOWER if lower is None else float(lower)
@@ -241,7 +241,7 @@ def make_triple_barrier_labels(px: pd.DataFrame, symbols: List[str],
 
     for sym in symbols:
         c = pd.to_numeric(px[sym], errors="coerce").to_numpy(dtype=float)
-        # قیمت‌های آینده: t+1 تا t+max_h (بدون تناوب)
+        # قیمت های آینده: t+1 تا t+max_h (بدون تناوب)
         sw = np.lib.stride_tricks.sliding_window_view(c, max_h + 1)[:, 1:]
         base = c[: T - max_h]                         # قیمت مبنا در t
         valid = np.isfinite(base)
@@ -263,14 +263,14 @@ def make_triple_barrier_labels(px: pd.DataFrame, symbols: List[str],
     return labels
 
 # ---------------------------------------------------------------------------
-# فاز ۳ — نرمال‌سازی مقطعی (Kaggle-style cross-sectional z-score)
+# فاز ۳ — نرمال سازی مقطعی (Kaggle-style cross-sectional z-score)
 # ---------------------------------------------------------------------------
 def cross_sectional_zscore_block(W: pd.DataFrame) -> pd.DataFrame:
     """
-    z-score مقطعی در هر نوبت t: (x − میانگین سهم‌های فعال) / انحراف معیار سهم‌ها.
+    z-score مقطعی در هر نوبت t: (x − میانگین سهم های فعال) / انحراف معیار سهم ها.
 
-    - فقط از مقطعِ همان نوبت t استفاده می‌کند → بدون لو-ره (causal by construction).
-    - نویز بازار-سراسری (macro) حذف می‌شود و قدرت نسبی سهم (market-neutral) می‌ماند.
+    - فقط از مقطعِ همان نوبت t استفاده می کند → بدون لو-ره (causal by construction).
+    - نویز بازار-سراسری (macro) حذف می شود و قدرت نسبی سهم (market-neutral) می ماند.
     - NaN-امن: میانگین/انحراف با skipna؛ انحراف صفر یا سطر تماماً خالی → ۰.
     """
     mu = W.mean(axis=1, skipna=True)
@@ -288,9 +288,9 @@ def build_features(data: Dict[str, object],
     ساخت ماتریس ویژگی X و هدف y از خروجی data_preprocessing.
 
     بازگشت:
-      X: ویژگی‌های causal (각 سهمی + cross-sectional + macro + news )
+      X: ویژگی های causal (각 سهمی + cross-sectional + macro + news )
       y: هدف بازده h بار آینده هر سهم
-      meta: اطلاعات دقیق‌سازی
+      meta: اطلاعات دقیق سازی
     """
     if symbols is None:
         symbols = data["meta"]["symbols"]
@@ -302,11 +302,11 @@ def build_features(data: Dict[str, object],
 
     frames: List[pd.DataFrame] = []
 
-    # A) ویژگی‌های تک-سهمی (با High/Low واقعی اگر موجود باشد — فاز ۲)
+    # A) ویژگی های تک-سهمی (با High/Low واقعی اگر موجود باشد — فاز ۲)
     high_df = data.get("high")
     low_df = data.get("low")
     for sym in symbols:
-        #构建 dataframe موقت با ستون‌های لازم
+        #构建 dataframe موقت با ستون های لازم
         df_sym = pd.DataFrame({
             "Close": px[sym],
             "High": high_df[sym] if (high_df is not None and sym in high_df.columns)
@@ -332,10 +332,10 @@ def build_features(data: Dict[str, object],
 
     # ادغام همه
     X = pd.concat(frames, axis=1)
-    # حذف ستون‌های تکراری (مثلاً 'symbol' که در هر فریم تک-سهمی تکرار می‌شود)
+    # حذف ستون های تکراری (مثلاً 'symbol' که در هر فریم تک-سهمی تکرار می شود)
     X = X.loc[:, ~X.columns.duplicated(keep="first")]
 
-    # Ziel — فاز ۲: Triple Barrier (پیش‌فرض) یا بازده چند-گانهٔ کلاسیک
+    # Ziel — فاز ۲: Triple Barrier (پیش فرض) یا بازده چند-گانهٔ کلاسیک
     if getattr(C, "TARGET_MODE", "forward_return") == "triple_barrier":
         y = make_triple_barrier_labels(px, symbols)
     else:
@@ -344,7 +344,7 @@ def build_features(data: Dict[str, object],
     # تمیزNaN
     X = X.replace([np.inf, -np.inf], np.nan)
 
-    # فاز ۳ — نرمال‌سازی مقطعی: برای هر فیچر هسته، ستون {sym}_cs_{feat}
+    # فاز ۳ — نرمال سازی مقطعی: برای هر فیچر هسته، ستون {sym}_cs_{feat}
     n_cs = 0
     if getattr(C, "CS_ZSCORE", False):
         for feat_name in getattr(C, "CS_ZSCORE_FEATURES", ()):
@@ -356,7 +356,7 @@ def build_features(data: Dict[str, object],
             for s, c in pairs:
                 X[f"{s}_cs_{feat_name}"] = z[c]
                 n_cs += 1
-        logger.info("نرمال‌سازی مقطعی: %d ستون cs_ افزوده شد", n_cs)
+        logger.info("نرمال سازی مقطعی: %d ستون cs_ افزوده شد", n_cs)
 
     meta = {
         "n_features": X.shape[1],
@@ -366,7 +366,7 @@ def build_features(data: Dict[str, object],
         "symbols": symbols,
         "feature_cols": list(X.columns),
     }
-    logger.info("ویژگی‌سازی تمام شد: X=%s y=%s", X.shape, y.shape)
+    logger.info("ویژگی سازی تمام شد: X=%s y=%s", X.shape, y.shape)
     return X, y, meta
 
 

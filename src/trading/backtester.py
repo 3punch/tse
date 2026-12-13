@@ -1,17 +1,17 @@
 """
-backtester.py — موتور بک‌تست چند-دارایی walk-forward با فرکت واقعی.
+backtester.py — موتور بک تست چند-دارایی walk-forward با فرکت واقعی.
 ======================================================================
 جریان کار:
-  1. برای هر سال آزمون Y: مدل‌های ML و RL فقط روی داده‌های قبل از Y آموزش
-     می‌بینند (بدون لو-ره). امتیاز ML، وزن RL و وزن رژیم استخراج می‌شود.
-  2. در هر روز معاملاتی، وزن نهایی = ترکیب وزن‌دار سه لایه
+  1. برای هر سال آزمون Y: مدل های ML و RL فقط روی داده های قبل از Y آموزش
+     می بینند (بدون لو-ره). امتیاز ML، وزن RL و وزن رژیم استخراج می شود.
+  2. در هر روز معاملاتی، وزن نهایی = ترکیب وزن دار سه لایه
      (ML ۰.۴ + RL ۰.۲۵ + رژیم ۰.۳۵)، سپس normalize با بافر نقد.
   3. بازده سبد روزانه با احتساب هزینهٔ گردش (فقط روی تغییر وزن) محاسبه
-     می‌شود. هزینه فقط هنگام تغییر وزن اخذ می‌شود (نه هر روز).
+     می شود. هزینه فقط هنگام تغییر وزن اخذ می شود (نه هر روز).
   4. خروجی: منحنی equity، آمار performance، مقایسه با buy-and-hold هر دارایی.
 
-راستی‌آزمایی: هیچ‌جای این موتور به داده آینده دسترسی ندارد. بازده روز t
-از وزن آغاز روز t و بازده t محاسبه می‌شود.
+راستی آزمایی: هیچ جای این موتور به داده آینده دسترسی ندارد. بازده روز t
+از وزن آغاز روز t و بازده t محاسبه می شود.
 """
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def ml_scores_to_weights(scores: pd.Series, assets: List[str],
 
 def combine_weights(w_ml: Dict, w_rl: Dict, w_reg: Dict,
                     assets: List[str]) -> Dict[str, float]:
-    """ترکیب وزن‌دار سه لایه و normalize با بافر نقد."""
+    """ترکیب وزن دار سه لایه و normalize با بافر نقد."""
     from allocator import normalize_weights
     w = {a: C.W_ML * w_ml.get(a, 0.0)
            + C.W_RL * w_rl.get(a, 0.0)
@@ -71,7 +71,7 @@ def combine_weights(w_ml: Dict, w_rl: Dict, w_reg: Dict,
 def run_backtest(data: dict, years: List[int] = None,
                  use_rl: bool = True, use_risk: bool = True,
                  rebalance_days: int = C.REBALANCE_DAYS) -> Dict[str, object]:
-    """اجرای کامل بک‌تست walk-forward روی داده چند-دارایی."""
+    """اجرای کامل بک تست walk-forward روی داده چند-دارایی."""
     from ml_models import walkforward_scores
     from allocator import normalize_weights
     from rl_agent import RLTradingAgent
@@ -80,7 +80,7 @@ def run_backtest(data: dict, years: List[int] = None,
     px, rets, X, y = data["px"], data["rets"], data["X"], data["y"]
     assets = [a for a in C.ASSETS if a in px.columns]
 
-    # ---- استخراج سیگنال هر لایه برای همه سال‌های آزمون (walk-forward) ----
+    # ---- استخراج سیگنال هر لایه برای همه سال های آزمون (walk-forward) ----
     logger.info("walk-forward ML scoring years=%s", years)
     ml_scores = walkforward_scores(X, y, years)
 
@@ -96,7 +96,7 @@ def run_backtest(data: dict, years: List[int] = None,
     else:
         rl_weights[C.ASSET_CASH] = 1.0
 
-    # ---- شبیه‌سازی روزبه‌روز ----
+    # ---- شبیه سازی روزبه روز ----
     from allocator import momentum_weights
     from risk import RiskOverlay
     risk = RiskOverlay() if use_risk else None
@@ -111,7 +111,7 @@ def run_backtest(data: dict, years: List[int] = None,
     port_rets = []
     for i, dt in enumerate(test_idx):
         hist = rets.loc[:dt].iloc[:-1] if i > 0 else rets.loc[:dt]
-        # رژیم/مومنتوم فقط هر N روز بازتنظیم می‌شود (کنترل هزینهٔ گردش)
+        # رژیم/مومنتوم فقط هر N روز بازتنظیم می شود (کنترل هزینهٔ گردش)
         if i % rebalance == 0 or (i > 0 and dt.year != test_idx[i - 1].year):
             cur_reg = momentum_weights(hist) if len(hist) > 60 else \
                 normalize_weights({a: 1.0 / len(assets) for a in assets})

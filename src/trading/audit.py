@@ -2,9 +2,9 @@
 audit.py — Anti-Overfitting & Leakage Audit برای موتور معاملات چند-دارایی.
 ==========================================================================
 چهار گام حسابرسی:
-  ۱. Execution Delay Check  — آیا سیگنال روز T در open روز T+1 اجرا می‌شود؟
-  ۲. Transaction Cost Stress — با ۵۰٪ افزایش کارمزد/اسلیپج آیا سوددار می‌ماند؟
-  ۳. Walk-Forward OOS Proof — معیار‌های سال ۲۰۲۵ (خارج‌نمونهٔ خالص) جدا.
+  ۱. Execution Delay Check  — آیا سیگنال روز T در open روز T+1 اجرا می شود؟
+  ۲. Transaction Cost Stress — با ۵۰٪ افزایش کارمزد/اسلیپج آیا سوددار می ماند؟
+  ۳. Walk-Forward OOS Proof — معیار های سال ۲۰۲۵ (خارج نمونهٔ خالص) جدا.
   ۴. Artifact Check         — اجرای pytest و گزارش پوشش/خروجی.
 
 خروجی: گزارش JSON در .cache/trading/AUDIT_REPORT.json
@@ -37,7 +37,7 @@ def _fmt(st):
 
 
 def step1_execution_delay(data):
-    """گام ۱: مقایسهٔ اجرای خوش‌بینانه (delay=0) و صادقانه (delay=1)."""
+    """گام ۱: مقایسهٔ اجرای خوش بینانه (delay=0) و صادقانه (delay=1)."""
     print("\n" + "=" * 88)
     print("  گام ۱ — EXECUTION DELAY CHECK (اجرا در close T  vs  open T+1)")
     print("=" * 88)
@@ -45,13 +45,13 @@ def step1_execution_delay(data):
                                    execution_delay=0, use_risk=True)
     honest = run_momentum_only(data, YEARS, rebalance=REBAL,
                                execution_delay=1, use_risk=True)
-    print("  [delay=0] اجرا در close روز T (خوش‌بینانه، دارای سوگیری):")
+    print("  [delay=0] اجرا در close روز T (خوش بینانه، دارای سوگیری):")
     print("           ", _fmt(optimistic["stats"]))
-    print("  [delay=1] اجرا در open روز T+1 (صادقانه، رفع‌شده):")
+    print("  [delay=1] اجرا در open روز T+1 (صادقانه، رفع شده):")
     print("           ", _fmt(honest["stats"]))
     verdict = ("رفع شد — استراتژی همچنان سوددار است"
                if honest["stats"]["cum_pct"] > 0 else
-               "هشدار — با اجرای صادقانه زیان‌ده می‌شود")
+               "هشدار — با اجرای صادقانه زیان ده می شود")
     print(f"  → نتیجه: {verdict}")
     return {"delay0_close": optimistic["stats"],
             "delay1_open": honest["stats"], "verdict": verdict}
@@ -67,16 +67,16 @@ def step2_cost_stress(data):
     stressed = run_momentum_only(data, YEARS, rebalance=REBAL,
                                  execution_delay=1, cost_multiplier=1.5)
     print("  [×1.0] هزینه عادی:", _fmt(base["stats"]))
-    print("  [×1.5] بدترین‌حالت (کارمزد+اسلیپج ۵۰٪+):", _fmt(stressed["stats"]))
+    print("  [×1.5] بدترین حالت (کارمزد+اسلیپج ۵۰٪+):", _fmt(stressed["stats"]))
     survives = stressed["stats"]["cum_pct"] > 0 and stressed["stats"]["sharpe"] > 0.3
-    print(f"  → سودآور می‌ماند؟ {'بله' if survives else 'خیر'}"
+    print(f"  → سودآور می ماند؟ {'بله' if survives else 'خیر'}"
           f"  (شارپ stressed = {stressed['stats']['sharpe']})")
     return {"base_x1": base["stats"], "stressed_x1_5": stressed["stats"],
             "survives": bool(survives)}
 
 
 def step3_oos_2025(data):
-    """گام ۳: اثبات خارج‌نمونه — سال ۲۰۲۵ جدا از بهینه‌سازی."""
+    """گام ۳: اثبات خارج نمونه — سال ۲۰۲۵ جدا از بهینه سازی."""
     print("\n" + "=" * 88)
     print("  گام ۳ — WALK-FORWARD OUT-OF-SAMPLE PROOF (سال ۲۰۲۵)")
     print("=" * 88)
@@ -97,7 +97,7 @@ def step3_oos_2025(data):
     for a in [C.ASSET_TSE, C.ASSET_GOLD, C.ASSET_USD]:
         s = px[a][px.index.year == 2025]
         bench[a] = round(float(s.iloc[-1] / s.iloc[0] - 1) * 100, 1)
-    print("  OOS 2025 (تنها خارج‌نمونهٔ خالص — پارامتر‌ها روی ۲۰۲۲-۲۰۲۴ تنظیم شده):")
+    print("  OOS 2025 (تنها خارج نمونهٔ خالص — پارامتر ها روی ۲۰۲۲-۲۰۲۴ تنظیم شده):")
     print(f"    بازده={st['cum_pct']}%  شارپ={st['sharpe']}  MaxDD={st['maxdd_pct']}%  "
           f"({st['n_days']} روز)")
     print(f"  بنچمارک ۲۰۲۵: بورس={bench[C.ASSET_TSE]}%  طلا={bench[C.ASSET_GOLD]}%  "
@@ -108,17 +108,17 @@ def step3_oos_2025(data):
 
 
 def step3b_pure_oos(data):
-    """گام ۳b — OOS کاملاً خالص: پارامتر‌ها روی ۲۰۲۲-۲۰۲۳ ثابت، آزمون ۲۰۲۴-۲۰۲۵.
+    """گام ۳b — OOS کاملاً خالص: پارامتر ها روی ۲۰۲۲-۲۰۲۳ ثابت، آزمون ۲۰۲۴-۲۰۲۵.
 
-    نکتهٔ صداقت: sweep.py پارامتر‌ها را روی ۲۰۲۲-۲۰۲۵ یافت، پس ۲۰۲۵ از نظر
-    پارامتر کاملاً خالص نیست. اینجا پارامتر‌های برنده را روی ۲۰۲۲-۲۰۲۳
-    «قفل» می‌کنیم و فقط ۲۰۲۴-۲۰۲۵ (که در بهینه‌سازی نقش نداشتند) را می‌آزماییم.
+    نکتهٔ صداقت: sweep.py پارامتر ها را روی ۲۰۲۲-۲۰۲۵ یافت، پس ۲۰۲۵ از نظر
+    پارامتر کاملاً خالص نیست. اینجا پارامتر های برنده را روی ۲۰۲۲-۲۰۲۳
+    «قفل» می کنیم و فقط ۲۰۲۴-۲۰۲۵ (که در بهینه سازی نقش نداشتند) را می آزماییم.
     """
     print("\n" + "-" * 88)
     print("  گام ۳b — OOS کاملاً خالص: پارامتر روی ۲۰۲۲-۲۰۲۳ قفل، آزمون ۲۰۲۴-۲۰۲۵")
     print("-" * 88)
     from main import run_momentum_only
-    # پارامتر قفل‌شده (مقادیر پیش‌فرضِ برنده، بدون دانستن ۲۰۲۴/۲۰۲۵)
+    # پارامتر قفل شده (مقادیر پیش فرضِ برنده، بدون دانستن ۲۰۲۴/۲۰۲۵)
     fixed = dict(rebalance=C.REBALANCE_DAYS, use_risk=True, execution_delay=1)
     for label, yrs in (("TRAIN 2022-2023", [2022, 2023]),
                        ("PURE-OOS 2024-2025", [2024, 2025])):
@@ -150,7 +150,7 @@ def step4_artifacts():
     passed = proc is not None and proc.returncode == 0
     n_pass = out.count("PASSED")
     n_fail = out.count("FAILED")
-    print(f"  → تست‌ها: {n_pass} passed, {n_fail} failed, "
+    print(f"  → تست ها: {n_pass} passed, {n_fail} failed, "
           f"exit_code={proc.returncode if proc else 'n/a'}")
     return {"passed": bool(passed), "n_pass": n_pass, "n_fail": n_fail,
             "exit_code": proc.returncode if proc else None, "log": out}
@@ -178,7 +178,7 @@ def main():
         json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 
     print("\n" + "=" * 88)
-    print(f"  نتیجهٔ کلی حسابرسی: {'PASS — مدل در برابر لو‌ره/overfit مقاوم است' if overall else 'REVIEW — یک یا چند گام نیاز به بازبینی دارند'}")
+    print(f"  نتیجهٔ کلی حسابرسی: {'PASS — مدل در برابر لو ره/overfit مقاوم است' if overall else 'REVIEW — یک یا چند گام نیاز به بازبینی دارند'}")
     print(f"  گزارش JSON → {OUT / 'AUDIT_REPORT.json'}")
     print("=" * 88 + "\n")
     return 0 if overall else 1

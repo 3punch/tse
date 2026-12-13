@@ -1,14 +1,14 @@
 """
-rotation_backtest.py — بک‌تست Multi-Asset Rotation (سوییچ سهام↔طلا در Risk-Off).
+rotation_backtest.py — بک تست Multi-Asset Rotation (سوییچ سهام↔طلا در Risk-Off).
 ==============================================================================
-جدا از main.run_momentum_only تا تغییرات rotation بدون دست‌زدن به کد پایه
+جدا از main.run_momentum_only تا تغییرات rotation بدون دست زدن به کد پایه
 قابل نگهداری باشد. منطق اجرا (تأخیر T+1، هزینه روی تغییر وزن هدف، gap،
-فریز نقدشوندگی) عمداً همان‌قدر محافظه‌کار است که در audit تأیید شد.
+فریز نقدشوندگی) عمداً همان قدر محافظه کار است که در audit تأیید شد.
 
 تفاوت کلیدی با run_momentum_only:
   • لایهٔ rotator: سیگنال MA200 + Drawdown-Guard (+ML اختیاری) تصمیم
-    Risk-On/Off می‌گیرد. در Risk-Off «نقد/نیمه‌سهام» به **طلا** منتقل می‌شود
-    نه اینکه سرمایه بی‌بازده بنشیند.
+    Risk-On/Off می گیرد. در Risk-Off «نقد/نیمه سهام» به **طلا** منتقل می شود
+    نه اینکه سرمایه بی بازده بنشیند.
 """
 from __future__ import annotations
 
@@ -35,16 +35,16 @@ def run_rotation_only(data: dict, years: list,
                       cost_multiplier: float = C.COST_MULTIPLIER,
                       freeze_prob: float = 0.0,
                       freeze_extra_delay: int = 0) -> dict:
-    """بک‌تست Multi-Asset Rotation — سوییچ سهام↔طلا در Risk-Off.
+    """بک تست Multi-Asset Rotation — سوییچ سهام↔طلا در Risk-Off.
 
     جریان:
       1. base_weights = تخصیص momentum (سهام/طلا/دلار) هر rebalance.
       2. لایه rotation (causal): MA200 + Drawdown-Guard (+ML اختیاری) →
-         Risk-Off ⇒ نقد/نیمه‌سهام به طلا منتقل می‌شود (به‌جای نقد ماندن).
+         Risk-Off ⇒ نقد/نیمه سهام به طلا منتقل می شود (به جای نقد ماندن).
       3. لایه risk (vol-target + dd-guard) روی وزن نهایی.
       4. اجرا با تأخیر open T+1 + هزینه + فریز نقدشوندگی.
 
-    use_ml=True امتیاز‌های ML را هم می‌گیرد (کندتر). پیش‌فرض False = سریع،
+    use_ml=True امتیاز های ML را هم می گیرد (کندتر). پیش فرض False = سریع،
     مبتنی بر MA200 + momentum.
     """
     from risk import RiskOverlay
@@ -53,7 +53,7 @@ def run_rotation_only(data: dict, years: list,
     test_idx = px.index[px.index.year.isin(years)]
     rng = np.random.default_rng(C.RANDOM_SEED)
 
-    # ---- امتیاز‌های ML (اختیاری، walk-forward) ----
+    # ---- امتیاز های ML (اختیاری، walk-forward) ----
     ml_scores = None
     if use_ml:
         from ml_models import walkforward_scores

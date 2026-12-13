@@ -180,4 +180,4 @@ def test_no_untranslated_quotation_in_notes(tmp_path):
     with db.connect(con_path) as con:
         dto = analysis.build_simple(con)
     assert "quotation" not in dto["what_if"]["note"]
-    assert "نقل\u200cقول" in dto["what_if"]["note"]
+    assert "نقل قول" in dto["what_if"]["note"]

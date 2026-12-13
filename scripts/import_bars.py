@@ -62,7 +62,7 @@ def _canonical_columns(df: pd.DataFrame) -> pd.DataFrame:
                if c not in out.columns]
     if missing:
         raise BatchError(
-            f"ستون‌های لازم پیدا نشد: {missing}. ستون‌های پذیرفته‌شده: "
+            f"ستون های لازم پیدا نشد: {missing}. ستون های پذیرفته شده: "
             f"DateTime/Date, Symbol, Open, High, Low, Close, Volume, TradeCount")
     if "Symbol" not in out.columns:
         raise BatchError("ستون Symbol لازم است (یا یک فایل برای هر نماد بدهید)")
@@ -88,7 +88,7 @@ def read_batch(path: Path | str) -> pd.DataFrame:
         elif suffix == ".json":
             df = pd.DataFrame(json.loads(p.read_text(encoding="utf-8")))
         else:
-            raise BatchError(f"پسوند پشتیبانی نمی‌شود: {suffix}")
+            raise BatchError(f"پسوند پشتیبانی نمی شود: {suffix}")
     except BatchError:
         raise
     except Exception as exc:                                        # noqa: BLE001
@@ -216,7 +216,7 @@ def import_frame(df: pd.DataFrame, *, bars_dir: Path | str | None = None,
                           .sort_values("DateTime"))
                 if len(merged) < len(existing):
                     report.failed[sym] = (
-                        f"ادغام انبار را کوچک می‌کرد ({len(existing)} → {len(merged)})")
+                        f"ادغام انبار را کوچک می کرد ({len(existing)} → {len(merged)})")
                     continue
                 final, kind = merged, "merged"
             else:
@@ -240,7 +240,7 @@ def main(argv: list[str] | None = None) -> int:
     import sys
 
     ap = argparse.ArgumentParser(
-        description="افزودن نمادها به انبار از یک فایل دسته‌ای")
+        description="افزودن نمادها به انبار از یک فایل دسته ای")
     ap.add_argument("file", nargs="?", default=None,
                     help="CSV / Parquet / Excel / JSON با ستون Symbol")
     ap.add_argument("--bars-dir", default=None)
@@ -272,9 +272,9 @@ def main(argv: list[str] | None = None) -> int:
         if rep.added:
             print(f"  افزوده ({len(rep.added)}): {'، '.join(rep.added)}")
         if rep.merged:
-            print(f"  ادغام‌شده ({len(rep.merged)}): {'، '.join(rep.merged)}")
+            print(f"  ادغام شده ({len(rep.merged)}): {'، '.join(rep.merged)}")
         if rep.skipped:
-            print(f"  رد‌شده ({len(rep.skipped)}):")
+            print(f"  رد شده ({len(rep.skipped)}):")
             for k, v in rep.skipped.items():
                 print(f"    {k}: {v}")
         if rep.failed:

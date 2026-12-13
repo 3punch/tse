@@ -66,10 +66,10 @@ def _universe() -> list[str]:
     """
     return product_universe()
 
-NOTICE = ("داده از انبار محلی خوانده می‌شود و ممکن است کهنه باشد؛ تاریخ هر ردیف "
-          "کنارش آمده است. هیچ‌کدام از این خروجی‌ها توصیهٔ خرید یا فروش نیست.")
+NOTICE = ("داده از انبار محلی خوانده می شود و ممکن است کهنه باشد؛ تاریخ هر ردیف "
+          "کنارش آمده است. هیچ کدام از این خروجی ها توصیهٔ خرید یا فروش نیست.")
 DISCLAIMER = ("ابزار رصد و انضباط شخصی است، نه سرویس سیگنال. سفارش واقعی ثبت "
-              "نمی‌شود و سود تضمین نمی‌شود.")
+              "نمی شود و سود تضمین نمی شود.")
 
 
 # --------------------------------------------------------------------------
@@ -379,8 +379,8 @@ def api_alert_rules_get():
         "ok": True,
         "rules": [r.to_dict() for r in rules],
         "kinds": alerts_mod.catalogue(),
-        "notice": ("هشدارها قاعده‌های خودت را می‌سنجند. ما هیچ سطح قیمتی "
-                   "پیشنهاد نمی‌کنیم."),
+        "notice": ("هشدارها قاعده های خودت را می سنجند. ما هیچ سطح قیمتی "
+                   "پیشنهاد نمی کنیم."),
     })
 
 
@@ -457,7 +457,7 @@ def api_alert_evaluate(persist: bool = False):
         "items": [a.to_dict() for a in fired],
         "count": len(fired),
         "failures": failures,
-        "notice": ("اگر هشداری نیست یعنی هیچ‌کدام از شرط‌های خودت برقرار نشده؛ "
+        "notice": ("اگر هشداری نیست یعنی هیچ کدام از شرط های خودت برقرار نشده؛ "
                    "این به معنی امن بودن بازار نیست."),
     })
 
@@ -556,7 +556,7 @@ def _greg_date(value: str, field: str) -> date:
     if not 1900 <= day.year <= 2100:
         raise HTTPException(
             status_code=422,
-            detail=f"{field} باید تاریخ میلادی باشد؛ {value} خارج از بازهٔ پشتیبانی‌شده است")
+            detail=f"{field} باید تاریخ میلادی باشد؛ {value} خارج از بازهٔ پشتیبانی شده است")
     return day
 
 
@@ -601,7 +601,7 @@ def api_calendar_month(year: int | None = None, month: int | None = None):
     jm = int(month or jm)
     if not (1390 <= jy <= 1420 and 1 <= jm <= 12):
         raise HTTPException(status_code=422,
-                            detail="سال یا ماه جلالی خارج از بازهٔ پشتیبانی‌شده است")
+                            detail="سال یا ماه جلالی خارج از بازهٔ پشتیبانی شده است")
     weeks = [[_cal_cell(d) for d in week] for week in c.month_grid(jy, jm)]
     return JSONResponse({
         "ok": True,
@@ -616,7 +616,7 @@ def api_calendar_month(year: int | None = None, month: int | None = None):
             "data_gaps": sum(1 for w in weeks for d in w
                              if not d.get("empty") and d.get("reason") == "no_data"),
         },
-        "notice": "روزهای آینده پیش‌بینی تقویم است، نه تأیید بورس.",
+        "notice": "روزهای آینده پیش بینی تقویم است، نه تأیید بورس.",
     })
 
 
@@ -742,7 +742,7 @@ def api_calendar_plan(horizon: int = 10, start: str | None = None):
         "calendar_days": (session - begin).days,
         "starts_today": begin == now.date(),
         "holidays": inside,
-        "notice": "روزهای آینده پیش‌بینی تقویم است؛ تعطیلی اضطراری را شامل نمی‌شود.",
+        "notice": "روزهای آینده پیش بینی تقویم است؛ تعطیلی اضطراری را شامل نمی شود.",
     })
 
 
@@ -759,7 +759,7 @@ def api_calendar_audit():
     rec = cal.observed()
     if not rec:
         return JSONResponse({"ok": False, "degraded": True,
-                             "notice": "تقویم مشاهده‌شده ساخته نشده است."})
+                             "notice": "تقویم مشاهده شده ساخته نشده است."})
     summary = rec.get("summary") or {}
     return JSONResponse({
         "ok": True,
@@ -768,8 +768,8 @@ def api_calendar_audit():
         "summary": summary,
         "unexplained_closures": (rec.get("unexplained_closures") or [])[:60],
         "open_on_holiday": rec.get("open_on_holiday") or {},
-        "notice": ("تقویم فقط می‌گوید روز می‌تواند باز باشد؛ تعطیلی‌های "
-                   "داغ‌دار و اضطراری در داده دیده می‌شود، نه در تقویم."),
+        "notice": ("تقویم فقط می گوید روز می تواند باز باشد؛ تعطیلی های "
+                   "داغ دار و اضطراری در داده دیده می شود، نه در تقویم."),
     })
 
 
@@ -822,7 +822,7 @@ def api_capital_actions_symbol(symbol: str, limit: int = 50):
     sym = _require_symbol(symbol)
     closes, moves = jmod._adjusted_closes(BARS_DIR, sym)
     if not closes:
-        raise HTTPException(status_code=404, detail="داده‌ای برای این نماد نیست")
+        raise HTTPException(status_code=404, detail="داده ای برای این نماد نیست")
     splits = [m for m in moves if m.is_split]
     return JSONResponse({
         "ok": True,
@@ -834,8 +834,8 @@ def api_capital_actions_symbol(symbol: str, limit: int = 50):
         "unexplained": [m.as_dict() for m in moves if not m.is_split][:20],
         "comparable": len(splits) == 0,
         "notice": (
-            "قیمت‌های این نماد در طول زمان قابل مقایسه نیستند مگر با تعدیل افزایش سرمایه."
+            "قیمت های این نماد در طول زمان قابل مقایسه نیستند مگر با تعدیل افزایش سرمایه."
             if splits else
-            "هیچ افزایش سرمایه‌ای در این بازه تشخیص داده نشد؛ قیمت‌ها قابل مقایسه‌اند."
+            "هیچ افزایش سرمایه ای در این بازه تشخیص داده نشد؛ قیمت ها قابل مقایسه اند."
         ),
     })

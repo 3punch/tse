@@ -34,7 +34,7 @@ def test_benchmark_detail_is_display_only(monkeypatch):
     assert d["is_benchmark"] is True
     assert d["tradability"] == "benchmark"
     assert d["exchange_events"] == [] and d["decisions"] == []
-    assert d["profile"]["sector"] == "کالای سرمایه‌ای"
+    assert d["profile"]["sector"] == "کالای سرمایه ای"
 
 
 def test_gold_is_18k_gram_series():

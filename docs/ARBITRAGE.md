@@ -4,7 +4,7 @@
 
 ## ورودی
 
-فایل پیش‌فرض: `runtime_config/arbitrage_input.json`
+فایل پیش فرض: `runtime_config/arbitrage_input.json`
 
 ```json
 {
@@ -30,9 +30,9 @@
 }
 ```
 
-قیمت‌ها و حجم‌ها به **ریال** هستند. `as_of` باید دارای offset باشد؛ دادهٔ قدیمی‌تر از ۵ دقیقه معتبر نیست.
+قیمت ها و حجم ها به **ریال** هستند. `as_of` باید دارای offset باشد؛ دادهٔ قدیمی تر از ۵ دقیقه معتبر نیست.
 
-## فرمول‌ها
+## فرمول ها
 
 - ETF: `gap = (market_price - nav) / nav × 100`
 - طلا: `fair_995 = free_market_18k × 995 / 750`
@@ -43,7 +43,7 @@
 
 - ETF: `|gap| > 2%` و `volume_irr > 10,000,000,000`
 - طلا: `net > 1.5%` و `ime_volume_irr > 10,000,000,000`
-- دادهٔ کهنه‌تر از ۵ دقیقه → `STALE_DATA` و `opportunity=false`
+- دادهٔ کهنه تر از ۵ دقیقه → `STALE_DATA` و `opportunity=false`
 - همیشه `PRICE_LIMIT_RISK`؛ در جهت فروش `SHORT_SELLING_LIMITED`
 - حجم کم → `LOW_LIQUIDITY`
 
@@ -55,13 +55,13 @@
 - `ime-mcp` → `ime_certificates` برای قیمت و حجم گواهی شمش
 - `yfinance-ir` → `GOLD` برای قیمت ۱۸ عیار بازار آزاد و `USD` برای نمایش زمینه
 
-اگر یکی از منابع نبود، همان بخش با `DATA_UNAVAILABLE` علامت می‌خورد؛ عدد جایگزین ساخته نمی‌شود.
+اگر یکی از منابع نبود، همان بخش با `DATA_UNAVAILABLE` علامت می خورد؛ عدد جایگزین ساخته نمی شود.
 
 ## خروجی
 
-`GET /api/arbitrage/scan` آرایه‌ای از ردیف‌های ETF و طلا برمی‌گرداند؛ هر ردیف شامل `gap_percent`، `net_profit_percent`، `risk_flags` و `execution_notes` است.
+`GET /api/arbitrage/scan` آرایه ای از ردیف های ETF و طلا برمی گرداند؛ هر ردیف شامل `gap_percent`، `net_profit_percent`، `risk_flags` و `execution_notes` است.
 
-## بک‌تست بدون Lookahead
+## بک تست بدون Lookahead
 
 ```bash
 python scripts/arbitrage_backtest.py --kind etf --symbol عیار --z 2 --horizon 10 --cost 2.5
@@ -69,9 +69,9 @@ python scripts/arbitrage_backtest.py --kind ime --fund ime_fund_ayar --z 2 --hor
 ```
 
 - سیگنال در Close روز `t`؛ ورود در Close روز `t+1`؛ خروج در `t+1+horizon`.
-- سیگنال‌های هم‌پوشان حذف می‌شوند.
-- `cost_pct` از هر معامله کم می‌شود.
-- این بک‌تست **پروکسی** است (ETF/صندوق طلا در برابر طلای ۱۸ عیار)، نه NAV واقعی.
+- سیگنال های هم پوشان حذف می شوند.
+- `cost_pct` از هر معامله کم می شود.
+- این بک تست **پروکسی** است (ETF/صندوق طلا در برابر طلای ۱۸ عیار)، نه NAV واقعی.
 
 ## لاگ سیگنال زنده
 
@@ -80,10 +80,10 @@ python scripts/arbitrage_log.py
 python scripts/arbitrage_log.py --json
 ```
 
-خروجی در `runtime_config/arbitrage_signals.jsonl` اضافه می‌شود؛ اسکن تکراری دوباره ثبت نمی‌شود. خواندن آخرین ردیف‌ها:
+خروجی در `runtime_config/arbitrage_signals.jsonl` اضافه می شود؛ اسکن تکراری دوباره ثبت نمی شود. خواندن آخرین ردیف ها:
 
 ```bash
 GET /api/arbitrage/signals?limit=50
 ```
 
-این لاگ فقط برای ارزیابی و audit است؛ هیچ سفارشی در آن ثبت نمی‌شود.
+این لاگ فقط برای ارزیابی و audit است؛ هیچ سفارشی در آن ثبت نمی شود.

@@ -119,7 +119,7 @@ def verify(bundle: Path | str) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="بسته‌بندی انبار کندل‌ها برای آپلود")
+    ap = argparse.ArgumentParser(description="بسته بندی انبار کندل ها برای آپلود")
     ap.add_argument("--bars-dir", default=None)
     ap.add_argument("--out", default=None)
     ap.add_argument("--symbols", nargs="*", default=None)

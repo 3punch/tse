@@ -1,15 +1,15 @@
 """
 allocator.py — تخصیص سبد مبتنی بر رژیم + momentum با مدیریت ریسک.
 ====================================================================
-این لایه بدون نیاز به پیش‌بینی، سبد را بر اساس سه اصل ساده نگه می‌دارد:
-  1. Momentum نسبی: دارایی با روند صعودی قوی‌تر وزن بیشتر.
-  2. Mean-variance tilt: در رژیم پرنوسان بورس، به طلا/دلار (پناهگاه‌های
-     ضدتورمی) خم می‌شویم.
-  3. Vol targeting + حد نقد: نوسان هدف و بافر نقد همی‌شه رعایت می‌شود.
+این لایه بدون نیاز به پیش بینی، سبد را بر اساس سه اصل ساده نگه می دارد:
+  1. Momentum نسبی: دارایی با روند صعودی قوی تر وزن بیشتر.
+  2. Mean-variance tilt: در رژیم پرنوسان بورس، به طلا/دلار (پناهگاه های
+     ضدتورمی) خم می شویم.
+  3. Vol targeting + حد نقد: نوسان هدف و بافر نقد همی شه رعایت می شود.
 
 این یک لایه «محافظ» است: حتی اگر ML و RL اشتباه کنند، این لایه سبد را
-از توزیع خودکار و پرخطر بازمی‌دارد. درس Phase-9 (risk overlay) این بود که
-کاهش Drawdown بدون از دست دادن بازده، عملی‌ترین ارزش افزوده است.
+از توزیع خودکار و پرخطر بازمی دارد. درس Phase-9 (risk overlay) این بود که
+کاهش Drawdown بدون از دست دادن بازده، عملی ترین ارزش افزوده است.
 """
 from __future__ import annotations
 
@@ -51,8 +51,8 @@ def regime_tilt(px_row: pd.Series, rets_tail: pd.DataFrame) -> Dict[str, float]:
 def momentum_scores(rets_tail: pd.DataFrame) -> Dict[str, float]:
     """امتیاز روند (cross-sectional) هر دارایی بر پایهٔ بازده تجمعی بلندمدت.
 
-    در بازار‌های روندی (ایران: طلا/دلار صعودی مستمر) روند بلندمدت قوی‌تر از
-    سیگنال کوتاه‌مدت کار می‌کند. امتیاز = بازده تجمعی ۶۰ روزه ÷ نوسان ۶۰ روزه
+    در بازار های روندی (ایران: طلا/دلار صعودی مستمر) روند بلندمدت قوی تر از
+    سیگنال کوتاه مدت کار می کند. امتیاز = بازده تجمعی ۶۰ روزه ÷ نوسان ۶۰ روزه
     (نسبت شارپ روند) — کیفیت روند، نه فقط شدت.
     """
     scores = {}
@@ -69,10 +69,10 @@ def momentum_scores(rets_tail: pd.DataFrame) -> Dict[str, float]:
 
 def momentum_weights(rets_tail: pd.DataFrame,
                      top_bias: float = C.MOM_TOP_BIAS) -> Dict[str, float]:
-    """سبد مبتنی بر روند: رتبه‌بندی momentum و وزن نرمال‌شده با تمایل به صدر.
+    """سبد مبتنی بر روند: رتبه بندی momentum و وزن نرمال شده با تمایل به صدر.
 
-    دارایی با بالاترین کیفیت روند وزن بیشتر می‌گیرد. اگر هیچ روندی مثبت
-    نباشد، سبد به سمت نقد/طلا (محافظ‌کار) می‌رود.
+    دارایی با بالاترین کیفیت روند وزن بیشتر می گیرد. اگر هیچ روندی مثبت
+    نباشد، سبد به سمت نقد/طلا (محافظ کار) می رود.
     """
     scores = momentum_scores(rets_tail)
     tradable = [C.ASSET_TSE, C.ASSET_GOLD, C.ASSET_USD]
@@ -87,19 +87,19 @@ def momentum_weights(rets_tail: pd.DataFrame,
 
 def normalize_weights(w: Dict[str, float], cash_buffer: float = C.CASH_BUFFER,
                       max_per_asset: float = 0.70) -> Dict[str, float]:
-    """نرمال‌سازی وزن‌ها: سقف هر دارایی، بافر نقد، جمع = ۱.
+    """نرمال سازی وزن ها: سقف هر دارایی، بافر نقد، جمع = ۱.
 
-    الگوریتم resistant: ابتدا بافر نقد را کنار می‌گذارد، بقیه را نرمال و
-    سپس سقف هر دارایی را اعمال می‌کند. اگر سقف نقض شود، مابه‌التآفیر به
-    دارایی‌های زیرسقف و در نهایت نقد منتقل می‌شود تا جمع ۱ حفظ شود و هیچ
-    دارایی از سقف نگذرد. همی‌شه همهٔ C.ASSETS در خروجی هستند.
+    الگوریتم resistant: ابتدا بافر نقد را کنار می گذارد، بقیه را نرمال و
+    سپس سقف هر دارایی را اعمال می کند. اگر سقف نقض شود، مابه التآفیر به
+    دارایی های زیرسقف و در نهایت نقد منتقل می شود تا جمع ۱ حفظ شود و هیچ
+    دارایی از سقف نگذرد. همی شه همهٔ C.ASSETS در خروجی هستند.
     """
     w = {a: max(0.0, float(w.get(a, 0.0))) for a in C.ASSETS}
 
     # 1) بافر نقد را قفل کن
     w[C.ASSET_CASH] = max(w[C.ASSET_CASH], cash_buffer)
 
-    # 2) بقیهٔ دارایی‌ها را به بازهٔ (۱ - بافر نقد) نرمال کن
+    # 2) بقیهٔ دارایی ها را به بازهٔ (۱ - بافر نقد) نرمال کن
     invest = 1.0 - w[C.ASSET_CASH]
     tradable = [a for a in C.ASSETS if a != C.ASSET_CASH]
     s = sum(w[a] for a in tradable)
@@ -111,7 +111,7 @@ def normalize_weights(w: Dict[str, float], cash_buffer: float = C.CASH_BUFFER,
     w = {a: (w[C.ASSET_CASH] if a == C.ASSET_CASH else w[a] / s * invest)
          for a in C.ASSETS}
 
-    # 3) اعمال سقف با انتقال مابه‌التآفیر (چند گذر تا تثبیت)
+    # 3) اعمال سقف با انتقال مابه التآفیر (چند گذر تا تثبیت)
     for _ in range(10):
         excess = sum(w[a] - max_per_asset for a in tradable
                      if w[a] > max_per_asset)
@@ -120,7 +120,7 @@ def normalize_weights(w: Dict[str, float], cash_buffer: float = C.CASH_BUFFER,
         for a in tradable:
             if w[a] > max_per_asset:
                 w[a] = max_per_asset
-        # مابه‌التآفیر را به سهم пропорسی بین دارایی‌های زیرسقف و نقد بده
+        # مابه التآفیر را به سهم пропорسی بین دارایی های زیرسقف و نقد بده
         room = sum(max_per_asset - w[a] for a in tradable if w[a] < max_per_asset)
         if room > 1e-9:
             for a in tradable:

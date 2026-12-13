@@ -1,18 +1,18 @@
 """
-portfolio_allocator.py — تخصیص سبد ۵-دقیقه‌ای (All-in vs Top-K).
+portfolio_allocator.py — تخصیص سبد ۵-دقیقه ای (All-in vs Top-K).
 =======================================================================
  ورودی: skor هر سهم از model_training + regime conviction.
- خروجی: وزن‌های دارایی‌ها (۲۰ سهم + طلا + دلار + نقد) برای هر نوبت t.
+ خروجی: وزن های دارایی ها (۲۰ سهم + طلا + دلار + نقد) برای هر نوبت t.
 
 دو حالت تخصیص:
   ۱. «All-in»: اگر اعتماد به رژیم و sku سهم برتر بالا باشد → ۱۰۰٪ در سهم واحد
-     (با احترام به سقف هر دارایی و محدودیت قیمت‌محدود).
-  ۲. «Top-K توزیع‌شده»: در غیر این صورت → وزنNERمَی normalization بر اساس skor
+     (با احترام به سقف هر دارایی و محدودیت قیمت محدود).
+  ۲. «Top-K توزیع شده»: در غیر این صورت → وزنNERمَی normalization بر اساس skor
      روی K سهم برتر، بقیه به طلا/دلار/نقد.
 
-محدودیت‌ها:
+محدودیت ها:
   • Damaneh Nosan: سهم در سقف→خريذ ممنوع؛ در کف→فروش ممنوع.
-  • بافر نقد: حداقل CASH_BUFFER همی‌شه حفظ شود.
+  • بافر نقد: حداقل CASH_BUFFER همی شه حفظ شود.
   • حداکثر وزن هر سهم: MAX_POSITION_PER_STOCK.
 """
 from __future__ import annotations
@@ -25,12 +25,12 @@ import pandas as pd
 import config_5m as C
 
 # ---------------------------------------------------------------------------
-# کمک‌افزار‌ها
+# کمک افزار ها
 # ---------------------------------------------------------------------------
 def _normalize_weights(w: Dict[str, float],
                        cash_buffer: float = C.CASH_BUFFER,
                        max_per_asset: float = C.MAX_POSITION_PER_STOCK) -> Dict[str, float]:
-    """نرمال‌سازی وزن‌ها: جمع=۱، غیرمنفی، سقف هر دارایی، بافر نقد."""
+    """نرمال سازی وزن ها: جمع=۱، غیرمنفی، سقف هر دارایی، بافر نقد."""
     w = {a: max(0.0, float(w.get(a, 0.0))) for a in C.ASSETS_5M}
     w[C.ASSET_CASH] = max(w[C.ASSET_CASH], cash_buffer)
 
@@ -44,7 +44,7 @@ def _normalize_weights(w: Dict[str, float],
     w = {a: (w[C.ASSET_CASH] if a == C.ASSET_CASH else w[a] / s * invest)
          for a in C.ASSETS_5M}
 
-    # اعمال سقف با مابه‌الت�off trasfer
+    # اعمال سقف با مابه الت�off trasfer
     for _ in range(10):
         excess = sum(w[a] - max_per_asset for a in tradable if w[a] > max_per_asset)
         if excess <= 1e-12:
@@ -67,7 +67,7 @@ def _apply_price_limit_constraints(w: Dict[str, float],
                                    up_limit: pd.DataFrame,
                                    down_limit: pd.DataFrame,
                                    dt: pd.Timestamp) -> Dict[str, float]:
-    """حذف/کاهش وزن سهم‌هایی در قیمت‌محدود (Damaneh Nosan)."""
+    """حذف/کاهش وزن سهم هایی در قیمت محدود (Damaneh Nosan)."""
     out = dict(w)
     for sym in C.STOCK_SYMBOLS:
         if sym not in out:
@@ -79,16 +79,16 @@ def _apply_price_limit_constraints(w: Dict[str, float],
         if dt in down_limit.index and sym in down_limit.columns:
             is_dl = bool(down_limit.loc[dt, sym])
         if is_ul:
-            # سقف: نمی‌توان خرید کرد، فقط فروش → وزن را به半 کاهش و بقیه به نقد
+            # سقف: نمی توان خرید کرد، فقط فروش → وزن را به半 کاهش و بقیه به نقد
             out[sym] = out[sym] * 0.5
             out[C.ASSET_CASH] = out.get(C.ASSET_CASH, 0.0) + out[sym] * 0.5
         elif is_dl:
-            # کف: نمی‌توان فروش کرد → وزن حفظ شود (locked)
+            # کف: نمی توان فروش کرد → وزن حفظ شود (locked)
             pass
     return out
 
 # ---------------------------------------------------------------------------
-# فاز ۲ — کمک‌افزار‌های ریسک-آف و انتخاب سهام
+# فاز ۲ — کمک افزار های ریسک-آف و انتخاب سهام
 # ---------------------------------------------------------------------------
 def risk_off_equity_fraction(regime_info: Tuple[float, float, float],
                              sensitivity: float | None = None) -> float:
@@ -97,12 +97,12 @@ def risk_off_equity_fraction(regime_info: Tuple[float, float, float],
       equity_frac = 1 − clip((p_bear − p_bull) / sensitivity, 0, 1)
 
       • رژیم نزولیِ با-اعتماد (p_bear ≫ p_bull) → ۰  → کل ریسک-آف:
-        سبد طلا/دلار/نقد به‌جای نقدِ صرف (طلا در ۲۰۲۴–۲۵ +۴۲۴٪ بود).
+        سبد طلا/دلار/نقد به جای نقدِ صرف (طلا در ۲۰۲۴–۲۵ +۴۲۴٪ بود).
       • «خنثیِ پر-ریسک» (p_bear > p_bull حتی اگر p_neutral بیشترین باشد)
-        → کسری از ریسک-آف به‌صورت پیوسته.
+        → کسری از ریسک-آف به صورت پیوسته.
       • رژیم صعودی یا خنثیِ متوازن → ۱ → کل در سهام.
 
-    sensitivity: پارامتر sweep-پذیر (پیش‌فرض C.RISK_OFF_SENSITIVITY).
+    sensitivity: پارامتر sweep-پذیر (پیش فرض C.RISK_OFF_SENSITIVITY).
     """
     p_bear, _p_neutral, p_bull = regime_info
     sens = float(C.RISK_OFF_SENSITIVITY if sensitivity is None else sensitivity)
@@ -117,8 +117,8 @@ def _select_equity_weights(scores_row: pd.Series,
                            w_prev: Dict[str, float] | None,
                            switch_gap: float) -> Dict[str, float]:
     """
-    انتخاب سهم‌های سهامی (بدون نقد/طلا) — خروجی: {سهم: وزن} با جمع ≈ ۱.
-    اگر هیچ سهم مثبت/معتبری نباشد → {} (صداکننده کل سهم را به ریسک-آف می‌برد).
+    انتخاب سهم های سهامی (بدون نقد/طلا) — خروجی: {سهم: وزن} با جمع ≈ ۱.
+    اگر هیچ سهم مثبت/معتبری نباشد → {} (صداکننده کل سهم را به ریسک-آف می برد).
     """
     p_bear, p_neutral, p_bull = regime_info
     symbols = list(scores_row.index)
@@ -130,7 +130,7 @@ def _select_equity_weights(scores_row: pd.Series,
     second_best = float(_rest.max()) if len(_rest) > 0 else -np.inf
     gap = best_score - second_best
 
-    # --- Switch-Gap (کنترل چرخش): سهم نگه‌داشته‌شده مگر اختلاف > switch_gap ---
+    # --- Switch-Gap (کنترل چرخش): سهم نگه داشته شده مگر اختلاف > switch_gap ---
     if w_prev:
         _held = [s for s in C.STOCK_SYMBOLS
                  if s in scores_row.index and w_prev.get(s, 0.0) > 0.01]
@@ -201,13 +201,13 @@ def allocate_weights(scores_row: pd.Series,
     top_k : int
         تعداد سهم در حالت top-k.
     liq_mask : pd.Series | None
-        فاز ۲ — ماسک نقدشوندگی همین نوبت (index=symbols). False = سهم کم‌معامله
-        کلاً از رتبه‌بندی حذف می‌شود (before generating rank scores).
+        فاز ۲ — ماسک نقدشوندگی همین نوبت (index=symbols). False = سهم کم معامله
+        کلاً از رتبه بندی حذف می شود (before generating rank scores).
     """
     p_bear, p_neutral, p_bull = regime_info
     symbols = list(scores_row.index)
 
-    # --- فاز ۲ — فیلتر نقدشوندگی: سهم کم‌معامله وارد رتبه‌بندی نمی‌شود ---
+    # --- فاز ۲ — فیلتر نقدشوندگی: سهم کم معامله وارد رتبه بندی نمی شود ---
     if liq_mask is not None and len(liq_mask) > 0:
         mask = liq_mask.reindex(symbols).fillna(False).astype(bool)
         scores_row = scores_row.where(mask, 0.0)
@@ -225,27 +225,27 @@ def allocate_weights(scores_row: pd.Series,
         eq_w = _select_equity_weights(scores_row, regime_info, mode=mode,
                                       top_k=top_k, w_prev=w_prev,
                                       switch_gap=switch_gap)
-    # اگر سهم معتبری انتخاب نشد → کل سهم سهام نیز به ریسک-آف می‌رود
+    # اگر سهم معتبری انتخاب نشد → کل سهم سهام نیز به ریسک-آف می رود
     eq_used = equity_frac if eq_w else 0.0
     for s, v in eq_w.items():
         raw_w[s] = v * eq_used * investable
 
-    # --- فاز ۲ — سبد ریسک-آف: طلا/دلار/نقد به‌جای نقدِ صرف در رژیم نزولی ---
+    # --- فاز ۲ — سبد ریسک-آف: طلا/دلار/نقد به جای نقدِ صرف در رژیم نزولی ---
     ro_budget = investable * (1.0 - eq_used)
     for a, frac in C.RISK_OFF_SPLIT.items():
         if a in raw_w:
             raw_w[a] += ro_budget * float(frac)
 
-    # --- اعمال محدودیت قیمت‌محدود ---
+    # --- اعمال محدودیت قیمت محدود ---
     w_limited = _apply_price_limit_constraints(raw_w, up_limit, down_limit, dt)
 
-    # --- نرمال‌سازی نهایی ---
+    # --- نرمال سازی نهایی ---
     w_final = _normalize_weights(w_limited, cash_buffer=cash_buffer,
                                  max_per_asset=C.MAX_POSITION_PER_STOCK)
     return w_final
 
 # ---------------------------------------------------------------------------
-# Walker: تخصیص برای همه نوبت‌های آزمون
+# Walker: تخصیص برای همه نوبت های آزمون
 # ---------------------------------------------------------------------------
 def allocate_walkforward(scores: pd.DataFrame,
                          regime_probs: pd.DataFrame | None,
@@ -260,8 +260,8 @@ def allocate_walkforward(scores: pd.DataFrame,
                          risk_off_sensitivity: float | None = None) -> pd.DataFrame:
     """
     تخصیص وزن برای هر نوبت در scores.index.
-    فاز ۲: liq_mask (index=time, columns=symbols) → حذف سهم‌های کم‌معامله
-    از رتبه‌بندی در همان نوبت.
+    فاز ۲: liq_mask (index=time, columns=symbols) → حذف سهم های کم معامله
+    از رتبه بندی در همان نوبت.
     بازگشت: DataFrame index=time, columns=assets.
     """
     assets = list(C.ASSETS_5M)

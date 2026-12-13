@@ -151,7 +151,7 @@ def test_market_summary_says_it_is_not_a_forecast(client):
     assert r.status_code == 200
     body = r.json()
     assert body["summary"]["ok"] is True
-    assert "پیش‌بینی" in body["summary"]["notice"]
+    assert "پیش بینی" in body["summary"]["notice"]
 
 
 # --------------------------------------------------------------------------

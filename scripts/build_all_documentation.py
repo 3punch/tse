@@ -208,14 +208,14 @@ article blockquote{{border-right:3px solid var(--accent);margin:10px 0;padding:6
 <main>
 <div class="cover">
 <h1>ALL DOCUMENTATION — TSE Research</h1>
-<p class="lead">تولیدشده در {date.today().isoformat()} از کامیت <code>{HEAD}</code>. منابع اصلی همان فایل‌های داخل مخزناند؛ این نسخه فقط یک بستهٔ خواندنی و قابلجستجو است.</p>
+<p class="lead">تولیدشده در {date.today().isoformat()} از کامیت <code>{HEAD}</code>. منابع اصلی همان فایل های داخل مخزناند؛ این نسخه فقط یک بستهٔ خواندنی و قابلجستجو است.</p>
 <div class="kpis">
 <div class="kpi"><b>{len(md_order)}</b> سند Markdown یکتا</div>
 <div class="kpi"><b>{len(html_order)}</b> سند HTML یکتا</div>
 <div class="kpi"><b>{len(md_files)}</b> مسیر Markdown منبع</div>
 <div class="kpi"><b>{len(html_files)}</b> مسیر HTML منبع</div>
 </div>
-<p class="note">اسنادی که محتوای یکسان داشتند، یکبار آمدهاند و مسیر‌های تکراریشان در بالای همان بخش فهرست شدهاند. لینک‌های داخلی به اسناد موجود در همین فایل بازنویسی شدند.</p>
+<p class="note">اسنادی که محتوای یکسان داشتند، یکبار آمدهاند و مسیر های تکراریشان در بالای همان بخش فهرست شدهاند. لینک های داخلی به اسناد موجود در همین فایل بازنویسی شدند.</p>
 </div>
 {''.join(sections)}
 </main>

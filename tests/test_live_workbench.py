@@ -133,10 +133,10 @@ def test_ambiguous_ticker_without_market_context_is_weak():
 
 
 def test_ticker_inside_a_longer_word_does_not_match():
-    # "خودرو‌های" must not become the ticker خودرو: this is the boundary rule
+    # "خودرو های" must not become the ticker خودرو: this is the boundary rule
     # that stopped 12 false شتران dateline events in the original extractor.
     assert all(h["symbol"] != "خودرو"
-               for h in symbols.link("خودرو‌های برقی در تهران عرضه شد"))
+               for h in symbols.link("خودرو های برقی در تهران عرضه شد"))
 
 
 def test_ambiguous_ticker_with_market_context_is_strict():

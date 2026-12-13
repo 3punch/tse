@@ -211,7 +211,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const clipped = sentenceCut('جملهٔ اول تمام شد. جملهٔ دوم ناتمام ماند');
   const typo = faTypography('نمادها,فولاد پیش تنظیم');
   const typo2 = faTypography('رصداند؛هیچ ۱۴۰۵سال نقل قول');
-  const typo3 = faTypography('نمادهای پوشششده ذخیرهشده');
+  const typo3 = faTypography('نماد های پوشش شده ذخیره شده');
   console.log('DASHSMIM analysis=' + analysis.length + ' profile=' + profile.length + ' symnews=' + symbolNews.length + ' price=' + price.length +
               ' league=' + league.length + ' sens=' + sens.length +
               ' flow=' + flow.length + ' book=' + book.length +
@@ -219,10 +219,10 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
               ' supervisor=' + supervisor.length + ' visual=' + visual.length +
               ' news=' + news.length + ' codal=' + codal.length +
               ' num=' + (num.startsWith(LRI) && num.endsWith(PDI) ? 'ok' : 'bad') +
-              ' typo=' + ((typo.includes('\u200c') && typo.includes('، ') &&
+              ' typo=' + ((typo.includes('پیش تنظیم') && typo.includes('، ') &&
                 typo2.includes('؛ ') && typo2.includes('۱۴۰۵ سال') &&
-                typo2.includes('نقل\u200cقول') &&
-                typo3.includes('پوشش\u200cشده') && typo3.includes('ذخیره\u200cشده'))
+                typo2.includes('نقل قول') &&
+                typo3.includes('پوشش شده') && typo3.includes('ذخیره شده'))
                 ? 'ok' : 'bad') +
               ' clip=' + (clipped.endsWith('.') ? 'ok' : 'bad') +
               ' errors=' + errors.length);
@@ -272,7 +272,7 @@ def test_dashboard_markup_and_ids_are_present():
             font = (ROOT / "live" / "static" / "fonts" /
                     f"vazirmatn-{subset}-{weight}.woff2")
             assert font.is_file() and font.stat().st_size > 10_000
-    assert "\u200c" in html and "\u200c" in js   # نیمفاصله in UI text
+    assert "\u200c" not in html and "\u200c" not in js   # no half-space in UI text
     for view in ("analysis", "charts", "market", "sandbox", "news"):
         assert 'id="section-' + view + '"' in html
         assert 'data-view="' + view + '"' in html

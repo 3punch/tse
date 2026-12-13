@@ -138,5 +138,5 @@ def check_alerts() -> dict:
         "ok": True, "view": "alerts", "items": items,
         "triggered_count": sum(1 for x in items if x["triggered"] is True),
         "unknown_count": sum(1 for x in items if x["triggered"] is None),
-        "notice": "هشدارها فقط نمایشی‌اند و هیچ سفارشی ایجاد نمی‌کنند.",
+        "notice": "هشدارها فقط نمایشی اند و هیچ سفارشی ایجاد نمی کنند.",
     }

@@ -38,13 +38,13 @@ def _client(payload_by_path: dict):
 
 def test_discovery_finds_a_list_and_ranks_by_traded_value():
     payload = {"indexBff": {"indexPortfolio": [
-        {"lVal30": "کم‌معامله", "insCode": "1", "qTotCap": 100},
+        {"lVal30": "کم معامله", "insCode": "1", "qTotCap": 100},
         {"lVal30": "پرمعامله", "insCode": "2", "qTotCap": 9_000},
         {"lVal30": "میانه", "insCode": "3", "qTotCap": 500},
     ]}}
     res = fu.discover(client=_client({"Index": payload}))
     assert res["ok"] is True
-    assert [r["symbol"] for r in res["rows"]] == ["پرمعامله", "میانه", "کم‌معامله"]
+    assert [r["symbol"] for r in res["rows"]] == ["پرمعامله", "میانه", "کم معامله"]
     assert res["rows"][0]["ins_code"] == "2"
 
 

@@ -252,7 +252,7 @@ def test_a_symbol_with_no_store_is_not_consumed(bars):
 def test_an_empty_journal_is_not_conclusive():
     s = J.summary({"entries": []})
     assert s["verdict"] == "not_conclusive" and s["conclusive"] is False
-    assert "معامله نمی‌کند" in s["notice"]
+    assert "معامله نمی کند" in s["notice"]
 
 
 def test_a_small_sample_refuses_to_conclude(bars):
@@ -307,7 +307,7 @@ def test_get_journal_returns_summary_and_notice(client):
 def test_posting_a_decision_persists_it(client, jpath):
     r = client.post("/api/journal", json={
         "symbol": "فولاد", "action": "watch",
-        "reason": "برای پیگیری روند و نقدشوندگی ثبت می‌کنم"})
+        "reason": "برای پیگیری روند و نقدشوندگی ثبت می کنم"})
     assert r.status_code == 200, r.text
     assert r.json()["entry"]["symbol"] == "فولاد"
     assert len(json.loads(jpath.read_text())["entries"]) == 1
@@ -332,7 +332,7 @@ def test_deleting_a_missing_entry_is_404(client):
 def test_delete_removes_the_row(client, jpath):
     posted = client.post("/api/journal", json={
         "symbol": "فولاد", "action": "watch",
-        "reason": "برای پیگیری روند و نقدشوندگی ثبت می‌کنم"}).json()
+        "reason": "برای پیگیری روند و نقدشوندگی ثبت می کنم"}).json()
     eid = posted["entry"]["id"]
     assert client.delete(f"/api/journal/{eid}").status_code == 200
     assert json.loads(jpath.read_text())["entries"] == []

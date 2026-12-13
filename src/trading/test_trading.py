@@ -1,12 +1,12 @@
 """
-test_trading.py — تست‌های صحت (pytest) برای موتور معاملات چند-دارایی.
+test_trading.py — تست های صحت (pytest) برای موتور معاملات چند-دارایی.
 ========================================================================
-این تست‌ها صحت ساختاری را تضمین می‌کنند (نه سودآوری):
-  • وزن‌ها همی‌شه جمع ۱ و غیرمنفی و با سقف.
-  • هزینهٔ گردش فقط روی تغییر وزن اعمال می‌شود.
-  • لایه ریسک در افت عمیق Exposure را کم می‌کند.
+این تست ها صحت ساختاری را تضمین می کنند (نه سودآوری):
+  • وزن ها همی شه جمع ۱ و غیرمنفی و با سقف.
+  • هزینهٔ گردش فقط روی تغییر وزن اعمال می شود.
+  • لایه ریسک در افت عمیق Exposure را کم می کند.
   • موتور داده causal است (هدف فقط آینده، ویژگی فقط گذشته).
-  • بک‌تست walk-forward هرگز به داده آینده نگاه نمی‌کند.
+  • بک تست walk-forward هرگز به داده آینده نگاه نمی کند.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from backtester import perf_stats, combine_weights, ml_scores_to_weights
 
 
 # --------------------------------------------------------------------------
-# تخصیص‌دهنده
+# تخصیص دهنده
 # --------------------------------------------------------------------------
 def test_normalize_sums_to_one_and_nonneg():
     w = A.normalize_weights({C.ASSET_TSE: 0.5, C.ASSET_GOLD: 0.5,
@@ -68,7 +68,7 @@ def test_risk_vol_target_scales_down_when_vol_high():
 
 
 # --------------------------------------------------------------------------
-# ترکیب وزن‌ها
+# ترکیب وزن ها
 # --------------------------------------------------------------------------
 def test_combine_weights_keeps_all_assets():
     w_ml = {C.ASSET_TSE: 0.5, C.ASSET_GOLD: 0.5}
@@ -109,10 +109,10 @@ def test_momentum_scores_rank_positive_trend_higher():
 # Execution delay (anti-look-ahead) — رگرسیون حسابرسی
 # --------------------------------------------------------------------------
 def test_execution_delay_zero_vs_one_differ(monkeypatch=None):
-    """اجرای صادقانه (delay=1) باید با اجرای خوش‌بینانه (delay=0) متفاوت باشد.
+    """اجرای صادقانه (delay=1) باید با اجرای خوش بینانه (delay=0) متفاوت باشد.
 
-    این تضمین می‌کند موتور واقعاً یک‌روز تأخیر می‌دهد و بازده همان روز سیگنال
-    را نمی‌گیرد. اگر روزی کسی تأخیر را حذف کند، این تست می‌شکند.
+    این تضمین می کند موتور واقعاً یک روز تأخیر می دهد و بازده همان روز سیگنال
+    را نمی گیرد. اگر روزی کسی تأخیر را حذف کند، این تست می شکند.
     """
     n = 260
     idx = pd.date_range("2022-01-01", periods=n, freq="D")
@@ -133,7 +133,7 @@ def test_execution_delay_zero_vs_one_differ(monkeypatch=None):
                            execution_delay=0)["equity"]
     d1 = run_momentum_only(fake, [2022], rebalance=20, use_risk=False,
                            execution_delay=1)["equity"]
-    # دو منحنی باید متفاوت باشند (تأخیر، بازده روز سیگنال را حذف می‌کند)
+    # دو منحنی باید متفاوت باشند (تأخیر، بازده روز سیگنال را حذف می کند)
     common = d0.index.intersection(d1.index)
     assert len(common) > 10
     diff = float((d0.reindex(common) - d1.reindex(common)).abs().max())
@@ -141,7 +141,7 @@ def test_execution_delay_zero_vs_one_differ(monkeypatch=None):
 
 
 def test_config_defaults_are_audit_safe():
-    """پیش‌فرض‌های config باید در حالت صدق‌آزمایی باشند (delay=1)."""
+    """پیش فرض های config باید در حالت صدق آزمایی باشند (delay=1)."""
     assert C.EXECUTION_DELAY == 1
     assert C.COST_MULTIPLIER == 1.0
     assert C.REBALANCE_DAYS >= 20          # کنترل هزینهٔ گردش
@@ -150,8 +150,8 @@ def test_config_defaults_are_audit_safe():
 def test_liquidity_freeze_reduces_return():
     """فریز نقدشوندگی باید بازده را کاهش دهد (اجرای دیرهنگام سیگنال).
 
-    اگر فریز اثری نداشته باشد، یعنی مدل بدترین‌حالتی که ادعا می‌کنیم
-    در واقع هیچ فریزی شبیه‌سازی نمی‌کند — این تست آن را می‌گیرد.
+    اگر فریز اثری نداشته باشد، یعنی مدل بدترین حالتی که ادعا می کنیم
+    در واقع هیچ فریزی شبیه سازی نمی کند — این تست آن را می گیرد.
     """
     import sys
     from pathlib import Path
@@ -177,7 +177,7 @@ def test_liquidity_freeze_reduces_return():
     with_freeze = run(fake, [2022], rebalance=15, use_risk=False,
                       execution_delay=1, cost_multiplier=2.0,
                       freeze_prob=0.5, freeze_extra_delay=3)
-    # با فریز، بازده باید کمتر یا مساوی باشد (سیگنال دیرتر اجرا می‌شود)
+    # با فریز، بازده باید کمتر یا مساوی باشد (سیگنال دیرتر اجرا می شود)
     assert with_freeze["stats"]["cum_pct"] <= no_freeze["stats"]["cum_pct"] + 1e-6
 
 # --------------------------------------------------------------------------
@@ -211,7 +211,7 @@ def test_rotator_risk_off_switches_tse_to_gold():
     off = rotator.risk_off_weights(base)
     assert off[C.ASSET_GOLD] > base[C.ASSET_GOLD]          # طلا بیشتر شد
     assert off[C.ASSET_TSE] < base[C.ASSET_TSE]            # سهام کمتر شد
-    # سهم کم‌شدهٔ TSE دقیقاً به طلا رفته (نه نقد) — نقد ثابت می‌ماند
+    # سهم کم شدهٔ TSE دقیقاً به طلا رفته (نه نقد) — نقد ثابت می ماند
     assert abs((base[C.ASSET_TSE] - off[C.ASSET_TSE])
                - (off[C.ASSET_GOLD] - base[C.ASSET_GOLD])) < 1e-9
     assert abs(off[C.ASSET_CASH] - base[C.ASSET_CASH]) < 1e-9
@@ -219,7 +219,7 @@ def test_rotator_risk_off_switches_tse_to_gold():
 
 
 def test_rotation_run_is_valid_and_reproducible():
-    """بک‌تست rotation: ساختار معتبر + تکرارپذیری + سوییچ طلا فعال."""
+    """بک تست rotation: ساختار معتبر + تکرارپذیری + سوییچ طلا فعال."""
     import sys
     from pathlib import Path
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -242,8 +242,8 @@ def test_rotation_gold_switch_helps_in_tse_crash():
     """در بازار نزولی بورس، سوییچ طلا باید حداقل به اندازهٔ حالت بدون سوییچ خوب باشد.
 
     منطق: وقتی TSE روند نزولی قوی دارد، Risk-Off باید سرمایه را از TSE
-    (که افت می‌کند) به GOLD (که صعودی/پایدار است) منتقل کند. اگر سوییچ
-    کاملاً بی‌اثر یا مضر باشد، این تست شکست می‌خورد.
+    (که افت می کند) به GOLD (که صعودی/پایدار است) منتقل کند. اگر سوییچ
+    کاملاً بی اثر یا مضر باشد، این تست شکست می خورد.
     """
     import sys
     from pathlib import Path

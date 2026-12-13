@@ -21,7 +21,7 @@ from live import arbitrage, arbitrage_log  # noqa: E402
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="ثبت سیگنال آربیتراژ در JSONL")
-    ap.add_argument("--scan-path", default="", help="مسیر اسنپ‌شات ورودی")
+    ap.add_argument("--scan-path", default="", help="مسیر اسنپ شات ورودی")
     ap.add_argument("--log-path", default="", help="مسیر فایل JSONL")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)

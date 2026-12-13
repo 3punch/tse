@@ -354,5 +354,5 @@ def summary(frame: pd.DataFrame) -> dict:
                 if "open_is_prev_close" in f.columns else None),
         },
         "sessions": int(len(f)),
-        "notice": ("اندیکاتورها توصیف وضعیت‌اند، نه سیگنال خرید یا فروش."),
+        "notice": ("اندیکاتورها توصیف وضعیت اند، نه سیگنال خرید یا فروش."),
     }

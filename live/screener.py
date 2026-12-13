@@ -96,7 +96,7 @@ PRESETS: dict[str, Preset] = {
         ("dist_sma20", "dist_sma50", "di_spread", "adx14"),
     ),
     "coiled": Preset(
-        "coiled", "فشرده (نوسان جمع‌شده)",
+        "coiled", "فشرده (نوسان جمع شده)",
         "پهنای بولینگر در ۲۰ روز اخیر زیر ۷۰٪ میانهٔ ۶۰ روز — بازار در حال فشرده شدن",
         lambda r: (_num(r, "bb_width") is not None
                    and _num(r, "bb_width_ratio") is not None
@@ -105,7 +105,7 @@ PRESETS: dict[str, Preset] = {
     ),
     "liquidity_improving": Preset(
         "liquidity_improving", "نقدشوندگی رو به بهبود",
-        "سهم کندل بی‌معامله در ۵ روز اخیر کمتر از ده روز قبل از آن — معامله آسان‌تر شده",
+        "سهم کندل بی معامله در ۵ روز اخیر کمتر از ده روز قبل از آن — معامله آسان تر شده",
         lambda r: (_num(r, "flat_recent5") is not None
                    and _num(r, "flat_prior10") is not None
                    and _num(r, "flat_recent5") < _num(r, "flat_prior10") * 0.8),
@@ -113,7 +113,7 @@ PRESETS: dict[str, Preset] = {
     ),
     "liquidity_worsening": Preset(
         "liquidity_worsening", "نقدشوندگی رو به وخامت",
-        "سهم کندل بی‌معامله ۲۰٪ بیشتر از ده روز قبل — خروج سخت‌تر شده",
+        "سهم کندل بی معامله ۲۰٪ بیشتر از ده روز قبل — خروج سخت تر شده",
         lambda r: (_num(r, "flat_recent5") is not None
                    and _num(r, "flat_prior10") is not None
                    and _num(r, "flat_recent5") > _num(r, "flat_prior10") * 1.2),
@@ -136,7 +136,7 @@ PRESETS: dict[str, Preset] = {
     ),
     "near_low": Preset(
         "near_low", "نزدیک کف ۲۰ روزه",
-        "قیمت در پایین‌ترین ۱۰٪ بازهٔ ۲۰ روزه",
+        "قیمت در پایین ترین ۱۰٪ بازهٔ ۲۰ روزه",
         lambda r: (_num(r, "range_pos20") if _num(r, "range_pos20") is not None
                    else 1) <= 0.1, ("range_pos20",),
     ),
@@ -147,26 +147,26 @@ PRESETS: dict[str, Preset] = {
     ),
     "liquid": Preset(
         "liquid", "نقدشونده",
-        "کمتر از ۱۰٪ کندل بی‌معامله در ۲۰ روز — شرط لازم برای هر تصمیمی",
+        "کمتر از ۱۰٪ کندل بی معامله در ۲۰ روز — شرط لازم برای هر تصمیمی",
         lambda r: (_num(r, "flat_share20") is not None
                    and _num(r, "flat_share20") < 0.10),
         ("flat_share20",),
     ),
     "illiquid": Preset(
-        "illiquid", "کم‌نقدشونده (هشدار)",
-        "بیش از ۴۰٪ کندل بی‌معامله در ۲۰ روز — معامله و خروج پرهزینه",
+        "illiquid", "کم نقدشونده (هشدار)",
+        "بیش از ۴۰٪ کندل بی معامله در ۲۰ روز — معامله و خروج پرهزینه",
         lambda r: (_num(r, "flat_share20") is not None
                    and _num(r, "flat_share20") > 0.40),
         ("flat_share20",),
     ),
     "high_vol": Preset(
         "high_vol", "نوسان بالا",
-        "نوسان سالانه‌شدهٔ ۲۰ روز بالای ۴۵٪",
+        "نوسان سالانه شدهٔ ۲۰ روز بالای ۴۵٪",
         lambda r: (_num(r, "vol20") or 0) >= 0.45, ("vol20",),
     ),
     "low_vol": Preset(
         "low_vol", "نوسان پایین",
-        "نوسان سالانه‌شدهٔ ۲۰ روز زیر ۱۵٪",
+        "نوسان سالانه شدهٔ ۲۰ روز زیر ۱۵٪",
         lambda r: (_num(r, "vol20") if _num(r, "vol20") is not None
                    else 1) <= 0.15, ("vol20",),
     ),
@@ -313,15 +313,15 @@ def screen(rows: list[dict], *, preset: str | None = None,
         "counts": {"input": len(rows), "matched": len(kept),
                    "returned": min(len(kept), limit),
                    "excluded_for_missing_data": excluded_missing},
-        "notice": ("این فهرست فیلترهای صریح است، نه رتبه‌بندی یا توصیه. "
-                   "هیچ امتیاز ترکیبی ساخته نمی‌شود و مرتب‌سازی به انتخاب توست."),
+        "notice": ("این فهرست فیلترهای صریح است، نه رتبه بندی یا توصیه. "
+                   "هیچ امتیاز ترکیبی ساخته نمی شود و مرتب سازی به انتخاب توست."),
         # Every screener response carries the one caveat that changes how a
         # result should be read. Measured on فولاد: the open equals the previous
         # close on 71 % of 2021 sessions but 5 % of 2025's, so open-derived
         # fields are not comparable across eras.
-        "caveat": ("`open` در سال‌های ۲۰۲۱-۲۰۲۲ در بخش بزرگی از جلسات برابر قیمت "
+        "caveat": ("`open` در سال های ۲۰۲۱-۲۰۲۲ در بخش بزرگی از جلسات برابر قیمت "
                    "پایانی روز قبل است (فولاد: ۷۱٪ در ۲۰۲۱، ۵٪ در ۲۰۲۵). "
-                   "پس فیلدهای مبتنی بر open بین دوره‌ها قابل مقایسه نیستند."),
+                   "پس فیلدهای مبتنی بر open بین دوره ها قابل مقایسه نیستند."),
     }
 
 
@@ -363,5 +363,5 @@ def summary(rows: list[dict]) -> dict:
         "illiquid_count": int((frame["flat_share20"].fillna(0) > 0.4).sum()),
         "outside_research_panel": int(frame["outside_research_panel"].sum())
         if "outside_research_panel" in frame.columns else 0,
-        "notice": "خلاصهٔ وضعیت است، نه پیش‌بینی.",
+        "notice": "خلاصهٔ وضعیت است، نه پیش بینی.",
     }

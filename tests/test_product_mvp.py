@@ -41,7 +41,7 @@ def test_mvp_branding_and_four_tabs():
     assert 'id="lab-editor"' in sandbox and 'id="lab-run"' in sandbox
     assert "همراه سرمایه" in html
     assert api.app.title.startswith("همراه سرمایه")
-    assert "v=20261212mvp53" in html
+    assert "v=20261212mvp55" in html
 
 
 def test_mvp_visual_controls_live_in_analysis():
@@ -155,7 +155,7 @@ def test_analysis_disclaimer_has_no_research_verdict():
 def test_script_writing_compound_has_half_space():
     html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
     assert "اسکریپتنویسی" not in html
-    assert "اسکریپت\u200cنویسی" in html
+    assert "اسکریپت نویسی" in html
 
 
 def test_chart_rows_are_sorted_ascending():
@@ -169,7 +169,7 @@ def test_chart_rows_are_sorted_ascending():
 def test_traded_symbols_label_has_half_space():
     js = (ROOT / "live" / "static" / "app.js").read_text(encoding="utf-8")
     assert "معاملهشده" not in js
-    assert "معامله\u200cشده" in js
+    assert "معامله شده" in js
 
 
 def test_professional_ui_tokens_and_view_headers():

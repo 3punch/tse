@@ -4,10 +4,10 @@ multi_asset_summary.py — خلاصهٔ نهایی مقایسهٔ چند-دار�
 سه ستون مقایسه روی بازهٔ ۲۰۲۲-۲۰۲۵ با شرایط اجرای صادقانه (تأخیر T+1):
   1. Rotation (MA200 + Drawdown-Guard، سوییچ TSE↔طلا در Risk-Off)
   2. Momentum-only (بدون لایه rotation — صرفاً تخصیص روند)
-  3. خرید-و-نگه‌دار: طلای خالص و سبد هم‌وزن TSE
+  3. خرید-و-نگه دار: طلای خالص و سبد هم وزن TSE
 
 هر دو حالت عادی (×۱.۰) و استرس شدید (هزینه ×۲ + فریز ۲۰٪/۳روز) گزارش
-می‌شوند تا مشخص شود آیا ادعای سودآوری زیر بدترین شرایط هم پایدار می‌ماند.
+می شوند تا مشخص شود آیا ادعای سودآوری زیر بدترین شرایط هم پایدار می ماند.
 
 خروجی: .cache/trading/MULTI_ASSET_SUMMARY.json
 """
@@ -31,14 +31,14 @@ REBAL = C.REBALANCE_DAYS
 
 
 def buy_hold(px: pd.Series, years: list) -> dict:
-    """آمار خرید-و-نگه‌دار روی بازهٔ سال‌های داده‌شده (بدون هزینه)."""
+    """آمار خرید-و-نگه دار روی بازهٔ سال های داده شده (بدون هزینه)."""
     s = px[px.index.year.isin(years)].ffill()
     s = s[s > 0]
     return perf_stats(s)
 
 
 def _core(st: dict) -> dict:
-    """فقط ستون‌های کلیدی آمار برای خلاصهٔ فشرده."""
+    """فقط ستون های کلیدی آمار برای خلاصهٔ فشرده."""
     return {k: st.get(k) for k in
             ("cum_pct", "ann_pct", "maxdd_pct", "sharpe", "sortino",
              "calmar", "win_rate_pct", "total_cost_pct")}
@@ -70,7 +70,7 @@ def main() -> int:
           (("tse_equal_weight", C.ASSET_TSE), ("pure_gold", C.ASSET_GOLD),
            ("usd", C.ASSET_USD))}
 
-    # ---------- جدول سال‌به‌سال rotation vs momentum ----------
+    # ---------- جدول سال به سال rotation vs momentum ----------
     rows = []
     for Y in YEARS:
         row = {"year": Y}
@@ -88,14 +88,14 @@ def main() -> int:
         "rebalance_days": REBAL,
         "execution": {
             "delay_days": 1,
-            "signal": "MA200 سهام + Drawdown-Guard (ML اختیاری، پیش‌فرض خاموش)",
-            "gold_switch": "Risk-Off: ۱۰۰٪ سهم TSE به طلا منتقل می‌شود",
+            "signal": "MA200 سهام + Drawdown-Guard (ML اختیاری، پیش فرض خاموش)",
+            "gold_switch": "Risk-Off: ۱۰۰٪ سهم TSE به طلا منتقل می شود",
             "cost_basis": "کارمزد + اسلیپج هر دارایی + gap penalty شبانه",
         },
         "stress_scenarios": {
             "baseline": "کارمزد ×۱.۰، بدون فریز",
             "extreme": f"کارمزد ×۲.۰ + فریز {int(C.FREEZE_PROB*100)}٪ "
-                       f"سفارش‌ها با {C.FREEZE_EXTRA_DELAY} روز تأخیر",
+                       f"سفارش ها با {C.FREEZE_EXTRA_DELAY} روز تأخیر",
         },
         "rotation": {
             "baseline": _core(rot["stats"]),
@@ -116,10 +116,10 @@ def main() -> int:
                 bool(rot["stats"]["sharpe"] > mom["stats"]["sharpe"]),
             "rotation_survives_extreme":
                 bool(rot_ext["stats"]["cum_pct"] > 0),
-            "ml_layer": "خاموش (بدون سود معنادار در آزمون‌های قبلی)",
+            "ml_layer": "خاموش (بدون سود معنادار در آزمون های قبلی)",
             "honest_note": (
-                "اعداد با اجرای صادقانه (تأخیر T+1، هزینهٔ کامل) به‌دست آمده‌اند؛ "
-                "بدون هیچ‌گونه look-ahead. طلای خالص در این بازه از هر استراتژی "
+                "اعداد با اجرای صادقانه (تأخیر T+1، هزینهٔ کامل) به دست آمده اند؛ "
+                "بدون هیچ گونه look-ahead. طلای خالص در این بازه از هر استراتژی "
                 "بازده بیشتری داشته ولی نوسان/نقدشوندگی متفاوتی نیز دارد."),
         },
         "runtime_s": round(time.time() - t0, 1),

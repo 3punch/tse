@@ -56,7 +56,7 @@ RESEARCH_CONTEXT = {
 TUNABLES: dict[str, dict] = {
     "decision_mode": {
         "type": "enum", "options": ["llm", "heuristic"], "default": "llm",
-        "label": "تصمیمگیرنده", "hint": "llm پیشنهاد می‌دهد؛ قواعد ایمنی veto می‌کنند",
+        "label": "تصمیمگیرنده", "hint": "llm پیشنهاد می دهد؛ قواعد ایمنی veto می کنند",
     },
     "scorer": {
         "type": "enum", "options": ["h3", "momentum"], "default": "h3",
@@ -72,7 +72,7 @@ TUNABLES: dict[str, dict] = {
     },
     "sleeve": {
         "type": "float", "min": 0.0, "max": 1.0, "default": 0.30,
-        "label": "سهم سهام از پرتفو", "hint": "بقیه در طلا نگه داشته می‌شود",
+        "label": "سهم سهام از پرتفو", "hint": "بقیه در طلا نگه داشته می شود",
     },
     "cost_scenario": {
         "type": "enum", "options": ["main", "stress"], "default": "main",
@@ -84,7 +84,7 @@ TUNABLES: dict[str, dict] = {
     },
     "news_min_confidence": {
         "type": "float", "min": 0.0, "max": 0.95, "default": 0.25,
-        "label": "حداقل اطمینان اتصال خبر", "hint": "فقط نمایش؛ مسیر معامله سختگیرانه می‌ماند",
+        "label": "حداقل اطمینان اتصال خبر", "hint": "فقط نمایش؛ مسیر معامله سختگیرانه می ماند",
     },
 }
 
@@ -117,16 +117,16 @@ GOALS: list[dict] = [
     {
         "id": "quiet",
         "label": "کمترین معامله و هزینه",
-        "plain": "دیربه‌دیر نگاه می‌کند و سهم کمتری وارد می‌کند. مناسب وقتی میخواهی "
+        "plain": "دیربه دیر نگاه می کند و سهم کمتری وارد می کند. مناسب وقتی میخواهی "
                  "کمتر جابهجا شوی و اثر کارمزد را ببینی.",
         "patch": {"rebalance_sessions": 40, "sleeve": 0.25,
                   "cost_scenario": "main"},
-        "honest_note": "کم شدن معامله الزاماً سود نمی‌شود؛ فقط هزینه و گردش کمتر می‌شود.",
+        "honest_note": "کم شدن معامله الزاماً سود نمی شود؛ فقط هزینه و گردش کمتر می شود.",
     },
     {
         "id": "balanced",
         "label": "تعادل پژوهشی",
-        "plain": "هر حدود ماهانه یک بار ارزیابی می‌کند و نیمی از پول را روی سهم میگذارد. "
+        "plain": "هر حدود ماهانه یک بار ارزیابی می کند و نیمی از پول را روی سهم میگذارد. "
                  "نقطهٔ میانه برای مقایسه است.",
         "patch": {"rebalance_sessions": 20, "sleeve": 0.50,
                   "cost_scenario": "main"},
@@ -135,8 +135,8 @@ GOALS: list[dict] = [
     {
         "id": "responsive",
         "label": "واکنش سریعتر",
-        "plain": "هر چند جلسه یک بار تصمیم می‌گیرد. تغییرات را زودتر میبینی، "
-                 "ولی کارمزد هم زودتر جمع می‌شود.",
+        "plain": "هر چند جلسه یک بار تصمیم می گیرد. تغییرات را زودتر میبینی، "
+                 "ولی کارمزد هم زودتر جمع می شود.",
         "patch": {"rebalance_sessions": 5, "sleeve": 0.50,
                   "cost_scenario": "stress"},
         "honest_note": "در این بازار فرکانس بالا معمولاً دشمن سود است.",
@@ -144,8 +144,8 @@ GOALS: list[dict] = [
     {
         "id": "llm_research",
         "label": "پژوهش عامل LLM",
-        "plain": "تصمیمگیرندهٔ LLM را روشن می‌کند و h3 را به‌عنوان ورودی نگه می‌دارد. "
-                 "همهٔ پیشنهاد‌ها در audit ثبت و veto می‌شوند.",
+        "plain": "تصمیمگیرندهٔ LLM را روشن می کند و h3 را به عنوان ورودی نگه می دارد. "
+                 "همهٔ پیشنهاد ها در audit ثبت و veto می شوند.",
         "patch": {"decision_mode": "llm", "scorer": "h3",
                   "quantile": 0.90, "rebalance_sessions": 20,
                   "sleeve": 0.25, "cost_scenario": "main"},
@@ -181,8 +181,8 @@ STRATEGIES: list[dict] = [
         "status": "research",
         "scorer": "any",
         "rule_hash": "llm-agent-v1",
-        "description": "یک LLM محلی پیشنهاد BUY/SELL/HOLD می‌دهد؛ قواعد سخت ایمنی "
-                       "veto می‌کنند. هیچ توصی‌های به معنای سودآوری نیست و معامله کاغذی است.",
+        "description": "یک LLM محلی پیشنهاد BUY/SELL/HOLD می دهد؛ قواعد سخت ایمنی "
+                       "veto می کنند. هیچ توصی های به معنای سودآوری نیست و معامله کاغذی است.",
         "evidence": {
             "verdict": "UNVALIDATED",
             "source": "configs/preregistration_llm.md",
@@ -232,8 +232,8 @@ STRATEGIES: list[dict] = [
         "status": "live",
         "scorer": None,
         "rule_hash": "gold_hold_v0",
-        "description": "معیار (numeraire). تمام نتایج پروژه بر حسب این سنجیده می‌شوند. "
-                       "تنها گزین‌های است که عدد مثبت دارد.",
+        "description": "معیار (numeraire). تمام نتایج پروژه بر حسب این سنجیده می شوند. "
+                       "تنها گزین های است که عدد مثبت دارد.",
         "evidence": {
             "verdict": "BEST MEASURED",
             "total": 21.369, "cagr": 0.766, "sharpe": 2.09, "maxdd": -0.281,

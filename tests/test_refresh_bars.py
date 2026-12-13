@@ -134,7 +134,7 @@ def test_merge_refuses_to_shrink(tmp_path, monkeypatch):
         return out.iloc[:2]
 
     monkeypatch.setattr(pd, "concat", lossy)
-    with pytest.raises(ValueError, match="کم می‌کرد"):
+    with pytest.raises(ValueError, match="کم می کرد"):
         rb.merge_incremental(tmp_path / "TEST.parquet",
                              frame(["2026-12-09"]), symbol="TEST", allow_gap=True)
 
@@ -205,7 +205,7 @@ def test_plan_skips_a_fresh_file(tmp_path):
                             ins_codes={"TEST": "123"}, quality_thresholds=SMALL,
                             reference=date(2026, 12, 9))
     assert plans[0].action == "skip"
-    assert "به‌روز" in plans[0].reason
+    assert "به روز" in plans[0].reason
 
 
 def test_plan_fetches_from_last_bar_minus_overlap(tmp_path):

@@ -3,14 +3,14 @@ final_stress.py — آزمون استرس شدید + جدول مقایسهٔ ب�
 =========================================================================
 ۱. Extreme Cost Stress:
      • هزینه ×۲.۰ (کارمزد/اسلیپج دوبرابر)
-     • فریز نقدشوندگی: ۲۰٪ سفارش‌ها با ۳ روز تأخیر اجرا
+     • فریز نقدشوندگی: ۲۰٪ سفارش ها با ۳ روز تأخیر اجرا
    گزارش CAGR، شارپ، MaxDD در این شرایط شدید.
 
 ۲. Benchmark Comparison Export:
-     جدول سال‌به‌سال (۲۰۲۲-۲۰۲۵) سه ستون:
+     جدول سال به سال (۲۰۲۲-۲۰۲۵) سه ستون:
        • Strategy (momentum + risk، اجرای صادقانه)
        • Pure Gold ETF (Ayar عیار)
-       • Equal-Weight TSE (سبد هم‌وزن ۲۰ سهم)
+       • Equal-Weight TSE (سبد هم وزن ۲۰ سهم)
      خروجی CSV + Markdown.
 
 خروجی: .cache/trading/EXTREME_STRESS.json + BENCHMARK_COMPARISON.{csv,md}
@@ -40,10 +40,10 @@ GOLD_REAL_CSV = C.GOLD_CSV      # طلای آزاد واقعی (کامل ۲۰۱�
 def load_gold_etf() -> pd.Series:
     """سری قیمت طلای خالص برای بنچمارک «Pure Gold ETF».
 
-    ابتدا Ayar_etf.csv (صندوق عیار) بررسی می‌شود؛ اگر پوشش/کیفیت آن برای
-    کل بازهٔ ۲۰۲۲-۲۰۲۵ کافی نبود (نمونهٔ موجود فقط ۲۰۲۲-۲۰۲۳ و تثبیت‌شده
-    است)، به gold_real.csv (طلای آزاد واقعی و کامل) برمی‌گردیم — این دقیق‌تر
-    و قابل‌دفاع‌تر است. یک‌بار هزینهٔ رفت‌وبرگشت طلا در TOTAL لحاظ می‌شود.
+    ابتدا Ayar_etf.csv (صندوق عیار) بررسی می شود؛ اگر پوشش/کیفیت آن برای
+    کل بازهٔ ۲۰۲۲-۲۰۲۵ کافی نبود (نمونهٔ موجود فقط ۲۰۲۲-۲۰۲۳ و تثبیت شده
+    است)، به gold_real.csv (طلای آزاد واقعی و کامل) برمی گردیم — این دقیق تر
+    و قابل دفاع تر است. یک بار هزینهٔ رفت وبرگشت طلا در TOTAL لحاظ می شود.
     """
     try:
         a = pd.read_csv(AYAR_CSV)
@@ -51,7 +51,7 @@ def load_gold_etf() -> pd.Series:
         s = pd.Series(pd.to_numeric(a[col], errors="coerce").values,
                       index=pd.to_datetime(a["date"])).sort_index()
         s = s[s > 0]
-        # آیا تمام سال‌های آزمون را با دادهٔ معنادار پوشش می‌دهد؟
+        # آیا تمام سال های آزمون را با دادهٔ معنادار پوشش می دهد؟
         yrs = set(s.index.year)
         if all(Y in yrs for Y in YEARS) and s.nunique() > 50:
             return s.rename("GOLD_ETF")
@@ -95,9 +95,9 @@ def extreme_stress(data):
     row("Cost ×2.0 only", cost2["stats"])
     row("Cost ×2.0 + freeze 20%/3d", extreme["stats"])
     survives = extreme["stats"]["cum_pct"] > 0 and extreme["stats"]["sharpe"] > 0
-    print(f"  → در شرایط شدید سودآور می‌ماند؟ {'بله' if survives else 'خیر'}")
+    print(f"  → در شرایط شدید سودآور می ماند؟ {'بله' if survives else 'خیر'}")
 
-    # ---- Multi-Asset Rotation: همان سناریو‌ها با سوییچ TSE↔طلا ----
+    # ---- Multi-Asset Rotation: همان سناریو ها با سوییچ TSE↔طلا ----
     rot_base = run_rotation_only(data, YEARS, rebalance=REBAL, use_risk=True,
                                  execution_delay=1, cost_multiplier=1.0)
     rot_ext = run_rotation_only(data, YEARS, rebalance=REBAL, use_risk=True,
@@ -108,7 +108,7 @@ def extreme_stress(data):
     row("ROTATION (×2.0 + freeze)", rot_ext["stats"])
     rot_survives = (rot_ext["stats"]["cum_pct"] > 0
                     and rot_ext["stats"]["sharpe"] > 0)
-    print(f"  → Rotation در شرایط شدید سودآور می‌ماند؟ "
+    print(f"  → Rotation در شرایط شدید سودآور می ماند؟ "
           f"{'بله' if rot_survives else 'خیر'}")
 
     return {"baseline": base["stats"], "cost_x2": cost2["stats"],
@@ -121,7 +121,7 @@ def extreme_stress(data):
 
 
 def benchmark_table(data, extreme_equity, rotation_equity=None):
-    """جدول سال‌به‌سال: Strategy vs Ayar Gold vs Equal-Weight TSE (+Rotation)."""
+    """جدول سال به سال: Strategy vs Ayar Gold vs Equal-Weight TSE (+Rotation)."""
     print("\n" + "=" * 90)
     print("  BENCHMARK COMPARISON — Strategy vs Gold ETF (Ayar) vs Equal-Weight TSE")
     print("=" * 90)
@@ -148,7 +148,7 @@ def benchmark_table(data, extreme_equity, rotation_equity=None):
                      "Rotation %": round(rot_ret, 1),
                      "Gold ETF (Ayar) %": round(gold_ret, 1),
                      "Equal-Weight TSE %": round(tse_ret, 1)})
-    # TOTAL: بازده تجمعی کل بازه؛ برای طلا یک‌بار هزینهٔ رفت‌وبرگشت کم می‌شود
+    # TOTAL: بازده تجمعی کل بازه؛ برای طلا یک بار هزینهٔ رفت وبرگشت کم می شود
     strat_cum = float(strat_eq.iloc[-1] / strat_eq.iloc[0] - 1) * 100
     g_all = gold.reindex(strat_eq.index).ffill()
     gold_cum = float(g_all.iloc[-1] / g_all.iloc[0] - 1) * 100
@@ -169,7 +169,7 @@ def benchmark_table(data, extreme_equity, rotation_equity=None):
           f"بازه: {YEARS} — استراتژی تحت **شرایط شدید** (هزینه ×۲ + فریز نقدشوندگی).", "",
           md_table(df), "",
           "> Gold ETF = طلای خالص (صندوق عیار/طلای آزاد واقعی). TOTAL طلا پس از",
-          "> یک‌بار هزینهٔ رفت‌وبرگشت (‎~۰.۴٪) است. TSE = سبد هم‌وزن ۲۰ سهم بورس تهران.",
+          "> یک بار هزینهٔ رفت وبرگشت (‎~۰.۴٪) است. TSE = سبد هم وزن ۲۰ سهم بورس تهران.",
           "> اعداد درصد بازده همان بازه هستند."]
     (OUT / "BENCHMARK_COMPARISON.md").write_text("\n".join(md), encoding="utf-8")
     print("  → ذخیره شد: BENCHMARK_COMPARISON.csv / .md")

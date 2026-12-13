@@ -1,17 +1,17 @@
 """
-sweep_5m.py — Grid Search / بهینه‌سازی سیستم ۵-دقیقه‌ای (ضد Overfitting).
+sweep_5m.py — Grid Search / بهینه سازی سیستم ۵-دقیقه ای (ضد Overfitting).
 =======================================================================
 سه مرحله walk-forward:
-  مرحلهٔ A — وزن‌های skor ترکیبی روی سال‌های «انتخاب» (پیش‌فرض 2022–2023)
-  مرحلهٔ B — پارامتر‌های allocator (rebalance_bars × threshold) با بهترین وزن‌ها
-  مرحلهٔ C — اعتبارسنجی بهترین پیکربندی‌ها روی سال‌های hold-out (2024–2025)
+  مرحلهٔ A — وزن های skor ترکیبی روی سال های «انتخاب» (پیش فرض 2022–2023)
+  مرحلهٔ B — پارامتر های allocator (rebalance_bars × threshold) با بهترین وزن ها
+  مرحلهٔ C — اعتبارسنجی بهترین پیکربندی ها روی سال های hold-out (2024–2025)
 
-انتخاب نهایی بر اساس Sharpe مرحلهٔ C (سال‌های دیده‌نشده) تا از overfitting
-به سال‌های انتخاب جلوگیری شود.
+انتخاب نهایی بر اساس Sharpe مرحلهٔ C (سال های دیده نشده) تا از overfitting
+به سال های انتخاب جلوگیری شود.
 
 مثال:
-  python sweep_5m.py            # گرید کامل (~17 بک‌تست)
-  python sweep_5m.py --quick    # گرید کوچک (~6 بک‌تست)
+  python sweep_5m.py            # گرید کامل (~17 بک تست)
+  python sweep_5m.py --quick    # گرید کوچک (~6 بک تست)
   python sweep_5m.py --top 5 --no-risk
 """
 from __future__ import annotations
@@ -45,7 +45,7 @@ WEIGHT_GRID: List[Tuple[float, float, float, float, float]] = [
     (0.25, 0.45, 0.25, 0.10, 0.30),  # sentiment-heavy
     (0.30, 0.20, 0.40, 0.10, 0.30),  # rel-strength-heavy
     (0.45, 0.20, 0.20, 0.20, 0.30),  # risk-aware (جریمهٔ نوسان ↑)
-    (0.35, 0.25, 0.25, 0.10, 0.10),  # جریمهٔ قیمت‌محدود ↓
+    (0.35, 0.25, 0.25, 0.10, 0.10),  # جریمهٔ قیمت محدود ↓
 ]
 REBAL_GRID: List[int] = [96, 192]
 THRESH_GRID: List[float] = [0.0, 0.10]
@@ -53,14 +53,14 @@ SENS_GRID: List[float] = [0.35, 0.50]   # فاز ۲: حساسیت ریسک-آف 
 
 def build_context(years: List[int]):
     """
-    لود داده، ویژگی‌سازی و احتمالات رژیم — فقط یک بار (گران‌ترین بخش).
-    برای همهٔ کامبو‌های sweep مشترک است.
+    لود داده، ویژگی سازی و احتمالات رژیم — فقط یک بار (گران ترین بخش).
+    برای همهٔ کامبو های sweep مشترک است.
     """
     data = dp.load_all()
     syms = data["meta"]["symbols"]
     X, y, fmeta = fe.build_features(data, syms)
     regime_probs = mt.walkforward_regime_probs(X, test_years=years)
-    # فاز ۲: امتیاز Triple Barrier فقط یک بار (مستقل از پارامتر‌های sweep)
+    # فاز ۲: امتیاز Triple Barrier فقط یک بار (مستقل از پارامتر های sweep)
     scores_base = None
     if getattr(C, "TARGET_MODE", "forward_return") == "triple_barrier":
         scores_base = mt.walkforward_barrier_scores(X, y, syms, test_years=years)
@@ -81,8 +81,8 @@ def eval_config(data, syms, X, y, regime_probs,
                 scores_base: "pd.DataFrame | None" = None,
                 risk_off_sensitivity: float | None = None) -> Dict:
     """
-    ارزیابی یک پیکربندی روی سال‌های داده‌شده (walk-forward؛ مدل/رژیم از قبل fit شده).
-    فاز ۲: اگر scores_base (امتیاز Triple Barrier) داده شود از آن استفاده می‌شود؛
+    ارزیابی یک پیکربندی روی سال های داده شده (walk-forward؛ مدل/رژیم از قبل fit شده).
+    فاز ۲: اگر scores_base (امتیاز Triple Barrier) داده شود از آن استفاده می شود؛
     وگرنه skor ترکیبی کلاسیک + مدولاسیون رژیم.
     خروجی: dict آماری برای جدول نتایج.
     """
@@ -92,7 +92,7 @@ def eval_config(data, syms, X, y, regime_probs,
         scores = mt.composite_stock_score(X, y, syms, lookback=60,
                                           weights=score_weights)
         scores = mt.apply_regime_modulation(scores, regime_probs)
-    # محدود کردن ردیف‌ها به سال‌های همین ارزیابی (سرعت)
+    # محدود کردن ردیف ها به سال های همین ارزیابی (سرعت)
     scores = scores[scores.index.year.isin(years)]
 
     res = bt.run_backtest(data, scores, regime_probs,
@@ -115,7 +115,7 @@ def eval_config(data, syms, X, y, regime_probs,
         "use_risk": use_risk,
         "sharpe": s.get("sharpe", 0.0),
         "sortino": s.get("sortino", 0.0),
-        # فاز ۲ — معیار انتخاب: بازده ریسک-تعدیل‌شده (میانگین Sharpe و Sortino)
+        # فاز ۲ — معیار انتخاب: بازده ریسک-تعدیل شده (میانگین Sharpe و Sortino)
         "radj": round(0.5 * s.get("sharpe", 0.0) + 0.5 * s.get("sortino", 0.0), 3),
         "cum_pct": s.get("cum_pct", 0.0),
         "maxdd_pct": s.get("maxdd_pct", 0.0),
@@ -137,8 +137,8 @@ def eval_config(data, syms, X, y, regime_probs,
 
 def _rank(rows: List[Dict], key: str = "radj") -> List[Dict]:
     """
-    مرتب‌سازی نزولی بر اساس بازدهٔ ریسک-تعدیل‌شده radj = میانگین(Sharpe, Sortino)
-    (فاز ۲: به‌جای بازده تجمعی خام — جلوگیری از تعقیب بازده با ریسک بالا)؛
+    مرتب سازی نزولی بر اساس بازدهٔ ریسک-تعدیل شده radj = میانگین(Sharpe, Sortino)
+    (فاز ۲: به جای بازده تجمعی خام — جلوگیری از تعقیب بازده با ریسک بالا)؛
     تساوی → کمترین هزینه.
     """
     return sorted(rows, key=lambda r: (-r.get(key, -9e9),
@@ -146,16 +146,16 @@ def _rank(rows: List[Dict], key: str = "radj") -> List[Dict]:
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description="Sweep پارامتر‌های سیستم ۵-دقیقه‌ای")
+    p = argparse.ArgumentParser(description="Sweep پارامتر های سیستم ۵-دقیقه ای")
     p.add_argument("--train-years", type=int, nargs="+", default=[2023],
-                   help="سال‌های انتخاب (مرحلهٔ A/B). پیش‌فرض [2023]: دادهٔ مشترک "
-                        "۲۰ سهم از ۲۰۲۱-۰۷ شروع می‌شود و walk-forward برای ۲۰۲۲ "
+                   help="سال های انتخاب (مرحلهٔ A/B). پیش فرض [2023]: دادهٔ مشترک "
+                        "۲۰ سهم از ۲۰۲۱-۰۷ شروع می شود و walk-forward برای ۲۰۲۲ "
                         "دادهٔ آموزشی کافی ندارد")
     p.add_argument("--valid-years", type=int, nargs="+", default=[2024, 2025],
-                   help="سال‌های hold-out (مرحلهٔ C)")
+                   help="سال های hold-out (مرحلهٔ C)")
     p.add_argument("--top", type=int, default=3,
                    help="تعداد پیکربندی برتر برای اعتبارسنجی")
-    p.add_argument("--quick", action="store_true", help="گرید کوچک‌تر")
+    p.add_argument("--quick", action="store_true", help="گرید کوچک تر")
     p.add_argument("--mode", choices=["auto", "all-in", "top-k"], default="auto")
     p.add_argument("--top-k", type=int, default=C.TOP_K_DEFAULT)
     p.add_argument("--no-risk", action="store_true")
@@ -174,14 +174,14 @@ def main(argv=None) -> int:
 
     all_years = list(dict.fromkeys(list(args.train_years) + list(args.valid_years)))
     t0 = time.time()
-    logger.info("ساخت context (داده+ویژگی+رژیم+امتیاز barrier) برای سال‌های %s ...", all_years)
+    logger.info("ساخت context (داده+ویژگی+رژیم+امتیاز barrier) برای سال های %s ...", all_years)
     data, syms, X, y, regime_probs, _, scores_base = build_context(all_years)
     logger.info("context آماده شد (%.0fs)", time.time() - t0)
 
     common = dict(mode=args.mode, use_risk=not args.no_risk)
 
-    # ---- مرحلهٔ A: پارامتر‌های امتیاز روی سال‌های انتخاب ----
-    # فاز ۲ (barrier): grid وزن skor جایگزین می‌شود با grid تعداد سهم برتر (top_k)
+    # ---- مرحلهٔ A: پارامتر های امتیاز روی سال های انتخاب ----
+    # فاز ۲ (barrier): grid وزن skor جایگزین می شود با grid تعداد سهم برتر (top_k)
     stage_a: List[Dict] = []
     if scores_base is not None:
         topk_grid = [C.TOP_K_DEFAULT] if args.quick else [1, 3, 5]
@@ -190,7 +190,7 @@ def main(argv=None) -> int:
     else:
         grid_a = [({"score_weights": w, "top_k": args.top_k}, str(w))
                   for w in weight_grid]
-    logger.info("مرحلهٔ A: %d پیکربندی × سال‌های %s", len(grid_a), args.train_years)
+    logger.info("مرحلهٔ A: %d پیکربندی × سال های %s", len(grid_a), args.train_years)
     for extra, _label in grid_a:
         r = eval_config(data, syms, X, y, regime_probs,
                         years=list(args.train_years),
@@ -204,10 +204,10 @@ def main(argv=None) -> int:
     best_params = [{"score_weights": r["weights"], "top_k": r["top_k"]}
                    for r in stage_a[:n_keep_b]]
 
-    # ---- مرحلهٔ B: پارامتر‌های allocator (rb × threshold × حساسیت ریسک-آف) ----
+    # ---- مرحلهٔ B: پارامتر های allocator (rb × threshold × حساسیت ریسک-آف) ----
     stage_b: List[Dict] = []
     combos = list(itertools.product(rebal_grid, thresh_grid, sens_grid))
-    logger.info("مرحلهٔ B: %d پیکربندی × %d کامبو = %d بک‌تست",
+    logger.info("مرحلهٔ B: %d پیکربندی × %d کامبو = %d بک تست",
                 len(best_params), len(combos), len(best_params) * len(combos))
     for prm in best_params:
         for rb, th, rs in combos:
@@ -219,7 +219,7 @@ def main(argv=None) -> int:
                             **common, **prm)
             stage_b.append(r)
 
-    # ---- مرحلهٔ C: اعتبارسنجی بهترین‌ها روی سال‌های hold-out ----
+    # ---- مرحلهٔ C: اعتبارسنجی بهترین ها روی سال های hold-out ----
     seen, candidates = set(), []
     for r in _rank(stage_a + stage_b):
         key = (r["weights"], r["top_k"], r["rebalance_bars"],
@@ -228,7 +228,7 @@ def main(argv=None) -> int:
             seen.add(key)
             candidates.append(r)
     stage_c: List[Dict] = []
-    logger.info("مرحلهٔ C: %d پیکربندی برتر روی سال‌های %s",
+    logger.info("مرحلهٔ C: %d پیکربندی برتر روی سال های %s",
                 min(args.top, len(candidates)), args.valid_years)
     for r in candidates[:args.top]:
         rc = eval_config(data, syms, X, y, regime_probs,

@@ -93,7 +93,11 @@ def test_timeout_degrades_without_raising(monkeypatch):
     monkeypatch.setattr(codal.requests, "get", _get)
     out = codal.fetch_news(symbols="فولاد")
     assert out["ok"] is False and out["degraded"] is True
-    assert out["items"] == [] and "Timeout" in out["error"]
+    assert out["items"] == []
+    # The UI shows a friendly line; the technical cause stays in `detail` so a
+    # Persian-speaking user never reads a raw SSL/timeout string.
+    assert "upstream down" in out["detail"]
+    assert "Timeout" not in out["error"]
 
 
 def test_no_database_access(monkeypatch):

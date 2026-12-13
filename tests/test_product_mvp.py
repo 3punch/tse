@@ -41,7 +41,7 @@ def test_mvp_branding_and_four_tabs():
     assert 'id="lab-editor"' in sandbox and 'id="lab-run"' in sandbox
     assert "همراه سرمایه" in html
     assert api.app.title.startswith("همراه سرمایه")
-    assert "v=20261212mvp50" in html
+    assert "v=20261212mvp51" in html
 
 
 def test_mvp_visual_controls_live_in_analysis():

@@ -108,7 +108,7 @@ function svgCoords(svg, ev) {
 }
 
 /* ---------------- navigation ---------------- */
-function openView(name) {
+function openView(name, preferSymbol) {
   S.view = name;
   const buttons = document.querySelectorAll('#dash-nav button');
   for (const b of buttons) b.classList.toggle('active', b.dataset.view === name);
@@ -116,7 +116,7 @@ function openView(name) {
   for (const v of views) v.classList.toggle('active', v.id === 'section-' + name);
   if (name === 'charts') { loadSymbolsList(); loadOverview(); }
   if (name === 'market') {
-    loadMarketSymbols(); loadMarketStatus(); loadScreener(); loadHeatmap();
+    loadMarketSymbols(preferSymbol); loadMarketStatus(); loadScreener(); loadHeatmap();
     loadArbitrage(); loadIndex();
   }
   if (name === 'analysis') loadVisual();
@@ -476,8 +476,9 @@ async function loadSymbol(sym) {
   } catch (e) { $('symbol-chart-note').textContent = e.message; }
 }
 
-function renderSymbolNews(d) {
-  const host = $('symbol-news'), note = $('symbol-news-note');
+function renderSymbolNews(d, host, note) {
+  host = host || $('symbol-news');
+  note = note || $('symbol-news-note');
   if (!host || !note) return;
   const items = d.news || [];
   note.textContent = fa(items.length) + ' مورد · ' +
@@ -1038,8 +1039,21 @@ async function loadGlobalNews() {
     } catch (e) { /* the count is informational only */ }
     const affFor = e => S.newsImpacts[(e.channel || '') + '|' + (e.message_id || '')] || [];
     const affBadges = aff => aff.map(x =>
-      '<span class="badge ' + (x.direction === 'positive' ? 'pos' : 'neg') +
-      '" title="' + esc(x.reason || '') + '">' + esc(x.symbol) + '</span>').join('');
+      '<button type="button" class="badge sym-tag ' +
+      (x.direction === 'positive' ? 'pos' : 'neg') + '" data-sym="' +
+      esc(x.symbol) + '" title="' + esc(x.reason || '') + '">' +
+      esc(x.symbol) + '</button>').join('');
+    const affNotes = aff => aff.map(x =>
+      '<div class="impact-note"><div class="impact-head"><b>' + esc(x.symbol) + '</b>' +
+      (x.direction === 'positive' || x.direction === 'negative'
+        ? '<span class="badge ' + (x.direction === 'positive' ? 'pos' : 'neg') + '">' +
+          (x.direction === 'positive' ? 'مثبت' : 'منفی') +
+          (x.magnitude != null ? ' · ' + fa(Math.round(x.magnitude * 100)) + '٪' : '') +
+          '</span>' : '') +
+      '</div>' +
+      (x.reason ? '<p>' + esc(x.reason) + '</p>' : '') +
+      (x.analysis ? '<p class="mut">' + esc(x.analysis) + '</p>' : '') +
+      '</div>').join('');
     $('global-news').innerHTML = S.newsEvents.length
       ? S.newsEvents.map((e, i) => {
           const aff = affFor(e);
@@ -1051,10 +1065,17 @@ async function loadGlobalNews() {
             esc(newsDate(e.posted_at)) + '</span></div>' +
             (aff.length ? '<div class="news-impacts"><span class="mut">تأثیر:</span>' +
               affBadges(aff) + '</div>' : '') +
-            '<div class="news-text">' + esc(sentenceCut(e.text, 420)) + '</div></div>';
+            '<div class="news-text">' + esc(sentenceCut(e.text, 420)) + '</div>' +
+            affNotes(aff) + '</div>';
         }).join('')
       : '<div class="empty">رویدادی استخراج نشده است</div>';
     $('global-news').onclick = ev => {
+      const tag = ev.target.closest('.sym-tag');
+      if (tag) {
+        ev.stopPropagation();
+        openView('market', tag.dataset.sym || '');
+        return;
+      }
       const el = ev.target.closest('[data-idx]');
       if (!el) return;
       const item = S.newsEvents[Number(el.dataset.idx)];
@@ -1132,13 +1153,15 @@ async function loadCodalNews() {
 }
 
 /* ---------------- market tools (display-only) ---------------- */
-async function loadMarketSymbols() {
+async function loadMarketSymbols(prefer) {
   try {
     const d = await get('/api/symbols');
     const syms = (d.symbols || []).filter(x => !x.is_benchmark).map(x => x.symbol);
+    if (prefer && !syms.includes(prefer)) syms.push(prefer);
     $('market-symbol').innerHTML = syms.map(s =>
       '<option value="' + esc(s) + '">' + esc(s) + '</option>').join('');
-    if (syms.length && !$('market-symbol').value) $('market-symbol').value = syms[0];
+    if (prefer && syms.includes(prefer)) $('market-symbol').value = prefer;
+    else if (syms.length && !$('market-symbol').value) $('market-symbol').value = syms[0];
     if (syms.length) loadMarketDetails();
   } catch (e) { $('market-symbol-note').textContent = e.message; }
 }
@@ -1148,6 +1171,11 @@ async function loadMarketDetails() {
   if (!sym) return;
   $('market-symbol-note').textContent = 'در حال بارگذاری…';
   try {
+    // News is independent of the slower bourse tools: render it as soon as it
+    // arrives so a slow order-book call cannot leave the card on "loading".
+    get('/api/symbols/' + encodeURIComponent(sym) + '?candles=5')
+      .then(detail => renderSymbolNews(detail, $('market-news'), $('market-news-note')))
+      .catch(e => { if ($('market-news-note')) $('market-news-note').textContent = e.message; });
     const [flow, book, holders] = await Promise.all([
       get('/api/bourse/flow?symbol=' + encodeURIComponent(sym) + '&days=5'),
       get('/api/bourse/book?symbol=' + encodeURIComponent(sym)),

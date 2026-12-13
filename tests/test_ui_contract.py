@@ -427,3 +427,16 @@ def test_symbol_news_has_per_headline_analyze_button():
     assert 'data-analyze="1"' in block
     assert "analyzeThisHeadline(one" in block
     assert "renderSymbolNews(fresh, host, note)" in block
+
+
+def test_theme_and_language_controls_are_wired():
+    html = HTML.read_text(encoding="utf-8")
+    js = JS.read_text(encoding="utf-8")
+    css = (ROOT / "live" / "static" / "themes.css").read_text(encoding="utf-8")
+    i18n = (ROOT / "live" / "static" / "i18n.js").read_text(encoding="utf-8")
+    assert 'id="theme-select"' in html and 'id="lang-select"' in html
+    assert '/static/themes.css' in html and '/static/i18n.js' in html
+    for theme in ('dark', 'light', 'paper', 'ocean'):
+        assert f'data-theme="{theme}"' in css
+    assert 'applyTheme' in js and 'translateText' in js
+    assert "'تحلیل من': 'My analysis'" in i18n

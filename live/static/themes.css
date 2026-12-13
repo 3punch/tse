@@ -1,0 +1,111 @@
+/* Theme palettes and the shared surfaces that used to be dark-only.
+   Loaded after app.css and dashboard.css so one place owns the palette. */
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1319; --surface: #171d26; --surface-2: #1c232e; --surface-3: #232c38;
+  --line: #2a3441; --line-strong: #3a4655;
+  --ink: #e8edf4; --ink-2: #a6b0bf; --ink-3: #778394;
+  --accent: #6f92f5; --accent-soft: #1e2b4a; --accent-ink: #a9c0ff;
+  --up: #4cba82; --up-soft: #16342a; --down: #f07474; --down-soft: #3a1e22;
+  --warn: #e0a951; --warn-soft: #352a16; --warn-line: #5a4522;
+  --neutral-soft: #242d39;
+  --glass: rgba(24, 31, 42, .72); --glass-2: rgba(31, 40, 54, .78);
+  --glow: 0 0 0 1px rgba(120, 155, 255, .08), 0 18px 50px rgba(0, 0, 0, .28);
+  --page-bg: radial-gradient(1100px 620px at 84% -14%, rgba(100,132,255,.18), transparent 62%),
+             radial-gradient(760px 520px at -10% 12%, rgba(66,198,176,.10), transparent 60%),
+             linear-gradient(180deg, #0b1017 0%, #101722 48%, #0b1119 100%);
+  --topbar-bg: rgba(11, 16, 23, .72);
+  --nav-bg: rgba(255, 255, 255, .035);
+  --nav-border: rgba(255, 255, 255, .06);
+  --nav-hover: rgba(255, 255, 255, .05);
+  --glass-border: rgba(255, 255, 255, .07);
+  --row-hover: rgba(255, 255, 255, .025);
+  --grid-line: rgba(255, 255, 255, .018);
+  --tooltip-bg: rgba(10, 15, 22, .92);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f6f8; --surface: #ffffff; --surface-2: #fafbfc; --surface-3: #f0f2f5;
+  --line: #e4e7ec; --line-strong: #d3d8e0;
+  --ink: #161a20; --ink-2: #4b5563; --ink-3: #8a93a1;
+  --accent: #2f5fd0; --accent-soft: #eaf0fd; --accent-ink: #1e43a0;
+  --up: #0f7b3f; --up-soft: #e6f5ec; --down: #c02a2a; --down-soft: #fbeaea;
+  --warn: #b45309; --warn-soft: #fff3d6; --warn-line: #f0d9a0;
+  --neutral-soft: #eef1f5;
+  --glass: rgba(255, 255, 255, .86); --glass-2: rgba(250, 251, 252, .92);
+  --glow: 0 1px 2px rgba(16, 24, 40, .04), 0 18px 46px rgba(16, 24, 40, .06);
+  --page-bg: radial-gradient(900px 520px at 86% -10%, rgba(47, 95, 208, .07), transparent 62%),
+             radial-gradient(700px 460px at -8% 18%, rgba(15, 123, 63, .05), transparent 60%),
+             linear-gradient(180deg, #f8f9fb 0%, #eef1f5 100%);
+  --topbar-bg: rgba(255, 255, 255, .84);
+  --nav-bg: #eef1f5; --nav-border: #e4e7ec; --nav-hover: #e4e7ec;
+  --glass-border: #e4e7ec; --row-hover: rgba(16, 24, 40, .03);
+  --grid-line: rgba(16, 24, 40, .025); --tooltip-bg: #ffffff;
+}
+
+:root[data-theme="paper"] {
+  color-scheme: light;
+  --bg: #f6f0e4; --surface: #fffaf0; --surface-2: #fbf3e5; --surface-3: #f1e6d3;
+  --line: #e4d7c3; --line-strong: #d3c2a8;
+  --ink: #2b241c; --ink-2: #5c5142; --ink-3: #8b7d68;
+  --accent: #a05a2c; --accent-soft: #f6e3d2; --accent-ink: #7a3f1c;
+  --up: #2f7d4f; --up-soft: #e2f1e6; --down: #b23a3a; --down-soft: #f8e3e0;
+  --warn: #a16207; --warn-soft: #fdf0c8; --warn-line: #ecd39a;
+  --neutral-soft: #efe6d7;
+  --glass: rgba(255, 250, 240, .88); --glass-2: rgba(251, 243, 229, .94);
+  --glow: 0 1px 2px rgba(70, 50, 20, .05), 0 18px 46px rgba(70, 50, 20, .07);
+  --page-bg: radial-gradient(900px 520px at 86% -10%, rgba(160, 90, 44, .08), transparent 62%),
+             radial-gradient(700px 460px at -8% 18%, rgba(47, 125, 79, .05), transparent 60%),
+             linear-gradient(180deg, #faf5ea 0%, #f1e8d8 100%);
+  --topbar-bg: rgba(255, 250, 240, .88);
+  --nav-bg: #f1e6d3; --nav-border: #e4d7c3; --nav-hover: #e8dbc7;
+  --glass-border: #e4d7c3; --row-hover: rgba(70, 50, 20, .035);
+  --grid-line: rgba(70, 50, 20, .03); --tooltip-bg: #fffaf0;
+}
+
+:root[data-theme="ocean"] {
+  color-scheme: dark;
+  --bg: #06131f; --surface: #0d2030; --surface-2: #122a3d; --surface-3: #19384f;
+  --line: #1e3a4f; --line-strong: #2b5470;
+  --ink: #e6f4ff; --ink-2: #a9c4d8; --ink-3: #6f8ea5;
+  --accent: #4cc9f0; --accent-soft: #0d3a4a; --accent-ink: #a5ecff;
+  --up: #3ddc97; --up-soft: #0d3528; --down: #ff6b6b; --down-soft: #3a1a1e;
+  --warn: #f4b860; --warn-soft: #3a2a12; --warn-line: #5c451f;
+  --neutral-soft: #173043;
+  --glass: rgba(13, 32, 48, .74); --glass-2: rgba(18, 42, 61, .80);
+  --glow: 0 0 0 1px rgba(76, 201, 240, .10), 0 18px 50px rgba(0, 0, 0, .32);
+  --page-bg: radial-gradient(1000px 600px at 84% -14%, rgba(76, 201, 240, .16), transparent 62%),
+             radial-gradient(760px 520px at -10% 12%, rgba(61, 220, 151, .08), transparent 60%),
+             linear-gradient(180deg, #06131f 0%, #0a2233 52%, #06131f 100%);
+  --topbar-bg: rgba(6, 19, 31, .74);
+  --nav-bg: rgba(255, 255, 255, .04);
+  --nav-border: rgba(255, 255, 255, .08);
+  --nav-hover: rgba(255, 255, 255, .07);
+  --glass-border: rgba(255, 255, 255, .08);
+  --row-hover: rgba(255, 255, 255, .03);
+  --grid-line: rgba(120, 210, 255, .03);
+  --tooltip-bg: rgba(6, 19, 31, .94);
+}
+
+html[data-theme] body,
+html[data-theme] .shell { background: var(--page-bg); color: var(--ink); }
+body::before {
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+}
+.dash-topbar { background: var(--topbar-bg); border-bottom-color: var(--nav-border); }
+.dash-nav { background: var(--nav-bg); border-color: var(--nav-border); }
+.dash-nav button:hover { background: var(--nav-hover); }
+.glass { background: var(--glass); border-color: var(--glass-border); box-shadow: var(--glow); }
+tbody tr:hover { background: var(--row-hover); }
+
+.prefs { display: flex; gap: 8px; align-items: center; }
+.prefs select {
+  background: var(--surface-2); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 8px; font-size: 11.5px; max-width: 110px;
+}
+.prefs select:focus { outline: 2px solid var(--accent-soft); }
+html[dir="ltr"] .dash-nav { flex-wrap: wrap; }

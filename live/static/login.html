@@ -8,8 +8,10 @@
 <link rel="icon" href="/static/icons/icon-192.png">
 <meta name="theme-color" content="#0b1017">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-<link rel="stylesheet" href="/static/app.css?v=20261212mvp57">
-<link rel="stylesheet" href="/static/dashboard.css?v=20261212mvp57">
+<script>(function(){try{var t=localStorage.getItem('tse-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}})();</script>
+<link rel="stylesheet" href="/static/app.css?v=20261212mvp58">
+<link rel="stylesheet" href="/static/dashboard.css?v=20261212mvp58">
+<link rel="stylesheet" href="/static/themes.css?v=20261212mvp58">
 <style>
   .login-shell {
     min-height: 100vh; display: grid; place-items: center; padding: 24px;
@@ -87,6 +89,14 @@
         <p>ابزار رصد بورس تهران</p>
       </div>
     </div>
+    <div class="prefs" style="justify-content:flex-end; margin-bottom:10px">
+      <select id="theme-select" aria-label="تم">
+        <option value="dark">شب</option>
+        <option value="light">روشن</option>
+        <option value="paper">کاغذی</option>
+        <option value="ocean">اقیانوس</option>
+      </select>
+    </div>
 
     <div class="glass login-card">
       <div class="card-head">
@@ -107,12 +117,20 @@
           <button class="btn primary" type="submit">ورود به داشبورد</button>
         </form>
         <div class="login-msg" id="login-msg" aria-live="polite"></div>
-        <p class="login-foot">تمام دادهها و محاسبات این ابزار بهصورت کاغذی و فقط برای رصداند.</p>
+        <p class="login-foot">تمام داده ها و محاسبات این ابزار به صورت کاغذی و فقط برای رصداند.</p>
       </div>
     </div>
   </div>
 </main>
 <script>
+  const themeSel = document.getElementById('theme-select');
+  if (themeSel) {
+    themeSel.value = localStorage.getItem('tse-theme') || 'dark';
+    themeSel.addEventListener('change', e => {
+      document.documentElement.setAttribute('data-theme', e.target.value);
+      localStorage.setItem('tse-theme', e.target.value);
+    });
+  }
   document.getElementById('login-form').addEventListener('submit', async e => {
     e.preventDefault();
     const msg = document.getElementById('login-msg');

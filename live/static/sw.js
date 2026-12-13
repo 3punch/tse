@@ -1,13 +1,15 @@
 /* همراه سرمایه — minimal PWA shell cache.
    API responses are never cached: stale market data is worse than no data. */
 
-const VERSION = 'tse-shell-v73';
+const VERSION = 'tse-shell-v74';
 const SHELL = [
   '/',
   '/login',
   '/static/app.css',
   '/static/dashboard.css',
+  '/static/i18n.js',
   '/static/app.js',
+  '/static/themes.css',
   '/static/vendor/lightweight-charts.umd.min.js',
   '/static/fonts/vazirmatn-arabic-400.woff2',
   '/static/fonts/vazirmatn-arabic-600.woff2',

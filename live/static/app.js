@@ -4,25 +4,56 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
-// Persian digits are embedded in RTL text. An LTR isolate keeps sequences
-// like ۱۲۳٬۴۵۶ in the right order instead of letting bidi flip them.
+const LANG = localStorage.getItem('tse-lang') === 'en' ? 'en' : 'fa';
+const EN = LANG === 'en';
+const EN_DICT = (window.TSE_I18N && window.TSE_I18N.en) || {};
+const EN_RULES = (window.TSE_I18N && window.TSE_I18N.rules) || [];
 const LRI = '\u2066', PDI = '\u2069';
 const DISPLAY_SYMBOL = { GOLD: 'طلا', USD: 'دلار' };
-const symLabel = s => DISPLAY_SYMBOL[s] || s;
-const iso = value => LRI + value + PDI;
+const symLabel = s => EN ? (s === 'GOLD' ? 'Gold' : s === 'USD' ? 'USD' : s) : (DISPLAY_SYMBOL[s] || s);
+const iso = value => EN ? value : LRI + value + PDI;
 const fmt = n => (n === null || n === undefined || isNaN(n)) ? '—'
-  : iso(Number(n).toLocaleString('fa-IR', { maximumFractionDigits: 0 }));
+  : iso(Number(n).toLocaleString(EN ? 'en-US' : 'fa-IR', { maximumFractionDigits: 0 }));
 const fmt2 = n => (n === null || n === undefined || isNaN(n)) ? '—'
-  : iso(Number(n).toLocaleString('fa-IR', { maximumFractionDigits: 2 }));
+  : iso(Number(n).toLocaleString(EN ? 'en-US' : 'fa-IR', { maximumFractionDigits: 2 }));
 const pct = n => (n === null || n === undefined || isNaN(n)) ? '—'
   : iso((n >= 0 ? '+' : '') +
-      Number(n * 100).toLocaleString('fa-IR', {
-        minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '٪');
+      Number(n * 100).toLocaleString(EN ? 'en-US' : 'fa-IR', {
+        minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (EN ? '%' : '٪'));
 const cls = n => (n === null || n === undefined || isNaN(n)) ? 'mut' : (n > 0 ? 'up' : n < 0 ? 'down' : 'mut');
 const fa = s => {
+  if (EN) return String(s ?? '');
   const value = String(s ?? '').replace(/[0-9]/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
   return value ? iso(value) : value;
 };
+function translateText(value) {
+  if (!EN) return value;
+  const text = String(value ?? '');
+  const m = text.match(/^(\s*)([\s\S]*?)(\s*)$/);
+  if (!m) return text;
+  const core = m[2];
+  let out = EN_DICT[core];
+  if (!out && /^[۰-۹]+$/.test(core)) {
+    out = core.replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+  }
+  if (!out) {
+    for (const [re, rep] of EN_RULES) {
+      if (re.test(core)) { out = core.replace(re, rep); break; }
+    }
+  }
+  return out ? m[1] + out + m[3] : text;
+}
+function translateAttrs(root) {
+  if (!EN || !root || !root.querySelectorAll) return;
+  root.querySelectorAll('[title],[placeholder],[aria-label]').forEach(el => {
+    ['title', 'placeholder', 'aria-label'].forEach(attr => {
+      const v = el.getAttribute(attr);
+      if (!v) return;
+      const t = translateText(v);
+      if (t !== v) el.setAttribute(attr, t);
+    });
+  });
+}
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 })[c]);
@@ -31,7 +62,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const S = {
   view: 'analysis', range: 120, symbols: [], selected: null, detail: null,
   overview: null, league: null, sens: null, explain: null,
-  lab: { items: null, audit: null }, leagueLog: false,
+  lab: { items: null, audit: null }, leagueLog: false, lang: LANG,
 };
 
 const GOAL_PRESETS = {
@@ -204,9 +235,10 @@ function normalizePersianNode(node) {
   if (!node || node.nodeType !== 3 || !node.nodeValue) return;
   const parent = node.parentElement;
   if (parent && parent.closest &&
-      parent.closest('script,style,textarea,input,select,[dir="ltr"],.lab-json,.lab-editor,.heat-tile')) return;
+      parent.closest('script,style,textarea,input,.lab-json,.lab-editor,.heat-tile')) return;
   if (!/[\u0600-\u06FF]/.test(node.nodeValue)) return;
-  const next = faTypography(node.nodeValue);
+  let next = faTypography(node.nodeValue);
+  if (EN) next = translateText(next);
   if (next !== node.nodeValue) node.nodeValue = next;
 }
 
@@ -223,12 +255,18 @@ function normalizePersianText(root) {
 
 function initTypography() {
   normalizePersianText(document.body);
+  translateAttrs(document.body);
+  if (EN) document.title = translateText(document.title);
   if (!window.MutationObserver) return;
   _faObserver = new MutationObserver(mutations => {
     _faObserver.disconnect();
     mutations.forEach(m => {
       if (m.type === 'characterData') normalizePersianNode(m.target);
-      else m.addedNodes.forEach(n => normalizePersianText(n.nodeType === 1 ? n : n.parentElement));
+      else m.addedNodes.forEach(n => {
+        const root = n.nodeType === 1 ? n : n.parentElement;
+        normalizePersianText(root);
+        translateAttrs(root);
+      });
     });
     _faObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
   });
@@ -1721,7 +1759,35 @@ function logout() {
   fetch('/api/auth/logout', { method: 'POST' }).finally(() => { location.href = '/login'; });
 }
 
+const THEME_COLORS = {
+  dark: '#0b1017', light: '#f5f6f8', paper: '#f6f0e4', ocean: '#06131f',
+};
+function applyTheme(name) {
+  const theme = THEME_COLORS[name] ? name : 'dark';
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem('tse-theme', theme);
+  const meta = document.querySelector ? document.querySelector('meta[name="theme-color"]') : null;
+  if (meta) meta.setAttribute('content', THEME_COLORS[theme]);
+}
+function initPrefs() {
+  const saved = localStorage.getItem('tse-theme') || 'dark';
+  applyTheme(saved);
+  const themeSel = $('theme-select'), langSel = $('lang-select');
+  if (themeSel) {
+    themeSel.value = saved;
+    themeSel.addEventListener('change', e => applyTheme(e.target.value));
+  }
+  if (langSel) {
+    langSel.value = LANG;
+    langSel.addEventListener('change', e => {
+      localStorage.setItem('tse-lang', e.target.value === 'en' ? 'en' : 'fa');
+      location.reload();
+    });
+  }
+}
+
 function init() {
+  initPrefs();
   initTypography();
   document.querySelectorAll('#dash-nav button').forEach(b => {
     b.addEventListener('click', () => openView(b.dataset.view));

@@ -138,10 +138,14 @@ def _get_json(params: dict) -> list[dict]:
 
 
 def _load_disk_cache() -> dict:
+    # Best effort: the on-disk snapshot is an optimisation, never a source of
+    # truth. A read-only checkout, a sandbox that denies the path, or a
+    # half-written file must all degrade to "no snapshot", not to an exception
+    # that would be caught further up and misreported as an upstream failure.
     try:
         data = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
+    except Exception:                                           # noqa: BLE001
         return {}
 
 
@@ -157,7 +161,10 @@ def _save_disk_cache(items: list[dict], wanted: tuple[str, ...],
     try:
         CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
         CACHE_FILE.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    except OSError:
+    except Exception:                                           # noqa: BLE001
+        # Persisting the snapshot is a convenience for the *next* failure. If it
+        # cannot be written, today's successful response is still correct, so
+        # never let it turn a good fetch into a degraded one.
         pass
 
 

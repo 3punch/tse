@@ -33,10 +33,12 @@ def _letter(tracing="1", symbol="فولاد", date="۱۴۰۵/۰۹/۱۴ ۱۵:۲۳
 
 
 @pytest.fixture(autouse=True)
-def _clean_cache(monkeypatch):
+def _clean_cache(tmp_path, monkeypatch):
+    """Never read the live disclosure snapshot left by a real fetch."""
     codal._cache.clear()
     codal._last_call[0] = 0.0
     monkeypatch.setattr(codal.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(codal, "CACHE_FILE", tmp_path / "codal.json")
 
 
 def test_fetch_filters_symbols_and_normalises_dates(monkeypatch):
@@ -93,7 +95,11 @@ def test_timeout_degrades_without_raising(monkeypatch):
     monkeypatch.setattr(codal.requests, "get", _get)
     out = codal.fetch_news(symbols="فولاد")
     assert out["ok"] is False and out["degraded"] is True
-    assert out["items"] == [] and "Timeout" in out["error"]
+    assert out["items"] == []
+    # The UI shows a friendly line; the technical cause stays in `detail` so a
+    # Persian-speaking user never reads a raw SSL/timeout string.
+    assert "upstream down" in out["detail"]
+    assert "Timeout" not in out["error"]
 
 
 def test_no_database_access(monkeypatch):

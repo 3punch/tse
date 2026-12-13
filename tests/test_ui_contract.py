@@ -384,3 +384,18 @@ def test_news_tab_shows_impact_count():
 def test_codal_state_is_labelled_when_stale():
     js = JS.read_text(encoding="utf-8")
     assert "دادهٔ ذخیرهشده" in js
+
+
+def test_news_tab_shows_written_analysis_and_clickable_symbol_tags():
+    js = JS.read_text(encoding="utf-8")
+    assert "affNotes(aff)" in js
+    assert "class=\"badge sym-tag" in js
+    assert "openView('market', tag.dataset.sym" in js
+
+
+def test_market_tab_shows_news_for_selected_symbol():
+    html = HTML.read_text(encoding="utf-8")
+    js = JS.read_text(encoding="utf-8")
+    assert 'id="market-news"' in html and 'id="market-news-note"' in html
+    assert "renderSymbolNews(detail, $('market-news')" in js and "News is independent" in js
+    assert "loadMarketSymbols(preferSymbol)" in js

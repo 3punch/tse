@@ -213,3 +213,27 @@ def test_shared_headline_reaches_each_affected_symbol(tmp_path):
     assert len(b) == 1 and b[0]["source"] == "impact"
     assert b[0]["impact_reason"] == "دلیل مشترک"
     con.close()
+
+
+def test_large_batch_is_clamped_to_the_model_response_budget(tmp_path):
+    """A requested batch of 8 must not silently drop headlines."""
+    import re
+    path = _db(tmp_path)
+    con = db.connect(path)
+    for i in range(6):
+        con.execute("INSERT INTO news_raw (channel,message_id,text) "
+                    "VALUES (?,?,?)", ("irna", f"x{i}", f"خبر {i}"))
+    con.commit()
+    con.close()
+    sizes = []
+
+    def client(prompt, schema):
+        n = int(re.search(r"برای هر (\d+) خبر", prompt).group(1))
+        sizes.append(n)
+        return {"results": [{"i": i, "impacts": []} for i in range(1, n + 1)]}
+
+    out = NI.analyze(client=client, only_linked=False, db_path=path,
+                     batch_size=8)
+    assert out["ok"] and out["headlines"] == 8
+    assert sizes == [4, 4], "oversized batches must be split, not skipped"
+    assert out["skipped_batches"] == 0

@@ -1074,9 +1074,9 @@ async function loadGlobalNews() {
       '<button type="button" class="badge sym-tag ' +
       (x.direction === 'positive' ? 'pos' : 'neg') + '" data-sym="' +
       esc(x.symbol) + '" title="' + esc(x.reason || '') + '">' +
-      esc(x.symbol) + '</button>').join('');
+      esc(symLabel(x.symbol)) + '</button>').join('');
     const affNotes = aff => aff.map(x =>
-      '<div class="impact-note"><div class="impact-head"><b>' + esc(x.symbol) + '</b>' +
+      '<div class="impact-note"><div class="impact-head"><b>' + esc(symLabel(x.symbol)) + '</b>' +
       (x.direction === 'positive' || x.direction === 'negative'
         ? '<span class="badge ' + (x.direction === 'positive' ? 'pos' : 'neg') + '">' +
           (x.direction === 'positive' ? 'مثبت' : 'منفی') +
@@ -1092,7 +1092,7 @@ async function loadGlobalNews() {
           return '<div class="news-item" role="button" tabindex="0" data-idx="' + i + '">' +
             '<div class="news-meta">' +
             '<span class="badge neu">' + esc(eventLabel(e.event_type)) + '</span>' +
-            (e.symbol ? '<span class="badge observe">' + esc(e.symbol) + '</span>' : '') +
+            (e.symbol ? '<span class="badge observe">' + esc(symLabel(e.symbol)) + '</span>' : '') +
             '<span class="mut">' + esc(channelLabel(e.channel)) + ' · ' +
             esc(newsDate(e.posted_at)) + '</span>' +
             '<button type="button" class="badge neu impact-one" data-analyze="1" ' +
@@ -1125,14 +1125,14 @@ async function loadGlobalNews() {
       const aff = affFor(item);
       const impactText = aff.length
         ? '\n\nتحلیل تأثیر:\n' + aff.map(x =>
-            '• ' + x.symbol + ' (' +
+            '• ' + symLabel(x.symbol) + ' (' +
             (x.direction === 'positive' ? 'مثبت' : 'منفی') + ' · ' +
             Math.round((x.magnitude || 0) * 100) + '٪)\n' +
             (x.reason || '') + '\n' + (x.analysis || '')).join('\n\n')
         : '';
       openNewsModal(item.title || item.event_type || 'خبر',
         '<span class="badge neu">' + esc(eventLabel(item.event_type)) + '</span>' +
-        (item.symbol ? '<span class="badge observe">' + esc(item.symbol) + '</span>' : '') +
+        (item.symbol ? '<span class="badge observe">' + esc(symLabel(item.symbol)) + '</span>' : '') +
         '<span class="badge ' + (item.direction === 'negative' ? 'closed' : 'observe') + '">' +
         esc(directionLabel(item.direction)) + '</span>' +
         affBadges(aff) +

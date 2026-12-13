@@ -408,3 +408,13 @@ def test_news_tab_has_auto_toggle_and_per_headline_button():
     assert "/api/news/impact-auto" in js and "/api/news/impact-analyze" in js
     assert 'data-analyze="1"' in js and "data-message-id" in js
     assert "syncImpactToggle" in js and "analyzeThisHeadline" in js
+
+
+def test_news_views_use_persian_benchmark_labels():
+    js = JS.read_text(encoding="utf-8")
+    assert "const DISPLAY_SYMBOL = { GOLD: 'طلا', USD: 'دلار' };" in js
+    block = js[js.index("async function loadGlobalNews"):]
+    block = block[:block.index("function codalUrl")]
+    assert block.count("symLabel(x.symbol)") >= 2
+    assert "symLabel(e.symbol)" in block
+    assert "symLabel(item.symbol)" in block

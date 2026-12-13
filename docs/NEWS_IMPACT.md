@@ -51,3 +51,17 @@ GET /api/news/impact-status
 - دکمهٔ **«تحلیل خبر»** روی تک تک خبرها فقط همان خبر را با مدل بررسی میکند
   (`POST /api/news/impact-analyze` با `channel` و `message_id`) و نتیجه را همانجا
   نشان میدهد. دکمهٔ «بازتحلیل» تحلیل قبلی را بازنویسی میکند.
+
+## ساختمان دادهٔ بازه (اختیاری)
+
+`live/range_index.py` شامل `SegmentTree` (min/max/sum) و `Fenwick` (prefix sum) است
+با تست در `tests/test_range_index.py` و بنچمارک:
+
+```bash
+python scripts/range_index_bench.py --n 50000 --queries 2000
+```
+
+روی ۵۰ هزار عنصر و ۲ هزار پرسش، پرسش بازه ۱۸–۲۷ برابر سریعتر از `pandas.iloc` است.
+با این حال **وارد مسیر scoring نشده**: آنجا کار batch برداری است و pandas برنده است؛
+دفتر سفارش هم فقط ۵ سطح دارد. این ساختمانها وقتی مفیداند که دنبالهای مکرر آپدیت
+شود و بازههای دلخواه از آن پرسیده شوند.

@@ -250,3 +250,32 @@ def test_all_ollama_callers_share_one_context_size():
     assert "E.OLLAMA_NUM_CTX" in symbols and "8192" not in symbols
     assert "E.OLLAMA_NUM_CTX" in impact
     assert "num_ctx" in events
+
+
+def test_api_removes_stored_half_spaces_from_news_text(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from live import api_news_impact as API
+
+    path = _db(tmp_path)
+    con = db.connect(path)
+    NI.init(con)
+    con.execute("INSERT INTO news_raw (channel,message_id,text) VALUES (?,?,?)",
+                ("irna", "z1", "خبر تحلیل\u200cشده دربارهٔ داده\u200cها"))
+    con.execute(
+        "INSERT INTO news_impact (channel,message_id,symbol,source,direction,"
+        "magnitude,confidence,reason,analysis,model) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        ("irna", "z1", "فولاد", "model", "positive", 0.4, 0.7,
+         "دلیل\u200cکوتاه", "تحلیل\u200cجامع دربارهٔ اثر", "test"))
+    con.commit()
+    con.close()
+    real_connect = db.connect
+    monkeypatch.setattr(API.db, "connect", lambda *a, **k: real_connect(path))
+    app = FastAPI()
+    app.include_router(API.router)
+    r = TestClient(app).get("/api/news/impacts?message_id=z1")
+    item = r.json()["items"][0]
+    assert "\u200c" not in item["text"]
+    assert "\u200c" not in item["reason"]
+    assert "\u200c" not in item["analysis"]
+    assert "خبر تحلیل شده" in item["text"]

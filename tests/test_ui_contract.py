@@ -418,3 +418,12 @@ def test_news_views_use_persian_benchmark_labels():
     assert block.count("symLabel(x.symbol)") >= 2
     assert "symLabel(e.symbol)" in block
     assert "symLabel(item.symbol)" in block
+
+
+def test_symbol_news_has_per_headline_analyze_button():
+    js = JS.read_text(encoding="utf-8")
+    block = js[js.index("function renderSymbolNews"):]
+    block = block[:block.index("/* SVG fallback")]
+    assert 'data-analyze="1"' in block
+    assert "analyzeThisHeadline(one" in block
+    assert "renderSymbolNews(fresh, host, note)" in block

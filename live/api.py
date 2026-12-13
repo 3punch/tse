@@ -60,6 +60,7 @@ from live import (
     forward,
     history,
     llm_agent,
+    news_impact_auto,
     product,
     portfolio,
     profile,
@@ -168,6 +169,7 @@ async def lifespan(app: FastAPI):
     _forward_worker = threading.Thread(target=_forward_loop, args=(_stop,), daemon=True)
     _forward_worker.start()
     threading.Thread(target=_warmup_scores, daemon=True).start()
+    news_impact_auto.start(_stop)
     yield
     _stop.set()
 

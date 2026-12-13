@@ -228,6 +228,8 @@ tbody tr:hover { background: var(--surface-2); }
 .news-impacts { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 5px 0 7px; }
 .news-impacts .badge { font-size: 10px; padding: 2px 7px; }
 .sym-tag { cursor: pointer; }
+.impact-one { cursor: pointer; background: var(--accent-soft); color: var(--accent-ink); }
+.impact-one:disabled { opacity: .6; cursor: default; }
 .sym-tag:hover { filter: brightness(1.15); }
 .news-item:last-child { border-bottom: 0; }
 .news-meta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 5px; }

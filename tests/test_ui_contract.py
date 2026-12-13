@@ -399,3 +399,12 @@ def test_market_tab_shows_news_for_selected_symbol():
     assert 'id="market-news"' in html and 'id="market-news-note"' in html
     assert "renderSymbolNews(detail, $('market-news')" in js and "News is independent" in js
     assert "loadMarketSymbols(preferSymbol)" in js
+
+
+def test_news_tab_has_auto_toggle_and_per_headline_button():
+    html = HTML.read_text(encoding="utf-8")
+    js = JS.read_text(encoding="utf-8")
+    assert 'id="news-impact-toggle"' in html and 'id="news-impact-auto-note"' in html
+    assert "/api/news/impact-auto" in js and "/api/news/impact-analyze" in js
+    assert 'data-analyze="1"' in js and "data-message-id" in js
+    assert "syncImpactToggle" in js and "analyzeThisHeadline" in js

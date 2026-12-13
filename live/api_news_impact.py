@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from live import db, news_impact as NI, news_impact_auto as AUTO
+from live import db, display_text, news_impact as NI, news_impact_auto as AUTO
 
 router = APIRouter()
 
@@ -44,6 +44,7 @@ def api_news_impacts(symbol: str | None = None,
     for r in rows:
         d = dict(r)
         d["text"] = (d.get("text") or "")[:500]
+        display_text.clean_fields(d, "text", "reason", "analysis")
         items.append(d)
     return JSONResponse({
         "ok": True,

@@ -498,10 +498,26 @@ function renderSymbolNews(d, host, note) {
           impact +
           (n.phrase ? '<span class="mut">' + esc(n.phrase) + '</span>' : '') +
           '<span class="mut">' + esc(newsDate(n.posted_at)) + '</span>' +
+          '<button type="button" class="badge neu impact-one" data-analyze="1" ' +
+          'data-channel="' + esc(n.channel || '') + '" data-message-id="' +
+          esc(n.message_id || '') + '">' +
+          (analysed ? 'بازتحلیل' : 'تحلیل خبر') + '</button>' +
           '</div><div class="news-text">' + esc(sentenceCut(n.text, 360)) + '</div>' +
           analysed + '</div>';
       }).join('')
     : '<div class="empty">خبر مرتبطی برای این نماد ثبت نشده است.</div>';
+  const sym = d.symbol || '';
+  host.onclick = ev => {
+    const one = ev.target.closest('[data-analyze]');
+    if (!one) return;
+    ev.stopPropagation();
+    analyzeThisHeadline(one, async () => {
+      try {
+        const fresh = await get('/api/symbols/' + encodeURIComponent(sym) + '?candles=5');
+        renderSymbolNews(fresh, host, note);
+      } catch (e) { note.textContent = e.message; }
+    });
+  };
 }
 
 /* SVG fallback for environments where the vendor bundle is unavailable. */
@@ -1016,7 +1032,7 @@ function syncImpactToggle(d) {
     : (d.analysis ? fa(d.analysis.analyzed_headlines || 0) + ' خبر تحلیلشده' : '');
 }
 
-async function analyzeThisHeadline(btn, findEvent) {
+async function analyzeThisHeadline(btn, after) {
   const channel = btn.dataset.channel, messageId = btn.dataset.messageId;
   if (!channel || !messageId) return;
   const old = btn.textContent;
@@ -1026,7 +1042,8 @@ async function analyzeThisHeadline(btn, findEvent) {
       channel: channel, message_id: messageId, force: true,
     });
     if (!d.ok) throw new Error(d.error || 'تحلیل ممکن نشد');
-    await loadGlobalNews();
+    if (after) await after();
+    else await loadGlobalNews();
   } catch (e) {
     btn.disabled = false; btn.textContent = 'خطا: ' + e.message;
   }
@@ -1098,7 +1115,7 @@ async function loadGlobalNews() {
       const one = ev.target.closest('[data-analyze]');
       if (one) {
         ev.stopPropagation();
-        analyzeThisHeadline(one, e => S.newsEvents[Number(e.closest('[data-idx]').dataset.idx)]);
+        analyzeThisHeadline(one);
         return;
       }
       const tag = ev.target.closest('.sym-tag');

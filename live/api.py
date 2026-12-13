@@ -179,6 +179,7 @@ app = FastAPI(title="همراه سرمایه — ابزار رصد بورس", li
 # Timeframe/feature, screener, watchlist and alert routes live in their own
 # module: they read the local parquet bar store rather than SQLite, and folding
 # them in here would push the largest file in the project past 2,000 lines.
+from live import display_text                                      # noqa: E402
 from live.api_features import router as features_router          # noqa: E402
 from live.api_arbitrage import router as arbitrage_router        # noqa: E402
 from live.api_news_impact import router as news_impact_router    # noqa: E402
@@ -475,6 +476,8 @@ def snapshot() -> dict:
         meta = _meta(con)
 
     events = _enrich_events(events)
+    for event in events:
+        display_text.clean_fields(event, "text")
     return {
         "meta": meta,
         "portfolio": book,
@@ -584,6 +587,9 @@ def symbol_detail(sym: str, candles: int = 400,
 
         news = symbols.headlines_for(con, sym, limit=60,
                                      min_confidence=min_confidence)
+        for item in news:
+            display_text.clean_fields(item, "text", "phrase",
+                                      "impact_reason", "impact_analysis")
         strict_news = sum(1 for n in news if (n["confidence"] or 0) >= 0.55)
 
         xchg = [dict(r) for r in con.execute(
@@ -1576,6 +1582,8 @@ def api_codal_news(symbols: str | None = None, days: int = 7):
         raise HTTPException(status_code=422, detail="days: must be 1..30")
     try:
         result = codal.fetch_news(symbols=symbols, days=days)
+        for item in result.get("items") or []:
+            display_text.clean_fields(item, "title", "company_name")
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return JSONResponse(result)

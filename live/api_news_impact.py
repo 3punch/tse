@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from live import db, news_impact as NI
+from live import db, news_impact as NI, news_impact_auto as AUTO
 
 router = APIRouter()
 
@@ -56,3 +56,31 @@ def api_news_impacts(symbol: str | None = None,
 @router.get("/api/news/impact-status")
 def api_news_impact_status():
     return JSONResponse(NI.status())
+
+
+@router.get("/api/news/impact-auto")
+def api_news_impact_auto_status():
+    return JSONResponse(AUTO.status())
+
+
+@router.post("/api/news/impact-auto")
+async def api_news_impact_auto_set(payload: dict):
+    value = (payload or {}).get("enabled")
+    if not isinstance(value, bool):
+        return JSONResponse({"ok": False, "error": "enabled must be a boolean"},
+                            status_code=422)
+    return JSONResponse(AUTO.set_enabled(value))
+
+
+@router.post("/api/news/impact-analyze")
+async def api_news_impact_analyze(payload: dict):
+    data = payload or {}
+    channel, message_id = data.get("channel"), data.get("message_id")
+    if not isinstance(channel, str) or not isinstance(message_id, str) \
+            or not channel or not message_id:
+        return JSONResponse({"ok": False,
+                             "error": "channel and message_id are required"},
+                            status_code=422)
+    return JSONResponse(NI.analyze_one(channel=channel,
+                                       message_id=message_id,
+                                       force=bool(data.get("force", True))))

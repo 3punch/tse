@@ -317,3 +317,72 @@ def analyze(*, client=None, limit: int | None = None, batch_size: int = 4,
             print(f"  analysed {out['analyzed']}/{len(rows)} headlines, "
                   f"{out['impacts']} impacts", flush=True)
     return out
+
+
+
+def analyze_one(*, channel: str, message_id: str, client=None,
+                force: bool = False,
+                db_path: Path | str | None = None) -> dict:
+    """Analyse exactly one headline; used by the per-headline UI button."""
+    from live import events as E
+    from live.config import BENCHMARKS, UNIVERSE
+
+    allowed = list(UNIVERSE) + list(BENCHMARKS)
+    con = db.connect(db_path) if db_path else db.connect()
+    try:
+        init(con)
+        row = con.execute(
+            "SELECT channel, message_id, text FROM news_raw"
+            " WHERE channel=? AND message_id=?", (channel, message_id)).fetchone()
+        if row is None:
+            return {"ok": False, "error": "headline not found",
+                    "channel": channel, "message_id": message_id}
+        if not force and con.execute(
+                "SELECT 1 FROM news_impact_run WHERE channel=? AND message_id=?"
+                " AND source=?", (channel, message_id, RUN_SOURCE)).fetchone():
+            prior = [dict(r) for r in con.execute(
+                "SELECT symbol, direction, magnitude, confidence, reason,"
+                " analysis, model FROM news_impact"
+                " WHERE channel=? AND message_id=? AND source=?",
+                (channel, message_id, RUN_SOURCE))]
+            return {"ok": True, "analyzed": 0, "already": True,
+                    "channel": channel, "message_id": message_id,
+                    "impacts": prior, "model": ""}
+
+        fn = client or _ollama_client
+        raw = fn(_prompt([dict(row)], allowed), IMPACT_SCHEMA)
+        decisions = raw.get("results") if isinstance(raw, dict) else None
+        if not isinstance(decisions, list):
+            return {"ok": False, "error": "invalid model response",
+                    "channel": channel, "message_id": message_id}
+        by_index = {}
+        for d in decisions:
+            if isinstance(d, dict) and str(d.get("i")).isdigit():
+                by_index[int(d["i"])] = d.get("impacts")
+        if by_index and max(by_index) == 0 and 0 in by_index:
+            by_index = {k + 1: v for k, v in by_index.items()}
+        impacts = _clean(by_index.get(1), set(allowed))
+        model = E.OLLAMA_MODEL
+
+        con.execute("DELETE FROM news_impact WHERE channel=? AND message_id=?"
+                    " AND source=?", (channel, message_id, RUN_SOURCE))
+        for item in impacts:
+            con.execute(
+                "INSERT OR REPLACE INTO news_impact (channel,message_id,symbol,"
+                "source,direction,magnitude,confidence,reason,analysis,model)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (channel, message_id, item["symbol"], RUN_SOURCE,
+                 item["direction"], item["magnitude"], item["confidence"],
+                 item["reason"], item["analysis"], model))
+        con.execute("INSERT OR REPLACE INTO news_impact_run (channel,message_id,"
+                    "source,n_impacts,model) VALUES (?,?,?,?,?)",
+                    (channel, message_id, RUN_SOURCE, len(impacts), model))
+        con.commit()
+        return {"ok": True, "analyzed": 1, "already": False,
+                "channel": channel, "message_id": message_id,
+                "impacts": impacts, "model": model}
+    except Exception as exc:                                      # noqa: BLE001
+        return {"ok": False, "error": f"{type(exc).__name__}: {exc}",
+                "channel": channel, "message_id": message_id}
+    finally:
+        con.close()

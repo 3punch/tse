@@ -1015,8 +1015,40 @@ async function showCodalDetail(item) {
   } catch (e) { $('news-modal-body').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
 
+function syncImpactToggle(d) {
+  const b = $('news-impact-toggle'), note = $('news-impact-auto-note');
+  if (!b) return;
+  const on = !!d.enabled;
+  b.textContent = 'تحلیل خودکار: ' + (on ? 'روشن' : 'خاموش');
+  b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  b.classList.toggle('primary', on);
+  if (note) note.textContent = on
+    ? 'هر ۳۰ ثانیه یک دسته تازه تحلیل میشود'
+    : (d.analysis ? fa(d.analysis.analyzed_headlines || 0) + ' خبر تحلیلشده' : '');
+}
+
+async function analyzeThisHeadline(btn, findEvent) {
+  const channel = btn.dataset.channel, messageId = btn.dataset.messageId;
+  if (!channel || !messageId) return;
+  const old = btn.textContent;
+  btn.disabled = true; btn.textContent = 'در حال تحلیل…';
+  try {
+    const d = await postJson('/api/news/impact-analyze', {
+      channel: channel, message_id: messageId, force: true,
+    });
+    if (!d.ok) throw new Error(d.error || 'تحلیل ممکن نشد');
+    await loadGlobalNews();
+  } catch (e) {
+    btn.disabled = false; btn.textContent = 'خطا: ' + e.message;
+  }
+}
+
 async function loadGlobalNews() {
   try {
+    try {
+      const au = await getJSON('/api/news/impact-auto');
+      syncImpactToggle(au);
+    } catch (e) { /* the toggle is optional */ }
     const s = await get('/api/state');
     const m = s.meta || {};
     $('news-notice').textContent =
@@ -1062,7 +1094,11 @@ async function loadGlobalNews() {
             '<span class="badge neu">' + esc(eventLabel(e.event_type)) + '</span>' +
             (e.symbol ? '<span class="badge observe">' + esc(e.symbol) + '</span>' : '') +
             '<span class="mut">' + esc(channelLabel(e.channel)) + ' · ' +
-            esc(newsDate(e.posted_at)) + '</span></div>' +
+            esc(newsDate(e.posted_at)) + '</span>' +
+            '<button type="button" class="badge neu impact-one" data-analyze="1" ' +
+            'data-channel="' + esc(e.channel || '') + '" data-message-id="' +
+            esc(e.message_id || '') + '" title="تحلیل جداگانهٔ این خبر">' +
+            (aff.length ? 'بازتحلیل' : 'تحلیل خبر') + '</button></div>' +
             (aff.length ? '<div class="news-impacts"><span class="mut">تأثیر:</span>' +
               affBadges(aff) + '</div>' : '') +
             '<div class="news-text">' + esc(sentenceCut(e.text, 420)) + '</div>' +
@@ -1070,6 +1106,12 @@ async function loadGlobalNews() {
         }).join('')
       : '<div class="empty">رویدادی استخراج نشده است</div>';
     $('global-news').onclick = ev => {
+      const one = ev.target.closest('[data-analyze]');
+      if (one) {
+        ev.stopPropagation();
+        analyzeThisHeadline(one, e => S.newsEvents[Number(e.closest('[data-idx]').dataset.idx)]);
+        return;
+      }
       const tag = ev.target.closest('.sym-tag');
       if (tag) {
         ev.stopPropagation();
@@ -1694,6 +1736,15 @@ function init() {
   $('export-codal').addEventListener('click', exportCodal);
   $('print-btn').addEventListener('click', () => window.print());
   $('logout-btn').addEventListener('click', logout);
+  $('news-impact-toggle')?.addEventListener('click', async () => {
+    const b = $('news-impact-toggle');
+    const want = b.getAttribute('aria-pressed') !== 'true';
+    b.disabled = true;
+    try {
+      syncImpactToggle(await postJson('/api/news/impact-auto', { enabled: want }));
+    } catch (e) { b.textContent = 'خطا: ' + e.message; }
+    finally { b.disabled = false; }
+  });
   $('news-modal-close').addEventListener('click', closeNewsModal);
   $('news-modal').addEventListener('click', e => {
     if (e.target && e.target.id === 'news-modal') closeNewsModal();

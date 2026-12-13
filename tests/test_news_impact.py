@@ -237,3 +237,16 @@ def test_large_batch_is_clamped_to_the_model_response_budget(tmp_path):
     assert out["ok"] and out["headlines"] == 8
     assert sizes == [4, 4], "oversized batches must be split, not skipped"
     assert out["skipped_batches"] == 0
+
+
+def test_all_ollama_callers_share_one_context_size():
+    """Mixed num_ctx values make Ollama evict and reload the GPU model."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    events = (root / "live" / "events.py").read_text(encoding="utf-8")
+    symbols = (root / "live" / "symbols.py").read_text(encoding="utf-8")
+    impact = (root / "live" / "news_impact.py").read_text(encoding="utf-8")
+    assert "OLLAMA_NUM_CTX" in events
+    assert "E.OLLAMA_NUM_CTX" in symbols and "8192" not in symbols
+    assert "E.OLLAMA_NUM_CTX" in impact
+    assert "num_ctx" in events

@@ -150,7 +150,8 @@ def _ollama_client(prompt: str, schema: dict) -> dict:
         "format": schema,
         "think": False,
         "keep_alive": E.OLLAMA_KEEP_ALIVE,
-        "options": {"temperature": 0, "num_predict": 1600},
+        "options": {"temperature": 0, "num_ctx": E.OLLAMA_NUM_CTX,
+                    "num_predict": 1600},
         "messages": [{"role": "system", "content": prompt}],
     }
     r = _requests.post(f"{E.OLLAMA_URL}/api/chat", json=payload, timeout=240)

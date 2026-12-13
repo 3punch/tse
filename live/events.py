@@ -350,6 +350,9 @@ OLLAMA_PROBE_TIMEOUT_S = float(
 # News ticks are 600 s apart. A 5 m default (and the old 10 m probe value) let
 # the model unload between ticks, forcing a cold load every time.
 OLLAMA_KEEP_ALIVE = os.environ.get("TSE_OLLAMA_KEEP_ALIVE", "30m")
+# All Ollama callers must request the same context size: a change makes the
+# server unload and reload the model, which cost ~100s per batch even on GPU.
+OLLAMA_NUM_CTX = int(os.environ.get("TSE_OLLAMA_NUM_CTX", "8192"))
 # Hard ceiling for a single extraction request, and the floor of remaining
 # budget below which we will not start another headline.
 EVENTS_REQUEST_TIMEOUT_S = 180.0
@@ -390,7 +393,8 @@ def _probe_ollama(timeout: float | None = None) -> tuple[bool, str]:
     try:
         r = requests.post(f"{OLLAMA_URL}/api/generate",
                           json={"model": OLLAMA_MODEL, "prompt": "",
-                                "keep_alive": OLLAMA_KEEP_ALIVE},
+                                "keep_alive": OLLAMA_KEEP_ALIVE,
+                                "options": {"num_ctx": OLLAMA_NUM_CTX}},
                           timeout=_bounded(timeout))
         if r.status_code != 200:
             return False, f"HTTP {r.status_code}"
@@ -486,7 +490,8 @@ def extract_ollama(text: str) -> list[dict]:
         "format": "json",
         "think": False,
         "keep_alive": OLLAMA_KEEP_ALIVE,
-        "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 4096},
+        "options": {"temperature": 0, "num_ctx": OLLAMA_NUM_CTX,
+                    "num_predict": 4096},
         "messages": [
             {"role": "system",
              "content": SYS_PROMPT.replace("{focus_rules}", LINK_RULES)

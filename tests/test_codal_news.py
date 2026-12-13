@@ -33,10 +33,12 @@ def _letter(tracing="1", symbol="فولاد", date="۱۴۰۵/۰۹/۱۴ ۱۵:۲۳
 
 
 @pytest.fixture(autouse=True)
-def _clean_cache(monkeypatch):
+def _clean_cache(tmp_path, monkeypatch):
+    """Never read the live disclosure snapshot left by a real fetch."""
     codal._cache.clear()
     codal._last_call[0] = 0.0
     monkeypatch.setattr(codal.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(codal, "CACHE_FILE", tmp_path / "codal.json")
 
 
 def test_fetch_filters_symbols_and_normalises_dates(monkeypatch):

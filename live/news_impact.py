@@ -252,7 +252,10 @@ def analyze(*, client=None, limit: int | None = None, batch_size: int = 4,
 
     out = {"ok": True, "headlines": len(rows), "analyzed": 0,
            "impacts": 0, "skipped_batches": 0, "model": model}
-    size = max(1, min(int(batch_size), 8))
+    # Measured on qwen3.5:4b with num_predict=1600: four headlines fit the
+    # response budget; eight produce a truncated answer and the whole batch is
+    # silently skipped. Accepting a larger CLI value only creates lost work.
+    size = max(1, min(int(batch_size), 4))
     for start in range(0, len(rows), size):
         chunk = rows[start:start + size]
         try:

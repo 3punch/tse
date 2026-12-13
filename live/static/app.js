@@ -197,17 +197,6 @@ function faTypography(text) {
     .replace(/([.!؟؛:])(?=[\u0600-\u06EF\u06FA-\u06FF])/g, '$1 ')
     .replace(/([\u06F0-\u06F9\d])(?=[\u0600-\u06EF\u06FA-\u06FF])/g, '$1 ')
     .replace(/([\u0600-\u06EF\u06FA-\u06FF])(?=[\u06F0-\u06F9\d])/g, '$1 ')
-    .replace(/(?<!\u200c)([\u0600-\u06EF\u06FA-\u06FF]+?)های(?=[\s،؛.!؟:()\[\]{}]|$)/g, '$1\u200cهای')
-    .replace(/(?<!\u200c)([\u0600-\u06EF\u06FA-\u06FF]+?)ها(?=[\s،؛.!؟:()\[\]{}]|$)/g, '$1\u200cها')
-    .replace(/(?<!\u200c)پیش\s*(تنظیم|نمایش|فرض|بینی|بازپخش|تعیین)/g, 'پیش\u200c$1')
-    .replace(/(?<!\u200c)نیم\s*(فاصله|ساعت|روز)/g, 'نیم\u200c$1')
-    .replace(/(?<!\u200c)نقل\s*قول/g, 'نقل\u200cقول')
-    .replace(/(?<!\u200c)رتبه\s*بندی/g, 'رتبه\u200cبندی')
-    .replace(/(?<!\u200c)دنبال\s*شده/g, 'دنبال\u200cشده')
-    .replace(/(?<!\u200c)تخمینی\s*اند/g, 'تخمینی\u200cاند')
-    .replace(/(?<!\u200c)(پوشش|ذخیره|تعیین|ثبت|پردازش|اعلام|تأیید|تایید)\s*شده/g, '$1\u200cشده')
-    .replace(/(?<!\u200c)اسکریپت\s*نویسی/g, 'اسکریپت\u200cنویسی')
-    .replace(/(?<!\u200c)معامله\s*شده/g, 'معامله\u200cشده');
 }
 
 let _faObserver = null;
@@ -673,8 +662,8 @@ function renderTechnicalCharts(sym) {
   const ind = (S.indicators && S.indicators.items) || [];
   const hostRsi = $('rsi-chart'), hostMacd = $('macd-chart');
   if (typeof window.LightweightCharts === 'undefined' || !ind.length) {
-    if (hostRsi) hostRsi.innerHTML = '<div class="empty">داده‌ای نیست</div>';
-    if (hostMacd) hostMacd.innerHTML = '<div class="empty">داده‌ای نیست</div>';
+    if (hostRsi) hostRsi.innerHTML = '<div class="empty">داده ای نیست</div>';
+    if (hostMacd) hostMacd.innerHTML = '<div class="empty">داده ای نیست</div>';
     return;
   }
   _destroy('lwcRsi'); _destroy('lwcMacd');
@@ -724,7 +713,7 @@ function renderTechnicalCharts(sym) {
     get('/api/bourse/index?days=180').then(idx => {
       const indexByDate = new Map((idx.items || []).map(x => [x.date, x.close]));
       const rows = candles.filter(b => indexByDate.has(b.date) && (b.px ?? b.close));
-      if (!rows.length) { hostRel.innerHTML = '<div class="empty">داده‌ای نیست</div>'; return; }
+      if (!rows.length) { hostRel.innerHTML = '<div class="empty">داده ای نیست</div>'; return; }
       const baseSym = rows[0].px ?? rows[0].close;
       const baseIdx = indexByDate.get(rows[0].date);
       const chart = LightweightCharts.createChart(hostRel, _lwcTheme());
@@ -737,7 +726,7 @@ function renderTechnicalCharts(sym) {
         value: indexByDate.get(b.date) / baseIdx * 100 })));
       chart.timeScale().fitContent();
       S.lwcRelative = chart;
-    }).catch(() => { hostRel.innerHTML = '<div class="empty">داده‌ای نیست</div>'; });
+    }).catch(() => { hostRel.innerHTML = '<div class="empty">داده ای نیست</div>'; });
   }
 }
 
@@ -790,9 +779,9 @@ function renderFreshness(o) {
   const c = m.counts || {};
   $('freshness-panel').innerHTML = '<div class="dash-kpis">' + [
     ['جلسهٔ مورد انتظار', fa(f.expected_session || '—'), ''],
-    ['آخرین نقل‌قول', fa(f.latest_quote || '—'), ''],
-    ['نماد‌های پوشش‌شده', fa((f.covered_symbols || []).length) + ' / ' + fa(f.expected_symbols || '—'), ''],
-    ['خبر خام', fa(c.news_raw || 0), 'پیوند‌ها: ' + fa(c.news_symbols || 0)],
+    ['آخرین نقل قول', fa(f.latest_quote || '—'), ''],
+    ['نماد های پوشش شده', fa((f.covered_symbols || []).length) + ' / ' + fa(f.expected_symbols || '—'), ''],
+    ['خبر خام', fa(c.news_raw || 0), 'پیوند ها: ' + fa(c.news_symbols || 0)],
   ].map(([l, v, s]) => '<div class="kpi"><div class="l">' + l + '</div><div class="v">' + v +
     '</div><div class="s">' + esc(s) + '</div></div>').join('') + '</div>' +
     '<p class="note">' + esc(f.reason || '') + '</p>';
@@ -1386,7 +1375,7 @@ async function loadMarketStatus() {
   try {
     const d = await get('/api/bourse/status');
     $('market-status').innerHTML = [
-      ['نماد‌های معامله‌شده', fmt(d.traded_symbols), ''],
+      ['نماد های معامله شده', fmt(d.traded_symbols), ''],
       ['رشد / افت', fmt(d.gainers) + ' / ' + fmt(d.losers), ''],
       ['صف خرید', fmt(d.at_upper_limit), ''],
       ['صف فروش', fmt(d.at_lower_limit), ''],
@@ -1445,7 +1434,7 @@ async function loadArbitrage() {
       $('arb-status').textContent = 'داده کافی نیست';
       panel.innerHTML = '<div class="empty">برای فعال شدن تشخیص، دادهٔ ' +
         featEsc(missing.join(' و ') || 'بازار') +
-        ' لازم است. تا آن زمان هیچ فرصتی تأیید نمی‌شود.</div>' +
+        ' لازم است. تا آن زمان هیچ فرصتی تأیید نمی شود.</div>' +
         (d.reason ? '<p class="note">' + featEsc(d.reason) + '</p>' : '');
       return;
     }
@@ -1455,14 +1444,14 @@ async function loadArbitrage() {
       (opps.length ? opps.length + ' فرصت' : 'بدون فرصت');
     $('arb-summary').textContent = rows.length + ' مورد بررسی شد · ' +
       opps.length + ' مورد از فیلترها عبور کرد' +
-      (st.stale ? ' · داده قدیمی‌تر از ۵ دقیقه است' : '');
+      (st.stale ? ' · داده قدیمی تر از ۵ دقیقه است' : '');
     if (!rows.length) {
-      panel.innerHTML = '<div class="empty">داده‌ای برای اسکن نیست.</div>';
+      panel.innerHTML = '<div class="empty">داده ای برای اسکن نیست.</div>';
       return;
     }
     panel.innerHTML = '<div class="arb-table"><table><thead><tr>' +
       '<th>استراتژی</th><th>نماد</th><th>قیمت بازار</th><th>ارزش منصفانه</th>' +
-      '<th>شکاف</th><th>سود خالص</th><th>جهت</th><th>پرچم‌ها</th>' +
+      '<th>شکاف</th><th>سود خالص</th><th>جهت</th><th>پرچم ها</th>' +
       '</tr></thead><tbody>' + rows.map(x =>
         '<tr><td>' + featEsc(x.strategy === 'GOLD' ? 'طلا' : 'ETF / NAV') +
         '</td><td>' + featEsc(x.instrument) +
@@ -1518,7 +1507,7 @@ async function loadHeatmap() {
         weight_pct: total ? Math.abs(r[basis] || 0) / total * 100 : 0 })) };
     }
     const items = d.items || [];
-    if (!items.length) { host.innerHTML = '<div class="empty">داده‌ای نیست</div>'; return; }
+    if (!items.length) { host.innerHTML = '<div class="empty">داده ای نیست</div>'; return; }
     // Square tiles: a 2x2 tile has ~4x the weight of a 1x1 tile, 3x3 ~9x.
     const avg = items.reduce((a, x) => a + (x.weight_pct || 0), 0) / items.length || 1;
     host.innerHTML = items.map(x => {
@@ -1882,7 +1871,7 @@ function featDrawChart(payload, series) {
   } else if (series === 'vol') {
     add(s.vol20, 'ln-vol', 'نوسان ۲۰ روزه');
   } else if (series === 'flat') {
-    add(s.flat_share20, 'ln-flat', 'سهم کندل بی‌معامله');
+    add(s.flat_share20, 'ln-flat', 'سهم کندل بی معامله');
   }
   svg.innerHTML = layers.join('');
   $('feat-legend').innerHTML = legend.join(' ');
@@ -1907,7 +1896,7 @@ function featRenderSummary(d) {
     '<tr><th>جایگاه در بازهٔ ۲۰ روزه</th><td class="num">' + featPct(s.range_pos20, 0) + '</td></tr>' +
     '<tr><th>افت از سقف</th><td class="num">' + featPct(s.drawdown, 1) + '</td></tr>' +
     '<tr><th>نوسان سالانه</th><td class="num">' + featPct(s.vol20, 1) + '</td></tr>' +
-    '<tr><th>کندل بی‌معامله (۲۰ روز)</th><td class="num">' + featPct(liq.flat_share20, 0) + '</td></tr>' +
+    '<tr><th>کندل بی معامله (۲۰ روز)</th><td class="num">' + featPct(liq.flat_share20, 0) + '</td></tr>' +
     '<tr><th>جلسات</th><td class="num">' + featNum(s.sessions, 0) + '</td></tr>' +
     '</tbody></table>' +
     '<p class="note">' + featEsc(s.notice || '') + '</p>' +
@@ -1977,11 +1966,11 @@ async function loadFeatureScreener() {
     const rows = d.items || [];
     const box = $('screen-table');
     if (!rows.length) {
-      box.innerHTML = '<p class="note">هیچ نمادی این پرسش را برآورده نمی‌کند' +
-        (d.counts && d.counts.excluded_for_missing_data ? ' (' + d.counts.excluded_for_missing_data + ' نماد به‌دلیل نبود داده کنار گذاشته شد)' : '') + '.</p>';
+      box.innerHTML = '<p class="note">هیچ نمادی این پرسش را برآورده نمی کند' +
+        (d.counts && d.counts.excluded_for_missing_data ? ' (' + d.counts.excluded_for_missing_data + ' نماد به دلیل نبود داده کنار گذاشته شد)' : '') + '.</p>';
     } else {
       box.innerHTML = '<table><thead><tr><th>نماد</th><th>قیمت</th><th>تغییر</th>' +
-        '<th>۲۰ روزه</th><th>RSI</th><th>ADX</th><th>افت</th><th>بی‌معامله</th></tr></thead><tbody>' +
+        '<th>۲۰ روزه</th><th>RSI</th><th>ADX</th><th>افت</th><th>بی معامله</th></tr></thead><tbody>' +
         rows.map(r => '<tr><td>' + featEsc(r.symbol) + '</td><td class="num">' + featNum(r.close, 0) +
           '</td><td class="num">' + featPct(r.ret, 2) + '</td><td class="num">' + featPct(r.ret_20, 1) +
           '</td><td class="num">' + featNum(r.rsi14, 0) + '</td><td class="num">' + featNum(r.adx14, 0) +
@@ -2005,12 +1994,12 @@ async function loadMarketSummary() {
     const rsi = s.rsi_buckets || {};
     box.innerHTML =
       '<table class="kv"><tbody>' +
-      '<tr><th>نمادهای پوشش‌داده‌شده</th><td class="num">' + featNum(s.symbols, 0) + '</td></tr>' +
+      '<tr><th>نمادهای پوشش داده شده</th><td class="num">' + featNum(s.symbols, 0) + '</td></tr>' +
       '<tr><th>افزایش / کاهش</th><td class="num">' + featNum(s.advances, 0) + ' / ' + featNum(s.declines, 0) + '</td></tr>' +
       '<tr><th>میانهٔ تغییر</th><td class="num">' + featPct(s.median_ret, 2) + '</td></tr>' +
       '<tr><th>RSI زیر ۳۰</th><td class="num">' + featNum(rsi['<30'], 0) + '</td></tr>' +
       '<tr><th>RSI بالای ۷۰</th><td class="num">' + featNum(rsi['>=70'], 0) + '</td></tr>' +
-      '<tr><th>کم‌نقدشونده</th><td class="num">' + featNum(s.illiquid_count, 0) + '</td></tr>' +
+      '<tr><th>کم نقدشونده</th><td class="num">' + featNum(s.illiquid_count, 0) + '</td></tr>' +
       '</tbody></table>' +
       '<p class="note">' + featEsc(s.notice || '') + '</p>' +
       '<p class="note">' + featEsc(d.disclaimer || '') + '</p>';
@@ -2034,7 +2023,7 @@ async function loadAlertKinds() {
     }
     featRenderRules();
   } catch (e) {
-    $('alert-rules').innerHTML = '<p class="note">قاعده‌ها خوانده نشد.</p>';
+    $('alert-rules').innerHTML = '<p class="note">قاعده ها خوانده نشد.</p>';
   }
 }
 
@@ -2052,7 +2041,7 @@ function featRenderRules() {
   const box = $('alert-rules');
   if (!box) return;
   if (!FEAT.rules.length) {
-    box.innerHTML = '<p class="note">قاعده‌ای ثبت نشده. یک شرط بگذار تا فقط وقتی نقض شد خبردار شوی.</p>';
+    box.innerHTML = '<p class="note">قاعده ای ثبت نشده. یک شرط بگذار تا فقط وقتی نقض شد خبردار شوی.</p>';
     return;
   }
   box.innerHTML = '<table><thead><tr><th>نماد</th><th>قاعده</th><th>مقدار</th><th></th></tr></thead><tbody>' +
@@ -2108,7 +2097,7 @@ async function featEvaluate() {
     const d = await getJSON('/api/alerts/evaluate?persist=true');
     const box = $('alert-results');
     if (!d.items || !d.items.length) {
-      box.innerHTML = '<p class="note">هیچ شرطی برقرار نیست. این به معنی امن بودن بازار نیست؛ فقط یعنی شرط‌های تو نقض نشده‌اند.</p>';
+      box.innerHTML = '<p class="note">هیچ شرطی برقرار نیست. این به معنی امن بودن بازار نیست؛ فقط یعنی شرط های تو نقض نشده اند.</p>';
       return;
     }
     box.innerHTML = '<ul class="alert-list">' + d.items.map(a =>
@@ -2159,9 +2148,9 @@ function journalEsc(s) {
 
 const JOURNAL_VERDICT_FA = {
   not_conclusive: 'هنوز زود است',
-  not_measurable: 'قابل اندازه‌گیری نیست',
+  not_measurable: 'قابل اندازه گیری نیست',
   ahead_of_gold: 'جلوتر از طلا',
-  behind_gold: 'عقب‌تر از طلا',
+  behind_gold: 'عقب تر از طلا',
   even: 'برابر با طلا'
 };
 
@@ -2192,26 +2181,26 @@ function journalToggleExit() {
 function journalRenderSummary(s) {
   const box = $('journal-summary');
   if (!box) return;
-  if (!s) { box.innerHTML = '<p class="note">نتیجه‌ای نیست.</p>'; return; }
+  if (!s) { box.innerHTML = '<p class="note">نتیجه ای نیست.</p>'; return; }
   const verdict = JOURNAL_VERDICT_FA[s.verdict] || s.verdict;
   const chip = $('journal-verdict');
   if (chip) chip.textContent = verdict;
   const counts = $('journal-counts');
   if (counts) {
-    counts.textContent = s.entries + ' ثبت · ' + s.resolved + ' حل‌شده · ' + s.open + ' باز';
+    counts.textContent = s.entries + ' ثبت · ' + s.resolved + ' حل شده · ' + s.open + ' باز';
   }
   const rows = [
-    ['میانگین بازده تصمیم‌ها', journalPct(s.mean_return_pct)],
+    ['میانگین بازده تصمیم ها', journalPct(s.mean_return_pct)],
     ['میانگین اختلاف با طلا', journalPct(s.mean_excess_pct)],
     ['جلوتر از طلا', s.beat_gold + ' تصمیم'],
-    ['عقب‌تر از طلا', s.lost_to_gold + ' تصمیم'],
-    ['شرط خروج نقض‌شده', s.conditions_broken + ' تصمیم']
+    ['عقب تر از طلا', s.lost_to_gold + ' تصمیم'],
+    ['شرط خروج نقض شده', s.conditions_broken + ' تصمیم']
   ];
   box.innerHTML = '<table class="kv"><tbody>' +
     rows.map(r => '<tr><th>' + r[0] + '</th><td class="num">' + r[1] + '</td></tr>').join('') +
     '</tbody></table>' +
     (s.conclusive ? '' : '<p class="note">زیر ' + s.min_for_conclusion +
-      ' تصمیمِ حل‌شده، هیچ میانگینی معنا ندارد. این عدد فقط برای پیگیری است.</p>') +
+      ' تصمیمِ حل شده، هیچ میانگینی معنا ندارد. این عدد فقط برای پیگیری است.</p>') +
     '<p class="note">' + journalEsc(s.notice || '') + '</p>';
 }
 
@@ -2220,10 +2209,10 @@ function journalRenderItems(items) {
   if (!box) return;
   if (!items || !items.length) {
     box.innerHTML = '<p class="note">هنوز تصمیمی ثبت نشده. اولین تصمیمت را با دلیل بنویس — ' +
-      'همان چیزی که بعداً می‌توانی بسنجی.</p>';
+      'همان چیزی که بعداً می توانی بسنجی.</p>';
     return;
   }
-  const statusFa = { open: 'باز', resolved: 'حل‌شده', unresolvable: 'قابل حل نیست' };
+  const statusFa = { open: 'باز', resolved: 'حل شده', unresolvable: 'قابل حل نیست' };
   box.innerHTML = '<table><thead><tr><th>تاریخ</th><th>نماد</th><th>نوع</th>' +
     '<th>دلیل</th><th>ورود</th><th>خروج</th><th>بازده</th><th>نسبت به طلا</th>' +
     '<th>وضعیت</th><th></th></tr></thead><tbody>' +
@@ -2250,7 +2239,7 @@ function journalRenderItems(items) {
         (it.condition_broken ? '<br><span class="note">شرط خروج نقض شد</span>' : '') + '</td>' +
       '<td><button class="btn btn-sm" data-del-journal="' + journalEsc(it.id) + '">حذف</button></td>' +
       '</tr>').join('') + '</tbody></table>' +
-    '<p class="note">بازده نسبت به طلا سنجیده می‌شود. سودی که از طلا عقب بماند اینجا باخت است.</p>';
+    '<p class="note">بازده نسبت به طلا سنجیده می شود. سودی که از طلا عقب بماند اینجا باخت است.</p>';
   box.querySelectorAll('[data-del-journal]').forEach(b => {
     b.onclick = async () => {
       try {
@@ -2272,7 +2261,7 @@ async function journalLoad() {
     const deg = $('journal-degraded');
     if (deg) {
       deg.textContent = d.degraded
-        ? 'فایل ژورنال خوانده نشد؛ نسخهٔ خالی نشان داده می‌شود.'
+        ? 'فایل ژورنال خوانده نشد؛ نسخهٔ خالی نشان داده می شود.'
         : '';
     }
     const nt = $('journal-notice-text');
@@ -2321,9 +2310,9 @@ async function journalResolve() {
   try {
     await fetch('/api/journal/resolve', { method: 'POST' });
     await journalLoad();
-    if (msg) msg.innerHTML = '<p class="note">نتیجه‌ها به‌روز شد.</p>';
+    if (msg) msg.innerHTML = '<p class="note">نتیجه ها به روز شد.</p>';
   } catch (e) {
-    if (msg) msg.innerHTML = '<p class="note">به‌روزرسانی انجام نشد.</p>';
+    if (msg) msg.innerHTML = '<p class="note">به روزرسانی انجام نشد.</p>';
   }
 }
 
@@ -2380,7 +2369,7 @@ function calRenderToday(d) {
   }
   const rows = [
     ['امروز', d.today_fa + ' · ' + d.weekday_fa],
-    ['وضعیت', (labels[d.state] || d.state) + (d.is_session && !d.certain ? ' (پیش‌بینی)' : '')],
+    ['وضعیت', (labels[d.state] || d.state) + (d.is_session && !d.certain ? ' (پیش بینی)' : '')],
     ['دلیل', d.reason_fa + (d.holiday ? ' — ' + d.holiday : '')],
     ['ساعت جلسه', d.session_window],
   ];
@@ -2393,15 +2382,15 @@ function calRenderToday(d) {
     '<div class="cal-fact"><span class="k">' + calEsc(k) + '</span>' +
     '<span class="v">' + calEsc(v) + '</span></div>').join('') + '</div>';
   if (d.is_session && !d.certain) {
-    html += '<p class="note">این روز از تقویم پیش‌بینی شده؛ دادهٔ بازار هنوز آن را تأیید نکرده.</p>';
+    html += '<p class="note">این روز از تقویم پیش بینی شده؛ دادهٔ بازار هنوز آن را تأیید نکرده.</p>';
   }
   if (d.note) html += '<p class="note">' + calEsc(d.note) + '</p>';
   box.innerHTML = html;
   const cov = $('cal-coverage');
   if (cov && d.coverage) {
     cov.textContent = d.coverage.first
-      ? 'دادهٔ ثبت‌شده: ' + calEsc(d.coverage.last)
-      : 'دادهٔ ثبت‌شده در دسترس نیست';
+      ? 'دادهٔ ثبت شده: ' + calEsc(d.coverage.last)
+      : 'دادهٔ ثبت شده در دسترس نیست';
   }
 }
 
@@ -2436,7 +2425,7 @@ function calRenderPlan(plan, horizon) {
   const box = $('cal-plan');
   if (!box) return;
   if (!plan || !plan.ok) {
-    box.innerHTML = '<p class="note">' + calEsc((plan && plan.notice) || 'برنامه‌ریزی در دسترس نیست.') + '</p>';
+    box.innerHTML = '<p class="note">' + calEsc((plan && plan.notice) || 'برنامه ریزی در دسترس نیست.') + '</p>';
     return;
   }
   const rows = [
@@ -2452,7 +2441,7 @@ function calRenderPlan(plan, horizon) {
       plan.holidays.map(h => calEsc(h.date_fa) + ' (' + calEsc(h.name) + ')').join(' · ') +
       '</p>';
   } else {
-    html += '<p class="note">هیچ تعطیل رسمی‌ای داخل این بازه نیست.</p>';
+    html += '<p class="note">هیچ تعطیل رسمی ای داخل این بازه نیست.</p>';
   }
   box.innerHTML = html;
 }
@@ -2482,7 +2471,7 @@ async function calLoadPlan() {
     calRenderPlan(plan, horizon);
   } catch (e) {
     const box = $('cal-plan');
-    if (box) box.innerHTML = '<p class="note">برنامه‌ریزی خوانده نشد.</p>';
+    if (box) box.innerHTML = '<p class="note">برنامه ریزی خوانده نشد.</p>';
   }
 }
 

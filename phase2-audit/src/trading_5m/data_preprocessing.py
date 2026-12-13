@@ -1,15 +1,15 @@
 """
-data_preprocessing.py — لایه دادهٔ ۵-دقیقه‌ای چند-دارایی (سهام + طلا + دلار + خبر).
+data_preprocessing.py — لایه دادهٔ ۵-دقیقه ای چند-دارایی (سهام + طلا + دلار + خبر).
 =================================================================================
  وظایف:
-  ۱. بارگذاری ۲۰ فایل سهمی ۵-دقیقه‌ای (final_5min) و تمیزسازی.
-  ۲. هم‌ترازی روی تقویم ۵-دقیقه‌ای مشترک.
-  ۳. بارگذاری طلا/دلار روزانه و forward-fill spilled به ۵ دقیقه (فقط عقب‌گرد/causal).
-  ۴. ادغام احساسی خبر (Telegram/news) با joinِ as-of فقط از خبر‌های قبل یا برابر t
+  ۱. بارگذاری ۲۰ فایل سهمی ۵-دقیقه ای (final_5min) و تمیزسازی.
+  ۲. هم ترازی روی تقویم ۵-دقیقه ای مشترک.
+  ۳. بارگذاری طلا/دلار روزانه و forward-fill spilled به ۵ دقیقه (فقط عقب گرد/causal).
+  ۴. ادغام احساسی خبر (Telegram/news) با joinِ as-of فقط از خبر های قبل یا برابر t
      (بدون لو-ره).
-  ۵. خروجی: 매تریس قیمت، بازده، متا‌دیتای sentire، و تقویم معتبر.
+  ۵. خروجی: 매تریس قیمت، بازده، متا دیتای sentire، و تقویم معتبر.
 
-هر چیز trailing است. هدف‌ها shift(-h) در feature_engineering ساخته می‌شود.
+هر چیز trailing است. هدف ها shift(-h) در feature_engineering ساخته می شود.
 """
 from __future__ import annotations
 
@@ -25,13 +25,13 @@ import config_5m as C
 logger = logging.getLogger("trading_5m.data")
 
 # ---------------------------------------------------------------------------
-# ۱. بارگذاری و تمیزسازی هر سهم ۵-دقیقه‌ای
+# ۱. بارگذاری و تمیزسازی هر سهم ۵-دقیقه ای
 # ---------------------------------------------------------------------------
 def _clean_stock_df(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
-    """تیم‌ortiz یک دیتافریم سهم ۵-دقیقه‌ای:
+    """تیم ortiz یک دیتافریم سهم ۵-دقیقه ای:
        - ایndex تاریخچه، sort، drop تکرار
-       - حذف سجل‌های prices <= 0
-       - clipِ شوک‌های قیمت (outliers > ۵۰٪ در یک بار) به NaN سپس ffill
+       - حذف سجل های prices <= 0
+       - clipِ شوک های قیمت (outliers > ۵۰٪ در یک بار) به NaN سپس ffill
        - شناسایی تگ 'at_limit' (سقف/کف روزانه) برای محدودیت معاملاتی
     """
     df = df.sort_values("DateTime").drop_duplicates(subset=["DateTime"]).copy()
@@ -50,11 +50,11 @@ def _clean_stock_df(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
     df[["Open", "High", "Low"]] = df[["Open", "High", "Low"]].ffill()
     df[["Volume", "TradeCount"]] = df[["Volume", "TradeCount"]].ffill().fillna(0)
 
-    # بازده ۵-دقیقه‌ای و تگ سقف/کف (Damaneh Nosan)
+    # بازده ۵-دقیقه ای و تگ سقف/کف (Damaneh Nosan)
     df["ret_5m"] = df["Close"].pct_change()
     df["symbol"] = symbol
 
-    # سقف/کف روزانه: اگر high == low و تغییر قابل توجه → قیمت‌محدود
+    # سقف/کف روزانه: اگر high == low و تغییر قابل توجه → قیمت محدود
     df["is_up_limit"] = ((df["High"] == df["Low"]) & (df["ret_5m"].abs() > 0.03)).fillna(False)
     df["is_down_limit"] = df["is_up_limit"].copy()
 
@@ -63,7 +63,7 @@ def _clean_stock_df(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
 
 
 def load_all_stocks(symbols: List[str] | None = None) -> Dict[str, pd.DataFrame]:
-    """بارگذاری همه فایل‌های ۵-دقیقه‌ای سهمی و تمیزسازی."""
+    """بارگذاری همه فایل های ۵-دقیقه ای سهمی و تمیزسازی."""
     if symbols is None:
         files = sorted(C.FIVE_MIN_DIR.glob("*.parquet"))
         symbols = [f.stem for f in files]
@@ -84,7 +84,7 @@ def load_all_stocks(symbols: List[str] | None = None) -> Dict[str, pd.DataFrame]
     return out
 
 # ---------------------------------------------------------------------------
-# ۲. تقویم مشترک ۵-دقیقه‌ای و ری-esampling
+# ۲. تقویم مشترک ۵-دقیقه ای و ری-esampling
 # ---------------------------------------------------------------------------
 def build_common_calendar(stock_dfs: Dict[str, pd.DataFrame]) -> pd.DatetimeIndex:
     # Phase 2: intersection of all symbols' bar timestamps (~5749 bars)
@@ -97,9 +97,9 @@ def build_common_calendar(stock_dfs: Dict[str, pd.DataFrame]) -> pd.DatetimeInde
     return common
 def reindex_to_calendar(df: pd.DataFrame, cal: pd.DatetimeIndex) -> pd.DataFrame:
     """فاز ۳ — ری-ایندکس سهم روی تقویم union:
-       - قیمت‌ها ffill حداکثر CAL_GAP_LIMIT_BARS (۲ ساعت)؛ عمیق‌تر → NaN
+       - قیمت ها ffill حداکثر CAL_GAP_LIMIT_BARS (۲ ساعت)؛ عمیق تر → NaN
          (پیش از پذیرش سهم در بورس یا توقف طولانی)
-       - حجم/تعداد معاملهٔ بار‌های بدون معامله = صفر (نه ffill — معامله‌ای رخ نداده)
+       - حجم/تعداد معاملهٔ بار های بدون معامله = صفر (نه ffill — معامله ای رخ نداده)
        - تگ سقف/کف: بارِ خالی = False
     """
     df = df.set_index("DateTime").reindex(cal)
@@ -109,8 +109,8 @@ def reindex_to_calendar(df: pd.DataFrame, cal: pd.DatetimeIndex) -> pd.DataFrame
     for flag in ("is_up_limit", "is_down_limit"):
         if flag in df.columns:
             df[flag] = df[flag].fillna(False)
-    # حذف نوبت‌های پیش از پذیرش/توقف عمیق (Close همچنان NaN)، سپس بازده
-    # روی سری پیوسته بازمحاسبه می‌شود تا اولین نوبت معتبر هم متناهی باشد
+    # حذف نوبت های پیش از پذیرش/توقف عمیق (Close همچنان NaN)، سپس بازده
+    # روی سری پیوسته بازمحاسبه می شود تا اولین نوبت معتبر هم متناهی باشد
     df = df.dropna(subset=["Close"])
     df["ret_5m"] = df["Close"].pct_change().fillna(0.0)
     df = df.reset_index().rename(columns={"index": "DateTime"})
@@ -136,9 +136,9 @@ def load_macro_daily() -> Tuple[pd.Series, pd.Series]:
 
 def align_macro_to_5min(gold: pd.Series, usd: pd.Series,
                         cal: pd.DatetimeIndex) -> pd.DataFrame:
-    """طلا/دلار روزانه را روی تقویم ۵-دقیقه‌ای ffill (فقط Werte دانسته‌شده قبل از t).
+    """طلا/دلار روزانه را روی تقویم ۵-دقیقه ای ffill (فقط Werte دانسته شده قبل از t).
 
-    استفاده از merge_asof برایhews تطابق تاریخ روزانه با نوبت ۵-دقیقه‌ای
+    استفاده از merge_asof برایhews تطابق تاریخ روزانه با نوبت ۵-دقیقه ای
     (بدون لو-ره: فقط قیمت قبل یا برابر t).
     """
     # تبدیل Series به DataFrame با ستون date برای merge_asof
@@ -161,12 +161,12 @@ def align_macro_to_5min(gold: pd.Series, usd: pd.Series,
         C.ASSET_USD: u["price"].values,
     }, index=cal)
 
-    # ffill هر NaN باقی‌مانده (حداکثر ۳ نوبت) و drop剩
+    # ffill هر NaN باقی مانده (حداکثر ۳ نوبت) و drop剩
     macro = macro.ffill(limit=3).dropna()
     return macro
 
 # ---------------------------------------------------------------------------
-# ۴. بارگذاری و جمع‌بندی احساسی خبر (causal, as-of)
+# ۴. بارگذاری و جمع بندی احساسی خبر (causal, as-of)
 # ---------------------------------------------------------------------------
 def load_sentiment_scored() -> pd.DataFrame:
     """بارگذاری news_sentiment_scored.parquet (ts_tehran, category, sentiment, ...)."""
@@ -184,12 +184,12 @@ def sentiment_to_5min(sent_df: pd.DataFrame,
                       cal: pd.DatetimeIndex,
                       category_map: Dict[str, str] | None = None) -> pd.DataFrame:
     """
-    جمع‌بندی احساسی خبر به نوبت‌های ۵-دقیقه‌ای (as-of: فقط خبر ≤ t).
+    جمع بندی احساسی خبر به نوبت های ۵-دقیقه ای (as-of: فقط خبر ≤ t).
 
-    خروجی: index=cal، ستون‌ها:
+    خروجی: index=cal، ستون ها:
       - news_sentiment_mean: میانگین احساس (views-weighted)
       - news_article_count: تعداد خبر در نوبت
-      - news_minutes_since: دقیقه‌های گذشته از آخرین خبر (鲜度)
+      - news_minutes_since: دقیقه های گذشته از آخرین خبر (鲜度)
       - news_is_fresh: آیا خبر در ۶۰ دقیقه گذشته است
     """
     if sent_df.empty:
@@ -234,14 +234,14 @@ def sentiment_to_5min(sent_df: pd.DataFrame,
 # ۵. تابع یکپارچه لود همه چیز
 # ---------------------------------------------------------------------------
 def load_all(symbols: List[str] | None = None) -> Dict[str, object]:
-    """لود و هماهنگ‌سازی کامل: سهم‌ها، طلا/دلار، خبر، تقویم."""
-    # ۱) سهم‌ها
+    """لود و هماهنگ سازی کامل: سهم ها، طلا/دلار، خبر، تقویم."""
+    # ۱) سهم ها
     stock_dfs = load_all_stocks(symbols)
     if not stock_dfs:
         raise RuntimeError("هیچ سهمی لود نشد — بررسی مسیر final_5min")
     cal = build_common_calendar(stock_dfs)
 
-    # ۲) ری-index همه سهم‌ها روی تقویم مشترک
+    # ۲) ری-index همه سهم ها روی تقویم مشترک
     px_close: Dict[str, pd.Series] = {}
     px_high: Dict[str, pd.Series] = {}
     px_low: Dict[str, pd.Series] = {}
@@ -297,13 +297,13 @@ def load_all(symbols: List[str] | None = None) -> Dict[str, object]:
         "px": px_df,           # قیمت بند every symbol
         "high": high_df,       # High واقعی (فاز ۲: پروکسی تهاجم خریدار)
         "low": low_df,         # Low واقعی
-        "ret": ret_df,         # بازده ۵دقیقه‌ای
+        "ret": ret_df,         # بازده ۵دقیقه ای
         "macro": macro,        # طلا/دلار
         "news": news,          # احساسی خبر
         "up_limit": up_df,     # تگ سقف قیمت
         "down_limit": down_df, # تگ کف قیمت
         "volume": vol_df,      # حجم معامله
-        "full": full,          # همه به‌هم-rezaized
+        "full": full,          # همه به هم-rezaized
         "cal": cal,
         "meta": meta,
     }

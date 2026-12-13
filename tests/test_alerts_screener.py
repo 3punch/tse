@@ -265,7 +265,7 @@ def test_summary_reports_advances_and_declines_without_predicting():
             _row(symbol="C", ret=0.0)]
     s = S.summary(rows)
     assert s["advances"] == 1 and s["declines"] == 1 and s["unchanged"] == 1
-    assert "پیش‌بینی" in s["notice"]
+    assert "پیش بینی" in s["notice"]
 
 
 def test_preset_catalogue_is_callable_for_the_ui():

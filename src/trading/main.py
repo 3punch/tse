@@ -3,11 +3,11 @@ main.py — نقطه ورود CLI موتور معاملات چند-دارایی 
 ======================================================================
 جریان:
   1. بارگذاری داده چند-دارایی (data_engine).
-  2. اجرای بک‌تست walk-forward در سه حالت:
+  2. اجرای بک تست walk-forward در سه حالت:
        • regime   — فقط تخصیص مبتنی بر رژیم/مومنتوم (هستهٔ مالی)
        • ml       — فقط ensemble یادگیری ماشین
-       • blend    — ترکیب ML + RL + رژیم (پیش‌فرض، با RL)
-       • blend_norl — ترکیب ML + رژیم (بدون RL، سریع‌تر)
+       • blend    — ترکیب ML + RL + رژیم (پیش فرض، با RL)
+       • blend_norl — ترکیب ML + رژیم (بدون RL، سریع تر)
   3. مقایسه با buy-and-hold هر دارایی و ذخیرهٔ گزارش + نمودار.
 
 اجرا:
@@ -36,7 +36,7 @@ logger = logging.getLogger("trading.main")
 
 
 def yearly_breakdown(res: dict, data: dict, years: list) -> pd.DataFrame:
-    """جدول سود/زیان سال‌به‌سال استراتژی در برابر بنچمارک‌ها."""
+    """جدول سود/زیان سال به سال استراتژی در برابر بنچمارک ها."""
     eq = res["equity"]
     px = data["px"]
     rows = []
@@ -63,23 +63,23 @@ def run_momentum_only(data: dict, years: list,
                       cost_multiplier: float = C.COST_MULTIPLIER,
                       freeze_prob: float = 0.0,
                       freeze_extra_delay: int = 0) -> dict:
-    """بک‌تست momentum بلندمدت با rebalance دوره‌ای — نسخهٔ ضد-لو‌ره.
+    """بک تست momentum بلندمدت با rebalance دوره ای — نسخهٔ ضد-لو ره.
 
-    تأخیر اجرا (execution delay) — دو‌مرحله‌ای و صحیح:
-      مرحلهٔ ۱ (سیگنال): در روز T با close روز T، وزن هدف w_T محاسبه می‌شود
-        (momentum از بازده‌های ≤ T-1 → کاملاً causal).
-      مرحلهٔ ۲ (اجرا): وزن w_T در **open روز T+1** روی سبد اعمال می‌شود و
-        بازده روز T+1 را کسب می‌کند. یعنی سیگنال روز T → بازده روز T+1.
-        این خوش‌بینی «اجرا در close روز T و گرفتن بازده همان روز» را حذف می‌کند.
-        اگر execution_delay=0 شود، سیگنال T بلافاصله بازده T را می‌گیرد
-        (رفتار خوش‌بینانهٔ قدیمی، فقط برای مقایسه).
+    تأخیر اجرا (execution delay) — دو مرحله ای و صحیح:
+      مرحلهٔ ۱ (سیگنال): در روز T با close روز T، وزن هدف w_T محاسبه می شود
+        (momentum از بازده های ≤ T-1 → کاملاً causal).
+      مرحلهٔ ۲ (اجرا): وزن w_T در **open روز T+1** روی سبد اعمال می شود و
+        بازده روز T+1 را کسب می کند. یعنی سیگنال روز T → بازده روز T+1.
+        این خوش بینی «اجرا در close روز T و گرفتن بازده همان روز» را حذف می کند.
+        اگر execution_delay=0 شود، سیگنال T بلافاصله بازده T را می گیرد
+        (رفتار خوش بینانهٔ قدیمی، فقط برای مقایسه).
 
     فریز نقدشوندگی (liquidity freeze):
       اگر freeze_prob>0، هر بازتنظیم با آن احتمال دچار تأخیر اضافی
-      (freeze_extra_days روز) می‌شود؛ در آن بازه وزن قبلی حفظ می‌گردد
-      (سیگنال جدید دیرتر اجرا می‌شود). مدل بدترین‌حالت نقدشوندگی بورس.
+      (freeze_extra_days روز) می شود؛ در آن بازه وزن قبلی حفظ می گردد
+      (سیگنال جدید دیرتر اجرا می شود). مدل بدترین حالت نقدشوندگی بورس.
 
-    هزینه‌ها (در روز اجرا):
+    هزینه ها (در روز اجرا):
       • کارمزد+اسلیپج روی تغییر وزن (ضربدر cost_multiplier).
       • gap penalty شبانه (close T → open T+1) هنگام ورود/خروج واقعی.
     """
@@ -103,7 +103,7 @@ def run_momentum_only(data: dict, years: list,
     # ---- تعیین تأخیر اجرای هر بازتنظیم (rebalance) با فریز احتمالی ----
     # برای هر بازتنظیم i، تأخیر مؤثر = execution_delay (+freeze_extra_days
     # با احتمال freeze_prob). سپس «تاریخ اجرای واقعی» هر بازتنظیم ساخته
-    # می‌شود و منحنی وزن سبد از آخرین بازتنظیمِ اجراشده می‌آید.
+    # می شود و منحنی وزن سبد از آخرین بازتنظیمِ اجراشده می آید.
     rebal_events = []   # (idx_اجرا, dt_سیگنال)
     for i, dt in enumerate(test_idx):
         is_rebal = (i % rebalance == 0 or
@@ -182,7 +182,7 @@ def run_momentum_only(data: dict, years: list,
 
 
 def run_regime_only(data: dict, years: list) -> dict:
-    """بک‌تست فقط با لایه رژیم/مومنتوم (بدون ML/RL) — سریع و پایه."""
+    """بک تست فقط با لایه رژیم/مومنتوم (بدون ML/RL) — سریع و پایه."""
     px, rets = data["px"], data["rets"]
     assets = [a for a in C.ASSETS if a in px.columns]
     test_idx = px.index[px.index.year.isin(years)]
@@ -219,7 +219,7 @@ def run_regime_only(data: dict, years: list) -> dict:
 
 
 def plot_results(res: dict, path: Path, title: str):
-    """رسم منحنی equity استراتژی در برابر بنچمارک‌های buy-and-hold."""
+    """رسم منحنی equity استراتژی در برابر بنچمارک های buy-and-hold."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt

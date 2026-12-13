@@ -437,7 +437,7 @@ def test_holiday_landing_on_a_weekend_keeps_its_name(cal):
     st = cal.session(dt.date(2026, 4, 2))
     assert st.is_session is False
     assert st.reason == "weekend"
-    assert st.holiday == "سیزده‌بدر"
+    assert st.holiday == "سیزده بدر"
     assert "تعطیل" in (st.note or "")
 
 

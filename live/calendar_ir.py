@@ -79,7 +79,7 @@ TEHRAN = ZoneInfo("Asia/Tehran")
 SAT, SUN, MON, TUE, WED, THU, FRI = 5, 6, 0, 1, 2, 3, 4
 TRADING_WEEKDAYS = frozenset({SAT, SUN, MON, TUE, WED})
 WEEKEND = frozenset({THU, FRI})
-WEEKDAY_FA = {SAT: "شنبه", SUN: "یکشنبه", MON: "دوشنبه", TUE: "سه‌شنبه",
+WEEKDAY_FA = {SAT: "شنبه", SUN: "یکشنبه", MON: "دوشنبه", TUE: "سه شنبه",
               WED: "چهارشنبه", THU: "پنجشنبه", FRI: "جمعه"}
 
 # A date is an observed session when this share of the symbols listed that day
@@ -95,7 +95,7 @@ SOLAR_RULES: dict[tuple[int, int], str] = {
     (1, 3): "عیدنوروز",
     (1, 4): "عیدنوروز",
     (1, 12): "روز جمهوری اسلامی",
-    (1, 13): "سیزده‌بدر",
+    (1, 13): "سیزده بدر",
     (3, 14): "رحلت امام خمینی",
     (3, 15): "قیام ۱۵ خرداد",
     (11, 22): "پیروزی انقلاب اسلامی",
@@ -111,8 +111,8 @@ REASON_FA = {
     "weekend": "پنجشنبه/جمعه — تعطیل هفتگی",
     "holiday": "تعطیل رسمی",
     "observed_closed": "بازار بسته بود (بدون معامله)",
-    "no_data": "داده‌ای برای این روز نیست",
-    "future": "آینده — فقط پیش‌بینی تقویم",
+    "no_data": "داده ای برای این روز نیست",
+    "future": "آینده — فقط پیش بینی تقویم",
 }
 
 
@@ -293,7 +293,7 @@ class LayeredCalendar:
         if day.weekday() in WEEKEND:
             # A holiday that falls on a Thursday/Friday is still closed either
             # way, but the name matters: 13 Farvardin 1405 landed on a Thursday
-            # and calling it just "پنجشنبه" hides that it was also سیزده‌بدر.
+            # and calling it just "پنجشنبه" hides that it was also سیزده بدر.
             hol = _holiday_index().get(day)
             note = WEEKDAY_FA[day.weekday()]
             if hol:

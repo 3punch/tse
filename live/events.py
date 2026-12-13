@@ -161,7 +161,14 @@ def _normalise(text: str) -> str:
     """Fold Arabic/Persian variants so matching is not defeated by spelling."""
     t = text.replace("ي", "ی").replace("ك", "ک").replace("\u200c", "")
     t = re.sub(r"[إأٱآ]", "ا", t)
-    return re.sub(r"\s+", " ", t).lower()
+    t = re.sub(r"\s+", " ", t).lower()
+    # Half-spaces are written as real spaces now. Fold the common plural and
+    # compounds back onto the stem so "خودرو های" is not mistaken for the
+    # standalone ticker "خودرو" (the old ZWNJ gave this for free).
+    # Only the plural enclitic is folded; folding verbs such as " شد" breaks
+    # the lexicon patterns that look for the standalone word.
+    t = re.sub(r"\s+ها(ی|یی)?(?=\s|$)", r"ها\1", t)
+    return t
 
 
 def _content_fingerprint(text: str) -> str:
@@ -566,7 +573,7 @@ def trusted_symbol(text: str, sym: str | None, window: int = 70) -> str | None:
         return sym if _has_word(t, _normalise(sym)) else None
 
     # Ambiguous: require a market term close to the ticker, so "بورس تهران"
-    # does not become شتران and "خودرو‌های برقی" does not become خودرو.
+    # does not become شتران and "خودرو های برقی" does not become خودرو.
     anchors = TICKER_ANCHORS.get(sym)
     if anchors and not any(_has_word(t, _normalise(a)) for a in anchors):
         return None
@@ -907,12 +914,12 @@ def run(backend: str = "auto", limit: int = 500) -> int:
 
 
 SELFTEST = [
-    ("فولاد مبارکه افزایش سرمایه ۴۰ درصدی از محل تجدید ارزیابی دارایی‌ها را تصویب کرد",
+    ("فولاد مبارکه افزایش سرمایه ۴۰ درصدی از محل تجدید ارزیابی دارایی ها را تصویب کرد",
      "capital_increase / فولاد / positive"),
     ("نماد خودرو به دلیل ابهام در اطلاعات، متوقف شد", "halt / خودرو / neutral"),
     ("صف خرید سنگین در کچاد و کگل شکل گرفت", "price_limit / کچاد / neutral"),
     ("دلار در بازار آزاد از مرز ۱۰۰ هزار تومان عبور کرد", "currency / none / positive"),
-    ("بسته جدید تحریم‌ها علیه صنعت پتروشیمی اعلام شد", "sanction / none / negative"),
+    ("بسته جدید تحریم ها علیه صنعت پتروشیمی اعلام شد", "sanction / none / negative"),
     ("هوای تهران امروز بارانی است", "no event"),
 ]
 

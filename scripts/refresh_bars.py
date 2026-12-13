@@ -339,7 +339,7 @@ def plan_refresh(symbols: Iterable[str], *, bars_dir: Path | str | None = None,
         # as today's and skipped the refresh entirely.
         if last.normalize() >= ref:
             plans.append(RefreshPlan(sym, path, ins, last, None, None,
-                                     "skip", "به‌روز است"))
+                                     "skip", "به روز است"))
             continue
         plans.append(RefreshPlan(sym, path, ins, last, start, ref, "fetch", ""))
     return plans
@@ -402,7 +402,7 @@ def merge_incremental(existing_path: Path, incoming: pd.DataFrame, *,
         old_last = pd.to_datetime(old["DateTime"]).max()
         inc_first = inc["DateTime"].min()
         if inc_first > old_last:
-            msg = (f"پنجرهٔ دریافتی از {inc_first.date()} شروع می‌شود ولی دادهٔ موجود "
+            msg = (f"پنجرهٔ دریافتی از {inc_first.date()} شروع می شود ولی دادهٔ موجود "
                    f"تا {old_last.date()} است — بدون همپوشانی")
             if not allow_gap:
                 raise ValueError(msg + " (با --allow-gap اجازه بده)")
@@ -419,7 +419,7 @@ def merge_incremental(existing_path: Path, incoming: pd.DataFrame, *,
     merged = merged[COLS]
 
     if len(merged) < before_unique:
-        raise ValueError(f"ادغام داده را کم می‌کرد: {before_unique} → {len(merged)}")
+        raise ValueError(f"ادغام داده را کم می کرد: {before_unique} → {len(merged)}")
     return merged, warnings
 
 
@@ -456,7 +456,7 @@ def apply_plan(plan: RefreshPlan, fetcher: Fetcher, *,
         res.fetched_rows = 0 if incoming is None else len(incoming)
         if dry_run:
             res.status = "planned"
-            res.detail = f"{res.fetched_rows} ردیف دریافت می‌شد"
+            res.detail = f"{res.fetched_rows} ردیف دریافت می شد"
             return res
         merged, warns = merge_incremental(plan.path, incoming, symbol=plan.symbol,
                                           allow_gap=allow_gap)

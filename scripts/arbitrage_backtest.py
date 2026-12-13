@@ -20,13 +20,13 @@ from live import arbitrage_backtest as B  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="بک‌تست آربیتراژ طلا (پروکسی)")
+    ap = argparse.ArgumentParser(description="بک تست آربیتراژ طلا (پروکسی)")
     ap.add_argument("--kind", choices=["etf", "ime"], default="etf")
     ap.add_argument("--symbol", default="عیار", help="نماد ETF در final_5min")
     ap.add_argument("--fund", default="ime_fund_ayar", help="شناسهٔ صندوق IME")
     ap.add_argument("--z", type=float, default=2.0, help="آستانهٔ z منفی")
     ap.add_argument("--horizon", type=int, default=10)
-    ap.add_argument("--cost", type=float, default=2.5, help="هزینهٔ رفت‌وبرگشت ٪")
+    ap.add_argument("--cost", type=float, default=2.5, help="هزینهٔ رفت وبرگشت ٪")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--out", default="", help="نوشتن JSON در این مسیر")
     a = ap.parse_args(argv)
@@ -43,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     s = result["summary"]
-    print(f"معامله‌ها: {s['trades']} · بازه: {s['first_entry']} .. {s['last_exit']}")
+    print(f"معامله ها: {s['trades']} · بازه: {s['first_entry']} .. {s['last_exit']}")
     print(f"ناخالص: {s['gross_mean_pct']:.2f}% · خالص: {s['net_mean_pct']:.2f}% "
           f"· میانه: {s['median_net_pct']:.2f}% · برد: {s['hit_rate_pct']:.0f}%")
     print(f"t: {s['t_stat']} · حکم: {s['verdict']}")

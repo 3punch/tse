@@ -17,14 +17,14 @@ class _Response:
 
 
 def test_letter_detail_extracts_visible_text(monkeypatch):
-    html = ("<html><head><title>شفاف‌سازی</title><style>.x{}</style></head>"
+    html = ("<html><head><title>شفاف سازی</title><style>.x{}</style></head>"
             "<body><h1>عنوان اعلامیه</h1><p>متن کامل اعلامیه برای آزمون.</p>"
             "<script>bad()</script></body></html>")
     monkeypatch.setattr(codal.requests, "get",
                         lambda *a, **k: _Response(html))
     out = codal.letter_detail("/Reports/Decision.aspx?LetterSerial=x")
     assert out["ok"] is True
-    assert out["title"] == "شفاف‌سازی"
+    assert out["title"] == "شفاف سازی"
     assert "متن کامل اعلامیه" in out["text"]
     assert "bad()" not in out["text"]
 

@@ -1,22 +1,22 @@
 """
 rotator.py — منطق Multi-Asset Rotation (سوییچ سهام ↔ طلا) با MA200 و Risk-Off.
 ==============================================================================
-هدف: در دوره‌های رکود/ریزش بورس، سرمایه به جای نقد ماندن (سود ۰٪) وارد
+هدف: در دوره های رکود/ریزش بورس، سرمایه به جای نقد ماندن (سود ۰٪) وارد
 صندوق طلا شود.
 
-سیگنال‌های ورود/خروج (همه causal — فقط از داده تا close روز T):
-  1. **MA200 (رژیم بورس):** اگر شاخص کل (سبد هم‌وزن TSE) بالای میانگین ۲۰۰
+سیگنال های ورود/خروج (همه causal — فقط از داده تا close روز T):
+  1. **MA200 (رژیم بورس):** اگر شاخص کل (سبد هم وزن TSE) بالای میانگین ۲۰۰
      روزه باشد → Risk-On؛ زیر آن → Risk-Off.
   2. **ML signal (اختیاری):** امتیاز ensemble برای سبد سهام در برابر مومنتوم
-     طلا. اگر ML سهام را قوی‌تر از طلا ببیند → Risk-On؛ در غیر این صورت
-     (یا وقتی ML خنثی است) → وزن به MA200 داده می‌شود.
+     طلا. اگر ML سهام را قوی تر از طلا ببیند → Risk-On؛ در غیر این صورت
+     (یا وقتی ML خنثی است) → وزن به MA200 داده می شود.
   3. **Drawdown Guard:** اگر افت تجمعی سبد از اوج از آستانه گذشت → Risk-Off.
 
 رفتار:
   • **Risk-On:** سرمایه طبق تخصیص momentum بین سهام/طلا/دلار (فرمول قبلی).
-  • **Risk-Off:** به جای نقد، وزن اصلیِ سبد به **طلا** منتقل می‌شود
-    (۰ یا کم‌حجم نقد). طلا در بازار ایران روند صعودی بلندمدت دارد، پس
-    «پناهگاه سودآور» به‌جای «نقد بی‌بازده».
+  • **Risk-Off:** به جای نقد، وزن اصلیِ سبد به **طلا** منتقل می شود
+    (۰ یا کم حجم نقد). طلا در بازار ایران روند صعودی بلندمدت دارد، پس
+    «پناهگاه سودآور» به جای «نقد بی بازده».
 """
 from __future__ import annotations
 
@@ -27,8 +27,8 @@ import pandas as pd
 
 import config as C
 
-# پارامتر‌های پیش‌فرض سوئیچ Risk-Off (برای grid-search/audit قابل تغییر)
-RISK_OFF_SWITCH = 1.0   # کسرِ سهم TSE که در Risk-Off به طلا می‌رود
+# پارامتر های پیش فرض سوئیچ Risk-Off (برای grid-search/audit قابل تغییر)
+RISK_OFF_SWITCH = 1.0   # کسرِ سهم TSE که در Risk-Off به طلا می رود
 
 
 def tse_ma200_signal(px: pd.Series, dt: pd.Timestamp,
@@ -46,9 +46,9 @@ def tse_ma200_signal(px: pd.Series, dt: pd.Timestamp,
 
 def ml_vs_gold_signal(ml_scores: Optional[pd.DataFrame],
                       dt: pd.Timestamp) -> Optional[bool]:
-    """سیگنال ML: آیا امتیاز سبد سهام از مومنتوم طلا قوی‌تر است؟
+    """سیگنال ML: آیا امتیاز سبد سهام از مومنتوم طلا قوی تر است؟
 
-    True = Risk-On (ML سهام را ترجیح می‌دهد)، False = Risk-Off،
+    True = Risk-On (ML سهام را ترجیح می دهد)، False = Risk-Off،
     None = ML در دسترس نیست (fallback به MA200).
     """
     if ml_scores is None or dt not in ml_scores.index:
@@ -74,14 +74,14 @@ def drawdown_guard_triggered(equity_now: float, peak: float,
 def risk_off_weights(base: Dict[str, float],
                      cash_buffer: float = C.CASH_BUFFER,
                      switch: float = RISK_OFF_SWITCH) -> Dict[str, float]:
-    """Risk-Off: سهم سهام به طلا سوییچ می‌شود — نقد تغییر نمی‌کند.
+    """Risk-Off: سهم سهام به طلا سوییچ می شود — نقد تغییر نمی کند.
 
-    فلسفه: «نه نقد بی‌بازده، بلکه طلای سودآور». بازار ایران در ریزش‌ها معمولاً
-    طلا/دلار رشد می‌کند (پناهگاه واقعی). پس Exposure ریسکی کم می‌شود ولی
-    سرمایه بی‌کار نمی‌ماند.
+    فلسفه: «نه نقد بی بازده، بلکه طلای سودآور». بازار ایران در ریزش ها معمولاً
+    طلا/دلار رشد می کند (پناهگاه واقعی). پس Exposure ریسکی کم می شود ولی
+    سرمایه بی کار نمی ماند.
 
-    switch: کسری از سهم TSE که به GOLD منتقل می‌شود. بافر نقد و بقیهٔ
-    دارایی‌ها (USD و …) طبق روند پایه حفظ می‌شوند.
+    switch: کسری از سهم TSE که به GOLD منتقل می شود. بافر نقد و بقیهٔ
+    دارایی ها (USD و …) طبق روند پایه حفظ می شوند.
     """
     w = {a: base.get(a, 0.0) for a in C.ASSETS}
     tse = w.get(C.ASSET_TSE, 0.0)
@@ -100,16 +100,16 @@ def rotation_weights(px: pd.Series, rets_tail: pd.DataFrame,
                      require_gold_switch: bool = True) -> Dict[str, float]:
     """تصمیم Risk-On/Off و بازگشت وزن نهایی.
 
-    اولویت سیگنال‌ها:
-      1. Drawdown Guard فعال → Risk-Off (محافظه‌کارانه‌ترین).
-      2. ML اگر در دسترس باشد → بر اساس ML؛ در صورت خنثی/عدم‌دسترسی → MA200.
+    اولویت سیگنال ها:
+      1. Drawdown Guard فعال → Risk-Off (محافظه کارانه ترین).
+      2. ML اگر در دسترس باشد → بر اساس ML؛ در صورت خنثی/عدم دسترسی → MA200.
       3. Risk-Off → سوئیچ نقد به طلا (اگر require_gold_switch).
     """
     ma = tse_ma200_signal(px, dt, ma_window)
     ml = ml_vs_gold_signal(ml_scores, dt)
     dd = drawdown_guard_triggered(equity_now, peak)
 
-    # تعیین رژیم: DD guard یا MA (MA اولویت‌محور؛ ML در صورت موجود بودن)
+    # تعیین رژیم: DD guard یا MA (MA اولویت محور؛ ML در صورت موجود بودن)
     if dd:
         risk_on = False
         reason = "DD_GUARD"

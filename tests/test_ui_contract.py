@@ -321,7 +321,7 @@ def test_the_journal_never_claims_a_real_trade():
     js = _journal_js()
     for banned in ("سفارش خرید", "ثبت سفارش", "کارگزاری", "buy_order"):
         assert banned not in js, f"journal JS mentions a real order path: {banned}"
-    assert "معامله نمی‌کند" in HTML.read_text(encoding="utf-8")
+    assert "معامله نمی کند" in HTML.read_text(encoding="utf-8")
 
 
 def test_arbitrage_card_is_wired_without_an_order_path():
@@ -330,7 +330,7 @@ def test_arbitrage_card_is_wired_without_an_order_path():
     assert 'id="arb-panel"' in html and 'id="arb-refresh"' in html
     assert "loadArbitrage()" in js
     assert "/api/arbitrage/scan" in js
-    assert "سفارشی ثبت نمی‌شود" in html
+    assert "سفارشی ثبت نمی شود" in html
 
 
 def test_arbitrage_card_is_wired_without_an_order_path():
@@ -339,7 +339,7 @@ def test_arbitrage_card_is_wired_without_an_order_path():
     assert 'id="arb-panel"' in html and 'id="arb-refresh"' in html
     assert "loadArbitrage()" in js
     assert "/api/arbitrage/scan" in js
-    assert "سفارشی ثبت نمی‌شود" in html
+    assert "سفارشی ثبت نمی شود" in html
 
 
 def test_arbitrage_percentages_are_passed_as_fractions():

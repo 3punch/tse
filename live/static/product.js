@@ -38,12 +38,12 @@ function renderBrief() {
   const cyc = b.last_cycle || {};
   $('cycle').textContent = cyc.last_cycle ? 'آخرین بهروزرسانی: ' + fa(cyc.last_cycle) : '—';
   $('hello').textContent = 'سلام، همراهتان هستم';
-  $('hero-sub').textContent = `${fa(b.symbol_count)} نماد رصد می‌شود · ` +
+  $('hero-sub').textContent = `${fa(b.symbol_count)} نماد رصد می شود · ` +
     `${fa(b.event_count || 0)} رویداد ثبت شده · ` +
     `${fa(b.decision_count || 0)} تصمیم اخیر`;
   $('kpis').innerHTML = `
-    <div class="p-kpi"><span>نماد‌های رصدشده</span><b>${fa(b.symbol_count)}</b><small>بورس تهران</small></div>
-    <div class="p-kpi"><span>رویداد‌های خبری</span><b>${fa(b.event_count || 0)}</b><small>ساختاریافته</small></div>
+    <div class="p-kpi"><span>نماد های رصدشده</span><b>${fa(b.symbol_count)}</b><small>بورس تهران</small></div>
+    <div class="p-kpi"><span>رویداد های خبری</span><b>${fa(b.event_count || 0)}</b><small>ساختاریافته</small></div>
     <div class="p-kpi"><span> وضعیت سفارش</span><b>هیچ</b><small>فقط رصد کاغذی</small></div>`;
   $('messages').innerHTML = (b.messages || []).map(m =>
     `<div class="p-message">${esc(m)}</div>`).join('');
@@ -55,14 +55,14 @@ function renderWatchlist() {
   if (!b) return;
   const ids = new Set((b.watchlist || []).map(s => s.symbol));
   const rows = (b.watchlist && b.watchlist.length ? b.watchlist : b.top || []);
-  $('watch-note').textContent = ids.size ? `${fa(ids.size)} نماد انتخابی شما` : 'برترین‌های امروز';
+  $('watch-note').textContent = ids.size ? `${fa(ids.size)} نماد انتخابی شما` : 'برترین های امروز';
   $('watchlist').innerHTML = rows.length ? `<table><thead><tr>
     <th>نماد</th><th>رتبه</th><th>تغییر</th><th>وضعیت</th></tr></thead><tbody>${rows.map(r =>
     `<tr><td><b>${esc(r.symbol)}</b><small> ${esc(r.name || '')}</small></td>
       <td>${r.rank ? fa(r.rank) : '—'}</td>
       <td>${esc(pct(r.change_pct))}</td>
       <td>${r.halted ? 'متوقف' : 'عادی'}</td></tr>`).join('')}</tbody></table>`
-    : '<div class="p-message">هنوز نماد‌های کافی وجود ندارد.</div>';
+    : '<div class="p-message">هنوز نماد های کافی وجود ندارد.</div>';
   $('all-symbols').innerHTML = S.symbols.map(s =>
     `<button class="p-chip ${ids.has(s.symbol) ? 'active' : ''}" data-sym="${esc(s.symbol)}">${esc(s.symbol)}</button>`).join('');
   document.querySelectorAll('[data-sym]').forEach(el => {

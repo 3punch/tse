@@ -2,14 +2,14 @@
 rl_agent.py — عامل یادگیری تقویتی (PPO) برای تخصیص چند-دارایی.
 =================================================================
 محیط Gym سفارشی: عامل در هر روز وزن هر دارایی (TSE/طلا/دلار/نقد) را انتخاب
-می‌کند. پاداش = بازده سبد من‌های هزینهٔ گردش (turnover) و جریمه افت.
+می کند. پاداش = بازده سبد من های هزینهٔ گردش (turnover) و جریمه افت.
 
-PPO با stable-baselines3 آموزش می‌بیند (walk-forward: آموزش تا قبل از هر
+PPO با stable-baselines3 آموزش می بیند (walk-forward: آموزش تا قبل از هر
 سال آزمون). این لایه «کاوشگر» است: برخلاف لایه رژیم که محافظ است، PPO
-می‌کوشد الگو‌های پیچیده momentum/reversal را مستقیم از پاداش بیاموزد.
+می کوشد الگو های پیچیده momentum/reversal را مستقیم از پاداش بیاموزد.
 
-نکتهٔ مهم (درس Phase-13): PPO با هزینهٔ گردش بالا سریعاً overfit می‌کند؛
-پس جریمهٔ turnover قوی و نرمال‌سازی مشاهده‌ها ضروری است.
+نکتهٔ مهم (درس Phase-13): PPO با هزینهٔ گردش بالا سریعاً overfit می کند؛
+پس جریمهٔ turnover قوی و نرمال سازی مشاهده ها ضروری است.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ logger = logging.getLogger("trading.rl")
 
 
 def _make_env_class():
-    """محیط Gym را lazy می‌سازد (تا وابستگی gym فقط هنگام اجرا لازم شود)."""
+    """محیط Gym را lazy می سازد (تا وابستگی gym فقط هنگام اجرا لازم شود)."""
     import gymnasium as gym
     from gymnasium import spaces
 
@@ -35,9 +35,9 @@ def _make_env_class():
         def __init__(self, feats: np.ndarray, rets: np.ndarray,
                      cost_vec: np.ndarray):
             super().__init__()
-            self.feats = feats        # (T, F) مشاهده‌های نرمال‌شده
+            self.feats = feats        # (T, F) مشاهده های نرمال شده
             self.rets = rets          # (T, A) بازده روزانه هر دارایی
-            self.cost = cost_vec      # (A,) هزینهٔ رفت‌وبرگشت هر دارایی
+            self.cost = cost_vec      # (A,) هزینهٔ رفت وبرگشت هر دارایی
             self.n = len(rets)
             self.a = rets.shape[1]
             self.action_space = spaces.Box(0.0, 1.0, (self.a,), np.float32)
@@ -108,7 +108,7 @@ class RLTradingAgent:
 
     def rollout_weights(self, X: pd.DataFrame, rets: pd.DataFrame,
                         test_idx: pd.DatetimeIndex) -> pd.DataFrame:
-        """وزن‌های عامل روی روز‌های آزمون (start-of-day, causal)."""
+        """وزن های عامل روی روز های آزمون (start-of-day, causal)."""
         feats, ret, cost, assets = self._prep(X, rets)
         W = pd.DataFrame(0.0, index=test_idx, columns=assets)
         if self.model is None:
@@ -135,7 +135,7 @@ class RLTradingAgent:
 
 
 def assets_asset_cols(X: pd.DataFrame, assets) -> list:
-    """ستون‌های ویژگی عددی مورد استفاده برای مشاهدهٔ RL."""
+    """ستون های ویژگی عددی مورد استفاده برای مشاهدهٔ RL."""
     cols = [c for c in X.columns if X[c].dtype.kind in "fc"]
     return cols
 

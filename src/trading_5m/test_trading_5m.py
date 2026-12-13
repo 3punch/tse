@@ -1,18 +1,18 @@
 """
-test_trading_5m.py — Unit Testهای سیستم ۵-دقیقه‌ای (ضد Regression).
+test_trading_5m.py — Unit Testهای سیستم ۵-دقیقه ای (ضد Regression).
 =======================================================================
 قابل اجرا با pytest یا مستقیم:  python test_trading_5m.py
 
 پوشش:
-  ۱. نرمال‌سازی وزن‌ها (جمع=۱، بافر نقد، سقف هر دارایی)
-  ۲. محدودیت قیمت‌محدود (Damaneh Nosan)
+  ۱. نرمال سازی وزن ها (جمع=۱، بافر نقد، سقف هر دارایی)
+  ۲. محدودیت قیمت محدود (Damaneh Nosan)
   ۳. کنترل Turnover (استیکی + Switch-Gap)
   ۴. عدم Look-Ahead در skor ترکیبی و مدولاسیون رژیم
   ۵. لایهٔ ریسک (DrawdownGuard / VolTarget / TrailingStop / Overlay)
   ۶. ریاضیات هزینه (turnover cost / gap penalty)
-  ۷. تأخیر اجرا ۱ باره در بک‌تست + خروجی risk overlay
+  ۷. تأخیر اجرا ۱ باره در بک تست + خروجی risk overlay
 
-همهٔ داده‌ها مصنوعی‌اند → بدون وابستگی به فایل‌های واقعی و سریع.
+همهٔ داده ها مصنوعی اند → بدون وابستگی به فایل های واقعی و سریع.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ import pandas as pd
 
 import config_5m as C
 
-# دادهٔ مصنوعی کوچک — قبل از import بقیهٔ ماژول‌ها universe را ست می‌کنیم
+# دادهٔ مصنوعی کوچک — قبل از import بقیهٔ ماژول ها universe را ست می کنیم
 SYMS = ["سهم۱", "سهم۲", "سهم۳"]
 C.populate_universe(SYMS)
 
@@ -41,10 +41,10 @@ DT = pd.Timestamp("2024-06-01 10:00")
 
 
 # ---------------------------------------------------------------------------
-# کمک‌ساز‌های دادهٔ مصنوعی
+# کمک ساز های دادهٔ مصنوعی
 # ---------------------------------------------------------------------------
 def _limits(n: int = 3, flags: Dict[str, bool] | None = None):
-    """فریم up/down limit با ستون سهم‌ها و index=[DT]. flags: {sym: 'up'|'down'}"""
+    """فریم up/down limit با ستون سهم ها و index=[DT]. flags: {sym: 'up'|'down'}"""
     flags = flags or {}
     up = pd.DataFrame({s: [flags.get(s) == "up"] for s in SYMS}, index=[DT])
     dn = pd.DataFrame({s: [flags.get(s) == "down"] for s in SYMS}, index=[DT])
@@ -56,7 +56,7 @@ def _fake_scores_row(vals: Dict[str, float]) -> pd.Series:
 
 
 def _mk_small_data(n: int = 60):
-    """دادهٔ مصنوعی کوچک بک‌تست: سهم۱ در بار ۳۰ ناگهان +۱۰٪ می‌شود."""
+    """دادهٔ مصنوعی کوچک بک تست: سهم۱ در بار ۳۰ ناگهان +۱۰٪ می شود."""
     idx = pd.date_range("2024-06-01 09:00", periods=n, freq="5min")
     rng = np.random.default_rng(7)
     base = rng.normal(0.0, 0.001, (n, len(SYMS)))
@@ -82,7 +82,7 @@ def _mk_scores_idx(idx: pd.DatetimeIndex, flip_at: int = 15) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------------------
-# ۱. نرمال‌سازی وزن‌ها
+# ۱. نرمال سازی وزن ها
 # ---------------------------------------------------------------------------
 def test_normalize_weights():
     w = pa._normalize_weights({"سهم۱": 0.5, "سهم۲": 0.5, "CASH": 0.0},
@@ -104,7 +104,7 @@ def test_normalize_weights():
 
 
 # ---------------------------------------------------------------------------
-# ۲. محدودیت قیمت‌محدود (Damaneh Nosan)
+# ۲. محدودیت قیمت محدود (Damaneh Nosan)
 # ---------------------------------------------------------------------------
 def test_price_limit_constraints():
     up, dn = _limits(flags={"سهم۱": "up", "سهم۲": "down"})
@@ -113,7 +113,7 @@ def test_price_limit_constraints():
     out = pa._apply_price_limit_constraints(w, up, dn, DT)
     assert out["سهم۱"] < w["سهم۱"]          # سقف → کاهش وزن خرید
     assert out["سهم۲"] == w["سهم۲"]          # کف → قفل (فروش ممنوع، حفظ وزن)
-    # تخصیص نهایی جمعش ۱ می‌ماند
+    # تخصیص نهایی جمعش ۱ می ماند
     w_final = pa.allocate_weights(
         _fake_scores_row({"سهم۱": 1.0, "سهم۲": 0.9}),
         (0.33, 0.34, 0.33), DT, up, dn, pd.DataFrame(), mode="all-in")
@@ -135,11 +135,11 @@ def test_allin_single_stock():
 
 
 # ---------------------------------------------------------------------------
-# ۴. Switch-Gap: جلوگیری از چرخش بین سهم‌های هم‌تراز
+# ۴. Switch-Gap: جلوگیری از چرخش بین سهم های هم تراز
 # ---------------------------------------------------------------------------
 def test_allocator_switch_gap():
     up, dn = _limits()
-    # سهم نگه‌داشته‌شده (سهم۲ = 0.95) تقریباً هم‌تراز برترین (سهم۱ = 1.0)
+    # سهم نگه داشته شده (سهم۲ = 0.95) تقریباً هم تراز برترین (سهم۱ = 1.0)
     w_prev = {"سهم۱": 0.0, "سهم۲": 0.95, "سهم۳": 0.0,
               "GOLD": 0.0, "USD": 0.0, "CASH": 0.05}
     row = _fake_scores_row({"سهم۱": 1.0, "سهم۲": 0.95})
@@ -147,15 +147,15 @@ def test_allocator_switch_gap():
     w_stay = pa.allocate_weights(row, (0.33, 0.34, 0.33), DT, up, dn,
                                  pd.DataFrame(), mode="all-in",
                                  w_prev=w_prev, switch_gap=0.30)
-    assert w_stay["سهم۲"] > 0.9, "switch_gap باید مانع جابه‌جایی شود"
+    assert w_stay["سهم۲"] > 0.9, "switch_gap باید مانع جابه جایی شود"
 
-    # بدون switch_gap یا اختلاف زیاد → جابه‌جایی
+    # بدون switch_gap یا اختلاف زیاد → جابه جایی
     w_switch = pa.allocate_weights(row, (0.33, 0.34, 0.33), DT, up, dn,
                                    pd.DataFrame(), mode="all-in",
                                    w_prev=w_prev, switch_gap=0.0)
-    assert w_switch["سهم۱"] > 0.9, "با switch_gap=0 باید به برترین جابه‌جا شود"
+    assert w_switch["سهم۱"] > 0.9, "با switch_gap=0 باید به برترین جابه جا شود"
 
-    # اختلاف زیاد با gap معمولی → جابه‌جایی
+    # اختلاف زیاد با gap معمولی → جابه جایی
     row2 = _fake_scores_row({"سهم۱": 1.0, "سهم۲": 0.4})
     w_far = pa.allocate_weights(row2, (0.33, 0.34, 0.33), DT, up, dn,
                                 pd.DataFrame(), mode="all-in",
@@ -170,7 +170,7 @@ def test_allocator_turnover_threshold():
     idx = pd.date_range("2024-06-03 09:00", periods=4, freq="5min")
     up = pd.DataFrame(False, index=idx, columns=SYMS)
     dn = pd.DataFrame(False, index=idx, columns=SYMS)
-    # تغییر جزئی اسکور‌ها در هر نوبت (کمتر از آستانهٔ چرخش)
+    # تغییر جزئی اسکور ها در هر نوبت (کمتر از آستانهٔ چرخش)
     scores = pd.DataFrame({"سهم۱": [0.90, 0.93, 0.96, 0.99],
                            "سهم۲": [0.10, 0.12, 0.14, 0.16],
                            "سهم۳": [0.05, 0.05, 0.05, 0.05]}, index=idx)
@@ -183,8 +183,8 @@ def test_allocator_turnover_threshold():
     W_free = pa.allocate_walkforward(scores, None, up, dn, pd.DataFrame(),
                                      mode="top-k", rebalance_threshold=0.0)
     d_free = (W_free.iloc[0] - W_free.iloc[1]).abs().max()
-    assert d_free > 1e-6, "بدون آستانه، وزن‌ها باید تغییر کنند"
-    # جمع هر سطر همی‌شه ۱
+    assert d_free > 1e-6, "بدون آستانه، وزن ها باید تغییر کنند"
+    # جمع هر سطر همی شه ۱
     assert abs(W_sticky.sum(axis=1) - 1.0).max() < 1e-9
 
 
@@ -209,7 +209,7 @@ def test_composite_score_no_lookahead():
 
     s1 = mt.composite_stock_score(X, y, SYMS, lookback=60)
 
-    # تخریب عمدی داده‌ها از t0 به بعد
+    # تخریب عمدی داده ها از t0 به بعد
     X2 = X.copy()
     X2.iloc[t0:] = X2.iloc[t0:] * 50.0 + 100.0
     X2.iloc[t0:, X2.columns.get_loc("news_sentiment_smooth_60")] = -99.0
@@ -236,7 +236,7 @@ def test_regime_modulation():
     assert out.iloc[0].eq(0.5).all(), "رژیم نزولی با اعتماد بالا باید نصف شود"
     assert out.iloc[1].eq(1.0).all(), "خنثی نباید تغییر کند"
     assert out.iloc[2].eq(1.0).all(), "صعودی نباید تغییر کند"
-    assert out.iloc[3].eq(1.0).all(), "نزولی کم‌اعتماد نباید تغییر کند"
+    assert out.iloc[3].eq(1.0).all(), "نزولی کم اعتماد نباید تغییر کند"
     # None → بدون تغییر
     assert mt.apply_regime_modulation(scores, None).equals(scores)
 
@@ -251,7 +251,7 @@ def test_cost_math():
     w1 = {"سهم۱": 0.10, "سهم۲": 0.49, "سهم۳": 0.0,   # ۰.۱۰ > ۰.۰۲ و ۰.۰۱ < ۰.۰۲
           "GOLD": 0.0, "USD": 0.0, "CASH": 0.4}
     cost = bt._turnover_cost(w0, w1, assets, cost_multiplier=1.0)
-    # فقط سهم۱ شمرده می‌شود: 0.10 * (0.00438 + 0.0030)
+    # فقط سهم۱ شمرده می شود: 0.10 * (0.00438 + 0.0030)
     assert abs(cost - 0.10 * (0.00438 + 0.0030)) < 1e-12, cost
 
     # تغییرات زیر ۲٪ هزینه ندارند
@@ -287,7 +287,7 @@ def test_vol_target():
 def test_trailing_stop_loss():
     ts = TrailingStopLoss(stop_pct=0.08)
     assert ts.update("سهم۱", 100.0, True) is True
-    assert ts.update("سهم۱", 93.0, True) is True       # -7% → می‌ماند
+    assert ts.update("سهم۱", 93.0, True) is True       # -7% → می ماند
     assert ts.update("سهم۱", 91.0, True) is False      # -9% → استاپ
     ts.reset("سهم۱")
     assert ts.update("سهم۱", 91.0, False) is False     # خارج از سبد → ریست
@@ -310,7 +310,7 @@ def test_risk_overlay():
 
 
 # ---------------------------------------------------------------------------
-# ۱۰. بک‌تست: تأخیر اجرا ۱ باره + اتصال risk overlay
+# ۱۰. بک تست: تأخیر اجرا ۱ باره + اتصال risk overlay
 # ---------------------------------------------------------------------------
 def test_backtest_execution_delay_and_risk():
     n, flip = 60, 15
@@ -333,7 +333,7 @@ def test_backtest_execution_delay_and_risk():
     for k in ["cum_pct", "sharpe", "maxdd_pct", "total_cost_pct",
               "n_rebalances", "n_stop_events", "use_risk"]:
         assert k in s, f"کلید {k} در stats نیست"
-    assert s["total_cost_pct"] > 0.0, "جابه‌جایی وزن باید هزینه داشته باشد"
+    assert s["total_cost_pct"] > 0.0, "جابه جایی وزن باید هزینه داشته باشد"
     assert s["n_rebalances"] >= 50, "rebalance_bars=1 یعنی هر نوبت"
     assert s["use_risk"] is False
     assert res["risk"].empty, "بدون use_risk نباید رویداد ریسکی ثبت شود"
@@ -341,7 +341,7 @@ def test_backtest_execution_delay_and_risk():
     assert res["equity"].index.is_monotonic_increasing
     assert res["equity"].notna().all()
 
-    # --- همان بک‌تست با لایهٔ ریسک ---
+    # --- همان بک تست با لایهٔ ریسک ---
     res2 = bt.run_backtest(data, scores, None, years=[2024],
                            mode="auto", top_k=3,
                            rebalance_bars=1, rebalance_threshold=0.0,
@@ -361,7 +361,7 @@ def test_triple_barrier_labels():
     n = 200
     idx = pd.date_range("2024-06-01 09:00", periods=n, freq="5min")
 
-    # A: اول +۳.۵٪ (بار ۳) بعد افت تا −۱.۵٪ (هرگز −۲٪ نمی‌شود) → upper-first = 1
+    # A: اول +۳.۵٪ (بار ۳) بعد افت تا −۱.۵٪ (هرگز −۲٪ نمی شود) → upper-first = 1
     a = np.full(n, 100.0)
     a[1:6] = [101.0, 102.0, 103.5, 103.0, 102.5]
     a[6:] = 98.5
@@ -370,7 +370,7 @@ def test_triple_barrier_labels():
     b[1] = 99.5
     b[2:10] = 97.5
     b[10:] = 104.0
-    # C: تخت → هیچ سقفی نمی‌خورد → سقف زمانی = 0
+    # C: تخت → هیچ سقفی نمی خورد → سقف زمانی = 0
     c = np.full(n, 100.0)
 
     px = pd.DataFrame({"A": a, "B": b, "C": c}, index=idx)
@@ -405,7 +405,7 @@ def test_triple_barrier_no_lookahead():
     pd.testing.assert_series_equal(lab1["S"].iloc[:t0 - max_h],
                                    lab2["S"].iloc[:t0 - max_h],
                                    check_names=False)
-    # اعتبارسنجی: پنجرهٔ اولیه واقعاً برچسب ۱ تولید می‌کند (نه اینکه همه صفر باشند)
+    # اعتبارسنجی: پنجرهٔ اولیه واقعاً برچسب ۱ تولید می کند (نه اینکه همه صفر باشند)
     assert lab1["S"].iloc[:t0 - max_h].max() == 1.0
 
     # اعتبارسنجی ۲: رشد +۴٪ در پنجرهٔ t0 → ۱ ؛ سقوطِ قبل از آن → ۰
@@ -422,7 +422,7 @@ def test_triple_barrier_no_lookahead():
 
 
 # ---------------------------------------------------------------------------
-# ۱۲. فاز ۲ — ویژگی‌های Smart-Money / میکروساختار
+# ۱۲. فاز ۲ — ویژگی های Smart-Money / میکروساختار
 # ---------------------------------------------------------------------------
 def test_microstructure_features():
     n = 400
@@ -448,7 +448,7 @@ def test_microstructure_features():
     # ورود پول (ریال) در نیمهٔ خریدارمحور مثبت و مالی
     assert f["X_real_inflow_12"].iloc[150] > 0
     assert np.isfinite(f["X_real_inflow_12"].iloc[12:]).all()
-    # نقدشوندگی و فشار صف بعد از warm-up تعریف شده‌اند
+    # نقدشوندگی و فشار صف بعد از warm-up تعریف شده اند
     assert f["X_turnover_value_312"].iloc[-1] > 0
     assert abs(f["X_queue_pressure_240"].iloc[-1]) <= 1.0 + 1e-9
 
@@ -485,7 +485,7 @@ def test_gold_routing_bear_regime():
     assert w_rn["GOLD"] > 0.40, w_rn
     assert abs(sum(w_rn.values()) - 1.0) < 1e-9
 
-    # رژیم خنثیِ متوازن (پیش‌فرض) → ۱۰۰٪ سهام (رفتار قبل از فاز ۲ حفظ شود)
+    # رژیم خنثیِ متوازن (پیش فرض) → ۱۰۰٪ سهام (رفتار قبل از فاز ۲ حفظ شود)
     w_def = pa.allocate_weights(row, (0.33, 0.34, 0.33), DT, up, dn,
                                 pd.DataFrame(), mode="auto")
     assert w_def["GOLD"] == 0.0
@@ -499,12 +499,12 @@ def test_risk_off_fraction_formula():
     # حساسیت صریح: 1 − 0.45/0.50
     f = pa.risk_off_equity_fraction((0.55, 0.35, 0.10), sensitivity=0.5)
     assert abs(f - 0.10) < 1e-9
-    # حساسیت پیش‌فرض از config (برندهٔ sweep فاز ۲ = 0.35): 1 − 0.45/0.35 → صفر
+    # حساسیت پیش فرض از config (برندهٔ sweep فاز ۲ = 0.35): 1 − 0.45/0.35 → صفر
     assert pa.risk_off_equity_fraction((0.55, 0.35, 0.10)) == 0.0
 
 
 # ---------------------------------------------------------------------------
-# ۱۴. فاز ۲ — فیلتر نقدشوندگی پیش از رتبه‌بندی
+# ۱۴. فاز ۲ — فیلتر نقدشوندگی پیش از رتبه بندی
 # ---------------------------------------------------------------------------
 def test_liquidity_filter():
     up, dn = _limits()
@@ -513,7 +513,7 @@ def test_liquidity_filter():
 
     w = pa.allocate_weights(row, (0.33, 0.34, 0.33), DT, up, dn,
                             pd.DataFrame(), mode="all-in", liq_mask=liq)
-    assert w["سهم۱"] == 0.0, "سهم کم‌معامله نباید وارد رتبه‌بندی شود"
+    assert w["سهم۱"] == 0.0, "سهم کم معامله نباید وارد رتبه بندی شود"
     assert w["سهم۲"] > 0.9, "برترین سهمِ نقد باید انتخاب شود"
 
     # در سطح walk-forward هم ماسک اعمال شود
@@ -532,7 +532,7 @@ def test_liquidity_filter():
 
 
 # ---------------------------------------------------------------------------
-# ۱۵. فاز ۲ — BarrierRanker walk-forward (آموزش causal + رتبه‌بندی)
+# ۱۵. فاز ۲ — BarrierRanker walk-forward (آموزش causal + رتبه بندی)
 # ---------------------------------------------------------------------------
 def test_barrier_ranker_walkforward():
     n1, n2 = 2100, 300
@@ -541,7 +541,7 @@ def test_barrier_ranker_walkforward():
     idx = idx1.append(idx2)
     n = len(idx)
 
-    # سهم۲: روند صعودی پایدار (سقف بالا را زود می‌زند)؛ سهم۱: نزولی؛ سهم۳: تصادفی
+    # سهم۲: روند صعودی پایدار (سقف بالا را زود می زند)؛ سهم۱: نزولی؛ سهم۳: تصادفی
     rng = np.random.default_rng(11)
     p2 = 100.0 * 1.0025 ** np.arange(n)
     p1 = 100.0 * 0.9975 ** np.arange(n)
@@ -556,16 +556,16 @@ def test_barrier_ranker_walkforward():
 
     scores = mt.walkforward_barrier_scores(X, y, ["سهم۱", "سهم۲", "سهم۳"],
                                            test_years=[2024])
-    assert len(scores) == n2, "امتیاز باید برای نوبت‌های ۲۰۲۴ ساخته شود"
+    assert len(scores) == n2, "امتیاز باید برای نوبت های ۲۰۲۴ ساخته شود"
     assert scores.notna().all().all(), "امتیاز نباید NaN باشد"
     assert ((scores > 0) & (scores <= 1)).all().all(), "امتیاز = رتبهٔ صدکی در (0,1]"
-    # سیگنال کاشته‌شده باید رتبهٔ سهم۲ را بالا ببرد (walk-forward و causal)
+    # سیگنال کاشته شده باید رتبهٔ سهم۲ را بالا ببرد (walk-forward و causal)
     assert scores["سهم۲"].mean() > scores["سهم۱"].mean(), \
         "سهم صعودی باید احتمال سقف بالاتری داشته باشد"
 
 
 # ---------------------------------------------------------------------------
-# ۱۶. فاز ۲ — بک‌تست: رژیم نزولی → سبد طلا (به‌جای نقدِ صرف)
+# ۱۶. فاز ۲ — بک تست: رژیم نزولی → سبد طلا (به جای نقدِ صرف)
 # ---------------------------------------------------------------------------
 def test_backtest_bear_regime_holds_gold():
     n = 60
@@ -587,10 +587,10 @@ def test_backtest_bear_regime_holds_gold():
 
 
 # ---------------------------------------------------------------------------
-# ۱۷. فاز ۲ — اورلی ریسک: سبد ریسک-آف (طلا/دلار) از مقیاس‌گیری مستثناست
+# ۱۷. فاز ۲ — اورلی ریسک: سبد ریسک-آف (طلا/دلار) از مقیاس گیری مستثناست
 # ---------------------------------------------------------------------------
 def test_risk_overlay_exempt_risk_off():
-    # vol_target بسیار سخت‌گیرانه → سهام باید بشدت مقیاس شود
+    # vol_target بسیار سخت گیرانه → سهام باید بشدت مقیاس شود
     ro = RiskOverlay5M(stop_loss_pct=0.08, vol_target=0.01, max_dd=0.99)
     w = {"سهم۱": 0.30, "سهم۲": 0.20, "GOLD": 0.40, "USD": 0.05, "CASH": 0.05}
     prices = {"سهم۱": 100.0, "سهم۲": 100.0}
@@ -606,7 +606,7 @@ def test_risk_overlay_exempt_risk_off():
 
 
 # ---------------------------------------------------------------------------
-# ۱۸–۲۰. فاز ۳ — نرمال‌سازی مقطعی، دمای رژیم، تقویم outer-join
+# ۱۸–۲۰. فاز ۳ — نرمال سازی مقطعی، دمای رژیم، تقویم outer-join
 # ---------------------------------------------------------------------------
 def test_cs_zscore_normalization():
     idx = pd.date_range("2024-06-01 09:00", periods=10, freq="5min")
@@ -619,7 +619,7 @@ def test_cs_zscore_normalization():
     assert np.allclose(z.std(axis=1).to_numpy(), 1.0, atol=1e-9)
     z2 = fe.cross_sectional_zscore_block(W + 5.0)   # شیفت بازار نباید اثر کند
     assert np.allclose(z.to_numpy(), z2.to_numpy(), atol=1e-12)
-    # سطر ثابت (انحراف صفر) و سطر تمام‌خالی → صفر، NaNپراکنده skip می‌شود
+    # سطر ثابت (انحراف صفر) و سطر تمام خالی → صفر، NaNپراکنده skip می شود
     Wc = W.copy()
     Wc.iloc[0, :] = 3.0
     Wc.iloc[1, :] = np.nan
@@ -628,7 +628,7 @@ def test_cs_zscore_normalization():
     assert (zc.iloc[0].abs() < 1e-12).all()
     assert (zc.iloc[1].abs() < 1e-12).all()
     assert np.isfinite(zc.iloc[2]).all()
-    # بدون لو-ره: تغییر مقادیر آینده، z نوبت‌های گذشته را عوض نمی‌کند
+    # بدون لو-ره: تغییر مقادیر آینده، z نوبت های گذشته را عوض نمی کند
     W3 = W.copy()
     W3.iloc[5:, :] = 999.0
     z3 = fe.cross_sectional_zscore_block(W3)
@@ -641,13 +641,13 @@ def test_temperature_scaling():
     assert np.allclose(mt.apply_temperature(pol, 1.0), pol, atol=1e-12)
     soft = mt.apply_temperature(pol, 4.0)
     assert np.allclose(soft.sum(axis=1), 1.0, atol=1e-12)          # جمع هر سطر=۱
-    assert soft[0, 0] < pol[0, 0] and soft[0, 1] > pol[0, 1]       # نرم‌شدگی قطبی
+    assert soft[0, 0] < pol[0, 0] and soft[0, 1] > pol[0, 1]       # نرم شدگی قطبی
     ent = lambda p: float(-(p * np.log(np.clip(p, 1e-12, 1))).sum(axis=1)[0])
     assert ent(soft) > ent(pol)                                    # آنتروپی بیشتر
     uni = mt.apply_temperature(pol, 1e6)
     assert np.allclose(uni, 1.0 / 3.0, atol=1e-3)                   # T بزرگ → یکنواخت
     # سطح allocator: گذار تدریجی سهام↔طلا.
-    # مثال قطبیِ ملایم: خام (sens=0.35) کاملاً ریسک-آف (frac=۰)، نرم‌شده کسری.
+    # مثال قطبیِ ملایم: خام (sens=0.35) کاملاً ریسک-آف (frac=۰)، نرم شده کسری.
     raw = np.array([[0.70, 0.20, 0.10]])
     assert pa.risk_off_equity_fraction(
         (float(raw[0, 0]), float(raw[0, 1]), float(raw[0, 2])),
@@ -656,7 +656,7 @@ def test_temperature_scaling():
     f = pa.risk_off_equity_fraction((float(q[0]), float(q[1]), float(q[2])),
                                     sensitivity=0.35)
     assert 0.0 < f < 1.0, (raw[0], q, f)
-    # walkforward wrapper هم دما را اعمال می‌کند (train در ۲۰۲۳، test در ۲۰۲۴)
+    # walkforward wrapper هم دما را اعمال می کند (train در ۲۰۲۳، test در ۲۰۲۴)
     tr_idx = pd.date_range("2023-06-01 09:00", periods=1500, freq="5min")
     te_idx = pd.date_range("2024-06-01 09:00", periods=500, freq="5min")
     idx = tr_idx.append(te_idx)

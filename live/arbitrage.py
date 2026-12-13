@@ -56,7 +56,7 @@ GOLD_PURITY_RATIO = 995 / 750
 
 NOTICE = (
     "این خروجی فقط تشخیص است، نه سفارش و نه توصیهٔ خرید/فروش. "
-    "هر عدد باید با کارمزد، اسپرد و محدودیت‌های اجرایی همان لحظه بازبینی شود."
+    "هر عدد باید با کارمزد، اسپرد و محدودیت های اجرایی همان لحظه بازبینی شود."
 )
 
 
@@ -131,7 +131,7 @@ def _etf_item(row: dict, *, now: datetime, as_of: datetime | None,
         elif volume <= ETF_MIN_VOLUME_IRR:
             reasons.append("حجم کمتر از ۱۰ میلیارد ریال")
         if stale:
-            reasons.append("داده کهنه‌تر از ۵ دقیقه")
+            reasons.append("داده کهنه تر از ۵ دقیقه")
         note = "؛ ".join(reasons) or "شرط ورود برقرار نیست"
     return {
         "timestamp": now.isoformat(timespec="seconds"),
@@ -173,10 +173,10 @@ def _gold_item(gold: dict, *, now: datetime, as_of: datetime | None,
     opportunity = net > GOLD_MIN_NET_PCT and (
         volume is not None and volume > GOLD_MIN_VOLUME_IRR) and not stale
     if opportunity and direction == "SELL_UNDERLYING":
-        note = ("گواهی از بازار آزاد گران‌تر است؛ فروش گواهی/خرید طلا فقط با "
+        note = ("گواهی از بازار آزاد گران تر است؛ فروش گواهی/خرید طلا فقط با "
                 "موجودی و با احتساب کارمزد، اسپرد و مالیات اجرت معنا دارد.")
     elif opportunity:
-        note = ("گواهی از بازار آزاد ارزان‌تر است؛ خرید گواهی و پوشش در بازار "
+        note = ("گواهی از بازار آزاد ارزان تر است؛ خرید گواهی و پوشش در بازار "
                 "آزاد، با توجه به تأخیر تسویه و ریسک نقدشوندگی.")
     else:
         reasons = []
@@ -187,7 +187,7 @@ def _gold_item(gold: dict, *, now: datetime, as_of: datetime | None,
         elif volume <= GOLD_MIN_VOLUME_IRR:
             reasons.append("حجم کمتر از ۱۰ میلیارد ریال")
         if stale:
-            reasons.append("داده کهنه‌تر از ۵ دقیقه")
+            reasons.append("داده کهنه تر از ۵ دقیقه")
         note = "؛ ".join(reasons) or "شرط ورود برقرار نیست"
     return {
         "timestamp": now.isoformat(timespec="seconds"),
@@ -301,6 +301,6 @@ def scan(path: Path | str | None = None,
             "missing": missing,
             "errors": errors,
         },
-        "reason": "" if items else "داده‌ای برای اسکن نبود.",
+        "reason": "" if items else "داده ای برای اسکن نبود.",
         "notice": NOTICE,
     }

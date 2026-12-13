@@ -2,7 +2,7 @@
 sweep.py — اسکن پارامتر momentum (افق روند + فاصلهٔ rebalance).
 =================================================================
 هدف: یافتن تنظیمی که بازده/شارپ را بیشینه و هزینهٔ گردش را کم نگه دارد.
-روی داده واقعی و walk-forward (هر سال آزمون مستقل) اجرا می‌شود.
+روی داده واقعی و walk-forward (هر سال آزمون مستقل) اجرا می شود.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ logging.basicConfig(level=logging.WARNING)
 
 
 def run(data, years, lookback, rebalance, top_bias):
-    """بک‌تست momentum با افق روند قابل تنظیم."""
+    """بک تست momentum با افق روند قابل تنظیم."""
     px, rets = data["px"], data["rets"]
     assets = [a for a in C.ASSETS if a in px.columns]
     test_idx = px.index[px.index.year.isin(years)]

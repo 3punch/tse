@@ -1,20 +1,20 @@
 """
-model_training.py — مدل‌سازی «رژیم + رتبه» برای سیستم ۵-دقیقه‌ای.
+model_training.py — مدل سازی «رژیم + رتبه» برای سیستم ۵-دقیقه ای.
 =======================================================================
-پارadiگم پیشنهادی (درس شده از شکست مدل‌های tabular قبلی):
+پارadiگم پیشنهادی (درس شده از شکست مدل های tabular قبلی):
 
   مرحلهٔ ۱ — تشخیص رژیم (سطح 마이cro):
-    ویژگی‌های macro + Bezirks-level sentiment → کلاسیفایر خفیف (LGBM depth≤3)
+    ویژگی های macro + Bezirks-level sentiment → کلاسیفایر خفیف (LGBM depth≤3)
     خروجی: احتمال رژیم صعودی/نزولی/خنثی + verlieze conviction.
 
-  مرحلهٔ ۲ — رتبه‌گذاری سهم‌ها (سطح cross-sectional):
+  مرحلهٔ ۲ — رتبه گذاری سهم ها (سطح cross-sectional):
     skor ترکیبی = z(momentum) + z(sentiment) + z(rel_strength) − pen(vol)
-    به‌صورت پیش‌فرض از மதenden rule-based استفاده می‌شود (بدون مدل سیاه-caja).
-    به‌اختیار: LGBM-rank با به‌Regolarization زیاد به‌عنوان second-layer.
+    به صورت پیش فرض از மதenden rule-based استفاده می شود (بدون مدل سیاه-caja).
+    به اختیار: LGBM-rank با به Regolarization زیاد به عنوان second-layer.
 
-  آموزش walk-forward: برای آزمون سال Y فقط روی داده‌های < Y آموزش می‌بیند.
+  آموزش walk-forward: برای آزمون سال Y فقط روی داده های < Y آموزش می بیند.
 
-هدف: به‌صورت deterministic و RAM-کم، سهمِ برتر (All-in) یا سبدِ بالا (Top-K)
+هدف: به صورت deterministic و RAM-کم، سهمِ برتر (All-in) یا سبدِ بالا (Top-K)
 را انتخاب کند.
 """
 from __future__ import annotations
@@ -30,7 +30,7 @@ import config_5m as C
 logger = logging.getLogger("trading_5m.model")
 
 # ---------------------------------------------------------------------------
-# ۱. کمک‌افزار: ز-score rolling (trailing)
+# ۱. کمک افزار: ز-score rolling (trailing)
 # ---------------------------------------------------------------------------
 def _zscore_series(s: pd.Series, window: int = 60) -> pd.Series:
     """ز-score trailed (فقط داده تا t)."""
@@ -43,9 +43,9 @@ def _zscore_series(s: pd.Series, window: int = 60) -> pd.Series:
 # ---------------------------------------------------------------------------
 def apply_temperature(proba, temperature: float = 1.0):
     """
-    نرم‌سازی softmax با دما: p_i' = softmax(log(p_i) / T).
+    نرم سازی softmax با دما: p_i' = softmax(log(p_i) / T).
       T = 1 → بدون تغییر (هویت)؛  T > 1 → احتمالات قطبی ≈۰/۱ به سمت خنثی
-      کشیده می‌شوند (گذار تدریجی سهام ↔ طلا در نقاط چرخش بازار)؛ T → ∞ → یکنواخت.
+      کشیده می شوند (گذار تدریجی سهام ↔ طلا در نقاط چرخش بازار)؛ T → ∞ → یکنواخت.
     ورودی: آرایهٔ (n, 3) احتمالات؛ خروجی: همان شکل، هر سطر جمع=۱.
     """
     p = np.asarray(proba, dtype=float)
@@ -66,14 +66,14 @@ def composite_stock_score(X: pd.DataFrame, y: pd.DataFrame,
                           weights: Optional[Tuple[float, float, float, float, float]] = None
                           ) -> pd.DataFrame:
     """
-    محاسبه‌ی skor ترکیبی برای هر سهم در هر نوبت t (فقط از X{t} استفاده می‌کند).
+    محاسبه ی skor ترکیبی برای هر سهم در هر نوبت t (فقط از X{t} استفاده می کند).
 
     Skor = w_mom * z(mom_60) + w_sent * z(sentiment) + w_rel * z(rel_strength)
            − w_vol * z(vol_240) − w_limit * (is_up_limit OR is_down_limit)
 
     خروجی: DataFrame index=t, columns=symbols، مقدار skor در [-∞, +∞].
     """
-    # پیش‌فرض: برندهٔ sweep — بهترین Sharpe در اعتبارسنجی hold-out (2024–2025)
+    # پیش فرض: برندهٔ sweep — بهترین Sharpe در اعتبارسنجی hold-out (2024–2025)
     # w_mom, w_sent, w_rel, w_vol, w_limit
     w_mom, w_sent, w_rel, w_vol, w_limit = weights or (0.30, 0.20, 0.40, 0.10, 0.30)
 
@@ -112,8 +112,8 @@ def composite_stock_score(X: pd.DataFrame, y: pd.DataFrame,
 
     for sym in symbols:
         c = comp[sym]
-        # فاز ۳: مؤلفهٔ مقطعیِ آماده (میانگین‌صفر/واریانس‌واحد در مقطع t)
-        # مستقیم مصرف می‌شود؛ fallback خام → z زمانی (سازگار با فاز ۲)
+        # فاز ۳: مؤلفهٔ مقطعیِ آماده (میانگین صفر/واریانس واحد در مقطع t)
+        # مستقیم مصرف می شود؛ fallback خام → z زمانی (سازگار با فاز ۲)
         if f"{sym}_cs_ret_60" in X.columns:
             mom_z = c["mom_cs"].fillna(0.0)
             mom_adj_z = c["mom_vol_adj_cs"].fillna(0.0)
@@ -141,7 +141,7 @@ def composite_stock_score(X: pd.DataFrame, y: pd.DataFrame,
 class RegimeDetector:
     """
     کلاسیفایر خفیف رژیم بازار: bull / bear / neutral.
-    ورودی: ویژگی‌های macro + aggregate sentiment (سطح بازار، نه سهمی).
+    ورودی: ویژگی های macro + aggregate sentiment (سطح بازار، نه سهمی).
     خروجی: (prob_bear, prob_neutral, prob_bull) در [0,1].
     """
 
@@ -150,7 +150,7 @@ class RegimeDetector:
         self.feature_cols: List[str] = []
 
     def _macro_feature_frame(self, X: pd.DataFrame) -> pd.DataFrame:
-        """استخراج ویژگی‌هایmacro از X (ستون‌های بدون prefix سهم)."""
+        """استخراج ویژگی هایmacro از X (ستون های بدون prefix سهم)."""
         macro_cols = [c for c in X.columns if c in (
             "gold_ret_5m", "gold_ret_60", "usd_ret_5m", "usd_ret_60",
             "gold_over_usd_ret_60", "gold_over_tse_ret_60",
@@ -160,7 +160,7 @@ class RegimeDetector:
         return X[macro_cols].fillna(0.0)
 
     def fit(self, X: pd.DataFrame, train_end: pd.Timestamp) -> "RegimeDetector":
-        """آموزش روی داده‌های < train_end."""
+        """آموزش روی داده های < train_end."""
         Xm = self._macro_feature_frame(X)
         tr = Xm.index < train_end
         Xtr = Xm.loc[tr]
@@ -170,10 +170,10 @@ class RegimeDetector:
 
         self.feature_cols = list(Xtr.columns)
         # هدف رژیم: بر اساس gold_over_tse_ret_60 — فاز ۲: معنا از دید «سهام»:
-        #   طلا بر بورس می‌چربد (gt > +۱٪)  → نزولی/ریسک-آف (به طلا برو)
-        #   بورس بر طلا می‌چربد (gt < −۱٪) → صعودی (در سهام بمان)
-        # (قبلاً برعکس برچسب زده می‌شد: در ریزشِ ۲۰۲۴–۲۵ «صعودی» تشخیص داده
-        #  می‌شد و سبد به‌جای طلا نقد می‌ماند → بازده منفی واقعی.)
+        #   طلا بر بورس می چربد (gt > +۱٪)  → نزولی/ریسک-آف (به طلا برو)
+        #   بورس بر طلا می چربد (gt < −۱٪) → صعودی (در سهام بمان)
+        # (قبلاً برعکس برچسب زده می شد: در ریزشِ ۲۰۲۴–۲۵ «صعودی» تشخیص داده
+        #  می شد و سبد به جای طلا نقد می ماند → بازده منفی واقعی.)
         gt = Xtr.get("gold_over_tse_ret_60", pd.Series(0.0, index=Xtr.index))
         y_regime = pd.Series(1, index=Xtr.index)  # default neutral
         y_regime[gt > 0.01] = 0   # bear: gold outperforms TSE → risk-off
@@ -191,7 +191,7 @@ class RegimeDetector:
                 random_state=C.RANDOM_SEED, n_jobs=1, verbose=-1)
             self.model.fit(Xtr, y_regime)
         except ImportError:  # pragma: no cover
-            logger.warning("lightgbm در دسترس نیست — RegimeDetector غیرفعال می‌شود")
+            logger.warning("lightgbm در دسترس نیست — RegimeDetector غیرفعال می شود")
             self.model = None
         return self
 
@@ -211,13 +211,13 @@ class RegimeDetector:
         return max(0.0, max(p_bear, p_neutral, p_bull) - 1.0 / 3.0)
 
 # ---------------------------------------------------------------------------
-# ۴. LightGBM ranker به‌عنوان second-layer (اختیاری، پرRAM نیست)
+# ۴. LightGBM ranker به عنوان second-layer (اختیاری، پرRAM نیست)
 # ---------------------------------------------------------------------------
 class StockRanker:
     """
-    رتبهٔ‌بندی سهم‌ها با LGBM-rank (به‌Regolarization زیاد، depth کم).
-    اگر lightgbm نصب نباشد یا داده کافی نباشد،None برمی‌گرداند و به
-    composite_stock_score بازمی‌گردیم.
+    رتبهٔ بندی سهم ها با LGBM-rank (به Regolarization زیاد، depth کم).
+    اگر lightgbm نصب نباشد یا داده کافی نباشد،None برمی گرداند و به
+    composite_stock_score بازمی گردیم.
     """
 
     def __init__(self):
@@ -245,7 +245,7 @@ class StockRanker:
             self.model = None
             return self
 
-        # فقط ستون‌های مربوط به سهم‌ها (بدون macro/news shared)
+        # فقط ستون های مربوط به سهم ها (بدون macro/news shared)
         stock_cols = [c for c in Xtr.columns if any(s in c for s in symbols)]
         self.feature_cols = stock_cols
         Xtr = Xtr[stock_cols]
@@ -287,7 +287,7 @@ def walkforward_scores(X: pd.DataFrame, y: pd.DataFrame,
                        use_ml_ranker: bool = False,
                        score_weights=None) -> Tuple[pd.DataFrame, RegimeDetector]:
     """
-    Producir skor هر سهم برای روز‌های آزمون، walk-forward.
+    Producir skor هر سهم برای روز های آزمون، walk-forward.
 
     برای هر سال Y:
       - RegimeDetector.fit روی < Y
@@ -365,10 +365,10 @@ def walkforward_regime_probs(X: pd.DataFrame,
                              test_years: List[int] = None,
                              temperature: float = None) -> pd.DataFrame:
     """
-    احتمالات رژیم walk-forward: برای هر سال Y فقط روی داده‌های < Y آموزش،
-    سپس پیش‌بینی نوبت‌های سال Y. خروجی: index=time, columns=p_bear/p_neutral/p_bull.
+    احتمالات رژیم walk-forward: برای هر سال Y فقط روی داده های < Y آموزش،
+    سپس پیش بینی نوبت های سال Y. خروجی: index=time, columns=p_bear/p_neutral/p_bull.
 
-    فاز ۳: temperature — نرم‌سازی softmax (پیش‌فرض از config.REGIME_TEMPERATURE؛
+    فاز ۳: temperature — نرم سازی softmax (پیش فرض از config.REGIME_TEMPERATURE؛
     None یا 1.0 = خاموش).
     """
     years = test_years or C.YEARS
@@ -408,7 +408,7 @@ def apply_regime_modulation(scores: pd.DataFrame,
                             threshold: float = None) -> pd.DataFrame:
     """
     همان قاعدهٔ walkforward_scores (بدون ML): در رژیم نزولی با اعتماد بالا،
-    همهٔ skor ها × ۰.۵. causal چون regime_probs فقط از داده‌های < Y ساخته شده.
+    همهٔ skor ها × ۰.۵. causal چون regime_probs فقط از داده های < Y ساخته شده.
     """
     th = C.REGIME_CONVICTION_THRESHOLD if threshold is None else threshold
     if regime_probs is None or len(regime_probs) == 0:
@@ -426,16 +426,16 @@ def apply_regime_modulation(scores: pd.DataFrame,
 
 
 # ---------------------------------------------------------------------------
-# ۷. فاز ۲ — BarrierRanker: مدل دودهه‌ای P(سقف بالا قبل از سقف پایین)
+# ۷. فاز ۲ — BarrierRanker: مدل دودهه ای P(سقف بالا قبل از سقف پایین)
 # ---------------------------------------------------------------------------
 class BarrierRanker:
     """
-    LightGBM دودهه‌ای روی برچسب Triple Barrier:
-      ورودی: ویژگی‌های (نوبت t، سهم s) — ویژگی‌های پیشونددارِ سهم به نام عمومی
-             `st_` تغییر نام می‌یابند تا یک مدل مشترک روی همه سهم‌ها آموزش ببیند.
+    LightGBM دودهه ای روی برچسب Triple Barrier:
+      ورودی: ویژگی های (نوبت t، سهم s) — ویژگی های پیشونددارِ سهم به نام عمومی
+             `st_` تغییر نام می یابند تا یک مدل مشترک روی همه سهم ها آموزش ببیند.
       خروجی: P(hit +upper before −lower) ∈ (0,1) برای هر (t, s).
 
-    walk-forward: برای سال آزمون Y فقط روی ردیف‌های < Y (و برچسب‌های معتبر) fit.
+    walk-forward: برای سال آزمون Y فقط روی ردیف های < Y (و برچسب های معتبر) fit.
     """
 
     def __init__(self):
@@ -445,7 +445,7 @@ class BarrierRanker:
 
     def _build_views(self, X: pd.DataFrame, symbols: List[str]
                      ) -> Dict[str, pd.DataFrame]:
-        """برای هر سهم: ستون‌های پیشونددار → پیشوند عمومی st_، ستون‌های مشترک ثابت."""
+        """برای هر سهم: ستون های پیشونددار → پیشوند عمومی st_، ستون های مشترک ثابت."""
         prefixes = [f"{s}_" for s in symbols]
         shared = [c for c in X.columns
                   if not any(c.startswith(p) for p in prefixes)]
@@ -462,8 +462,8 @@ class BarrierRanker:
 
     def fit(self, X: pd.DataFrame, y: pd.DataFrame, symbols: List[str],
             train_end: pd.Timestamp) -> "BarrierRanker":
-        # فاز ۳: فقط بازهٔ آموزشی ری-ایندکس می‌شود (تقویم متراکم ≈ ۶۰k سطر است؛
-        # کپی کاملِ X برای ۲۰ سهم در تقویم نادر کم‌هزینه بود، اینجا سنگین می‌شود)
+        # فاز ۳: فقط بازهٔ آموزشی ری-ایندکس می شود (تقویم متراکم ≈ ۶۰k سطر است؛
+        # کپی کاملِ X برای ۲۰ سهم در تقویم نادر کم هزینه بود، اینجا سنگین می شود)
         Xw = X.loc[X.index < train_end]
         views = self._build_views(Xw, symbols)
         Xs, ys = [], []
@@ -479,8 +479,8 @@ class BarrierRanker:
             return self
         Xtr = pd.concat(Xs)
         ytr = pd.concat(ys)
-        Xtr = Xtr.dropna(axis=1, how="all")   # ستون‌های تماماً خالی مانع fit نشوند
-        # فقط dtype عددی/بولی (ستون‌های متنی مانند 'symbol' حذف شوند)
+        Xtr = Xtr.dropna(axis=1, how="all")   # ستون های تماماً خالی مانع fit نشوند
+        # فقط dtype عددی/بولی (ستون های متنی مانند 'symbol' حذف شوند)
         Xtr = Xtr.select_dtypes(include=[np.number, bool])
         if len(Xtr) < C.MIN_TRAIN_ROWS or ytr.nunique() < 2:
             logger.warning("BarrierRanker: insufficient train (%d rows, %d classes)",
@@ -518,17 +518,17 @@ class BarrierRanker:
 
 
 # ---------------------------------------------------------------------------
-# ۸. فاز ۲ — walk-forward: امتیاز سهم‌ها از احتمال Triple Barrier
+# ۸. فاز ۲ — walk-forward: امتیاز سهم ها از احتمال Triple Barrier
 # ---------------------------------------------------------------------------
 def walkforward_barrier_scores(X: pd.DataFrame, y: pd.DataFrame,
                                symbols: List[str],
                                test_years: List[int] = None
                                ) -> pd.DataFrame:
     """
-    امتیاز هر سهم برای نوبت‌های آزمون، walk-forward:
-      برای سال Y: BarrierRanker روی < Y آموزش، سپس predict نوبت‌های Y.
-      امتیاز نهایی = رتبهٔ صدکیِ احتمال بین سهم‌ها در همان نوبت (pct rank ∈ (0,1]).
-    causal: هیچ دادهٔ ≥ Y در آموزش استفاده نمی‌شود.
+    امتیاز هر سهم برای نوبت های آزمون، walk-forward:
+      برای سال Y: BarrierRanker روی < Y آموزش، سپس predict نوبت های Y.
+      امتیاز نهایی = رتبهٔ صدکیِ احتمال بین سهم ها در همان نوبت (pct rank ∈ (0,1]).
+    causal: هیچ دادهٔ ≥ Y در آموزش استفاده نمی شود.
     """
     years = test_years or C.YEARS
     ranker = BarrierRanker()
@@ -550,7 +550,7 @@ def walkforward_barrier_scores(X: pd.DataFrame, y: pd.DataFrame,
                                        columns=symbols))
             continue
         P = ranker.predict(X.loc[test_idx], symbols)
-        # رتبهٔ صدکی بین-سهمی در همان نوبت (مناسب برای رتبه‌گذاری allocator)
+        # رتبهٔ صدکی بین-سهمی در همان نوبت (مناسب برای رتبه گذاری allocator)
         frames.append(P.rank(axis=1, pct=True))
     if not frames:
         return pd.DataFrame(index=X.index, columns=symbols, dtype=float)

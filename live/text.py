@@ -1,12 +1,12 @@
 """Persian text normalisation for display and ingestion.
 
-Only one job here: restore the ZWNJ (نیم‌فاصله) that is routinely dropped in
+Only one job here: restore the ZWNJ (نیم فاصله) that is routinely dropped in
 Persian writing. Nothing else is rewritten — letters, digits, punctuation and
 the original wording are left untouched.
 
-The rules are deliberately conservative. Persian plural "‌های" and the
-indefinite "‌ای" after a final "ه" produce the same surface string
-("خانه‌ای" vs "خانه‌های"), so the ambiguous forms are listed explicitly
+The rules are deliberately conservative. Persian plural " های" and the
+indefinite " ای" after a final "ه" produce the same surface string
+("خانه ای" vs "خانه های"), so the ambiguous forms are listed explicitly
 instead of being guessed by a rule.
 """
 
@@ -29,7 +29,7 @@ _HE_STEMS = (
 # Keys are built from clean stems, so the left side never contains a literal
 # ZWNJ that could be lost in transit and silently break the lookup.
 _EXPLICIT = {s[:-1] + "های": s + ZWNJ + "ای" for s in _HE_STEMS}
-_EXPLICIT["انت" + "های"] = "انت‌ها" + ZWNJ + "ی"
+_EXPLICIT["انت" + "های"] = "انت ها" + ZWNJ + "ی"
 _EXPLICIT["من" + "های"] = "من" + ZWNJ + "های"
 
 # Words ending in "هایی" that are not plural + indefinite.
@@ -90,12 +90,12 @@ def fix_zwnj(text: str) -> str:
     if not text or not isinstance(text, str):
         return text
     out = _HII.sub(_hii, text)
-    # "ها" before "های": otherwise a split "انت‌ها‌ی" is re-split as "انت‌ها"+"ها".
+    # "ها" before "های": otherwise a split "انت ها ی" is re-split as "انت ها"+"ها".
     out = _HA.sub(_ha, out)
     out = _HI.sub(_hi, out)
     for w in _BE:
         out = out.replace("به" + w, "به" + ZWNJ + w)
-    # Twice: "می‌میرد" is می + میرد, and the inner verb also needs the ZWNJ.
+    # Twice: "می میرد" is می + میرد, and the inner verb also needs the ZWNJ.
     out = _MI.sub(_mi, out)
     out = _MI.sub(_mi, out)
     return out

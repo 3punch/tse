@@ -1,5 +1,5 @@
 """
-main_5m.py — نقطه ورود CLI سیستم ۵-دقیقه‌ای سهمی بورس تهران.
+main_5m.py — نقطه ورود CLI سیستم ۵-دقیقه ای سهمی بورس تهران.
 ======================================================================
  اجرای نمونا:
    python main_5m.py --mode auto --years 2024 2025 --top-k 5
@@ -29,7 +29,7 @@ logger = logging.getLogger("trading_5m.main")
 
 
 def yearly_breakdown(eq: pd.Series, data: dict, years: list) -> pd.DataFrame:
-    """جدول سود/زیان سال‌به‌سال."""
+    """جدول سود/زیان سال به سال."""
     px = data["px"]
     macro = data["macro"]
     rows = []
@@ -55,18 +55,18 @@ def yearly_breakdown(eq: pd.Series, data: dict, years: list) -> pd.DataFrame:
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description="سیستم معاملاتی ۵-دقیقه‌ای بورس تهران")
+    p = argparse.ArgumentParser(description="سیستم معاملاتی ۵-دقیقه ای بورس تهران")
     p.add_argument("--mode", choices=["auto", "all-in", "top-k"], default="auto",
-                   help="حالت تخصیص (پیش‌فرض: auto)")
+                   help="حالت تخصیص (پیش فرض: auto)")
     p.add_argument("--years", type=int, nargs="+", default=C.YEARS,
-                   help="سال‌های آزمون (پیش‌فرض: %s)" % C.YEARS)
+                   help="سال های آزمون (پیش فرض: %s)" % C.YEARS)
     p.add_argument("--top-k", type=int, default=C.TOP_K_DEFAULT,
-                   help="تعداد سهم در حالت top-k (پیش‌فرض: %d)" % C.TOP_K_DEFAULT)
+                   help="تعداد سهم در حالت top-k (پیش فرض: %d)" % C.TOP_K_DEFAULT)
     p.add_argument("--rebalance-bars", type=int, default=C.REBALANCE_BARS,
-                   help="فاصله بازنظیم‌سازی (نوبت ۵دقیقه‌ای)")
+                   help="فاصله بازنظیم سازی (نوبت ۵دقیقه ای)")
     p.add_argument("--use-ml-ranker", action="store_true",
-                   help="فعال‌سازی لایه ML Ranker (LightGBM)")
-    p.add_argument("--no-risk", action="store_true", help="غیرفعال‌سازی لایه ریسک")
+                   help="فعال سازی لایه ML Ranker (LightGBM)")
+    p.add_argument("--no-risk", action="store_true", help="غیرفعال سازی لایه ریسک")
     p.add_argument("--cost-mult", type=float, default=C.COST_MULTIPLIER,
                    help="ضریب هزینه (۱.۰ عادی، ۱.۵ استرس)")
     p.add_argument("--freeze-prob", type=float, default=C.FREEZE_PROB,
@@ -82,15 +82,15 @@ def main(argv=None) -> int:
     t0 = time.time()
 
     # ۱) لود داده
-    logger.info("لود دادهٔ ۵-دقیقه‌ای...")
+    logger.info("لود دادهٔ ۵-دقیقه ای...")
     data = dp.load_all()
     syms = data["meta"]["symbols"]
 
-    # ۲) ویژگی‌سازی
-    logger.info("ساخت ویژگی‌ها...")
+    # ۲) ویژگی سازی
+    logger.info("ساخت ویژگی ها...")
     X, y, fmeta = fe.build_features(data, syms)
 
-    # ۳) امتیازدهی walk-forward — فاز ۲: Triple Barrier (پیش‌فرض) یا کلاسیک
+    # ۳) امتیازدهی walk-forward — فاز ۲: Triple Barrier (پیش فرض) یا کلاسیک
     logger.info("امتیاز دهی walk-forward (حالت هدف=%s، سنین: %s)...",
                 getattr(C, "TARGET_MODE", "forward_return"), years)
     if getattr(C, "TARGET_MODE", "forward_return") == "triple_barrier":
@@ -99,14 +99,14 @@ def main(argv=None) -> int:
         scores, regime = mt.walkforward_scores(X, y, syms, test_years=years,
                                                 use_ml_ranker=args.use_ml_ranker)
 
-    # احتمالات رژیم walk-forward (آموزش فقط روی داده‌های < Y — causal)
+    # احتمالات رژیم walk-forward (آموزش فقط روی داده های < Y — causal)
     regime_probs = mt.walkforward_regime_probs(X, test_years=years)
     if regime_probs.empty:
         regime_probs = pd.DataFrame(
             {"p_bear": 0.33, "p_neutral": 0.34, "p_bull": 0.33}, index=scores.index)
 
-    # ۴) بک‌تست
-    logger.info("اجرای بک‌تست (حالت=%s, top_k=%d)...", args.mode, args.top_k)
+    # ۴) بک تست
+    logger.info("اجرای بک تست (حالت=%s, top_k=%d)...", args.mode, args.top_k)
     res = bt.run_backtest(
         data, scores, regime_probs,
         years=years, mode=args.mode, top_k=args.top_k,

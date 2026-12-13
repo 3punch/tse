@@ -1,15 +1,15 @@
 """
-backtester.py — موتور بک‌تست ۵-دقیقه‌ای با فرکت واقعی.
+backtester.py — موتور بک تست ۵-دقیقه ای با فرکت واقعی.
 ======================================================================
  جریان کار:
-  ۱. برای هر سال آزمون Y: مدل‌ها فقط روی داده‌های < Y آموزش می‌بینند.
-  ۲. در هر نوبت t، وزن مقصد = تخصیص‌دهنده (scores + allocator).
+  ۱. برای هر سال آزمون Y: مدل ها فقط روی داده های < Y آموزش می بینند.
+  ۲. در هر نوبت t، وزن مقصد = تخصیص دهنده (scores + allocator).
   ۳. اجرا با تأخیر ۱ نوبت (بروز در open نوبت t+1) → جلوگیری از لو-ره.
   ۴. هزینه فقط روی تغییر وزن معین (≥ ۲٪) + جریمهٔ گپ + فریز نقدشوندگی.
-  ۵. Damaneh Nosan: سهم در سقف/کف قید معامله می‌شود.
-  ۶. خروجی: منحنی equity، وزن‌ها، آمار، مقایسه با خرید-و-نگه‌دار طلا.
+  ۵. Damaneh Nosan: سهم در سقف/کف قید معامله می شود.
+  ۶. خروجی: منحنی equity، وزن ها، آمار، مقایسه با خرید-و-نگه دار طلا.
 
-حقیقت‌آفرینی: هیچ‌جای به داده آینده دسترسی نیست.
+حقیقت آفرینی: هیچ جای به داده آینده دسترسی نیست.
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def perf_stats(eq: pd.Series) -> Dict[str, float]:
     """آمار performance از منحنی equity."""
     r = eq.pct_change().dropna()
     n = len(eq)
-    yrs = max(n / (252.0 * 78.0), 1e-9)  # ۵-دقیقه‌ای: ۷۸ نوبت روزانه × ۲۵۲ روز
+    yrs = max(n / (252.0 * 78.0), 1e-9)  # ۵-دقیقه ای: ۷۸ نوبت روزانه × ۲۵۲ روز
     cum = float(eq.iloc[-1] / eq.iloc[0] - 1) * 100
     ann = (float(eq.iloc[-1] / eq.iloc[0]) ** (1 / yrs) - 1) * 100
     dd = float(((eq.cummax() - eq) / eq.cummax()).max()) * 100
@@ -61,7 +61,7 @@ def _turnover_cost(w_prev: Dict[str, float], w_new: Dict[str, float],
 
 def _gap_penalty(w: Dict[str, float], assets: List[str],
                  cost_multiplier: float = 1.0) -> float:
-    """جرمهٔ gap شبانه/نوبت‌به‌نوبت روی دارایی‌های غیرنقد."""
+    """جرمهٔ gap شبانه/نوبت به نوبت روی دارایی های غیرنقد."""
     pen = 0.0
     for a in assets:
         if a == C.ASSET_CASH:
@@ -71,7 +71,7 @@ def _gap_penalty(w: Dict[str, float], assets: List[str],
     return pen
 
 # ---------------------------------------------------------------------------
-# بک‌تست اصلی
+# بک تست اصلی
 # ---------------------------------------------------------------------------
 def run_backtest(data: Dict[str, object],
                  scores: pd.DataFrame,
@@ -89,14 +89,14 @@ def run_backtest(data: Dict[str, object],
                  freeze_extra_delay_bars: int = C.FREEZE_EXTRA_DELAY_BARS,
                  risk_off_sensitivity: float | None = None) -> Dict[str, object]:
     """
-    بک‌تست walk-forward ۵-دقیقه‌ای.
+    بک تست walk-forward ۵-دقیقه ای.
 
     Parameters
     ----------
     data : خروجی data_preprocessing.load_all()
     scores : DataFrame skor هر سهم (index=time, columns=symbols)
     regime_probs : DataFrame احتمالات رژیم (اختیاری)
-    years : سال‌های آزمون
+    years : سال های آزمون
     mode : "all-in" / "top-k" / "auto"
     """
     from portfolio_allocator import allocate_walkforward
@@ -116,7 +116,7 @@ def run_backtest(data: Dict[str, object],
     # workload indices per year
     test_idx = cal[cal.year.isin(years)]
     if len(test_idx) == 0:
-        raise ValueError("هیچ نوبت آزمونی برای سال‌های مشخص نشده است")
+        raise ValueError("هیچ نوبت آزمونی برای سال های مشخص نشده است")
 
     # warm-up equity/peak از قبل از test (causal)
     warm_idx = cal[cal < test_idx[0]]
@@ -128,7 +128,7 @@ def run_backtest(data: Dict[str, object],
             warmup_eq *= (1.0 + r)
             peak = max(peak, warmup_eq)
 
-    # فاز ۲ — ماسک نقدشوندگی: ارزش معاملات ۴ جلسه‌ای ≥ چارک LIQUIDITY_PCTL
+    # فاز ۲ — ماسک نقدشوندگی: ارزش معاملات ۴ جلسه ای ≥ چارک LIQUIDITY_PCTL
     # بین-سهمی همان نوبت (رویکرد صدکی = مقاوم در برابر تورم ایران).
     liq_mask = None
     try:
@@ -142,7 +142,7 @@ def run_backtest(data: Dict[str, object],
         logger.warning("ماسک نقدشوندگی ساخته نشد: %s", exc)
         liq_mask = None
 
-    # تخصیص وزن‌ها (walk-forward)
+    # تخصیص وزن ها (walk-forward)
     W = allocate_walkforward(scores, regime_probs, up_limit, down_limit,
                              volume, mode=mode, top_k=top_k,
                              rebalance_threshold=rebalance_threshold,
@@ -150,11 +150,11 @@ def run_backtest(data: Dict[str, object],
                              risk_off_sensitivity=risk_off_sensitivity)
     W = W.reindex(test_idx).ffill().fillna(1.0 / len(assets))
 
-    # شبیه‌سازی روزبه‌روز (نوبت به نوبت)
+    # شبیه سازی روزبه روز (نوبت به نوبت)
     rng = np.random.default_rng(C.RANDOM_SEED)
     eq = [1.0]
     eq_idx = [test_idx[0]]
-    # w_held = وزن‌های واقعاً نگه‌داشته‌شده (بین rebalance ها تغییر نمی‌کند)
+    # w_held = وزن های واقعاً نگه داشته شده (بین rebalance ها تغییر نمی کند)
     w_held = W.loc[test_idx[0]].to_dict() if test_idx[0] in W.index else {a: 1.0 / len(assets) for a in assets}
     total_cost = 0.0
     n_rebalances = 0
@@ -165,7 +165,7 @@ def run_backtest(data: Dict[str, object],
     running_eq = warmup_eq
     running_peak = peak
 
-    # لایهٔ ریسک (فقط اگر use_risk) — همهٔ ورودی‌ها trailing/causal هستند
+    # لایهٔ ریسک (فقط اگر use_risk) — همهٔ ورودی ها trailing/causal هستند
     overlay = RiskOverlay5M(stop_loss_pct=C.STOP_LOSS_PCT,
                             vol_target=C.VOL_TARGET,
                             vol_window=C.RISK_VOL_WINDOW) if use_risk else None
@@ -187,7 +187,7 @@ def run_backtest(data: Dict[str, object],
         # الوزن مقصد از نوبت dt (signal time)
         w_target = W.loc[dt].to_dict() if dt in W.index else {a: 1.0/len(assets) for a in assets}
 
-        # --- لایهٔ ریسک: فقط اطلاعات تا t (قیمت جاری، بازده‌های اخیر، equity) ---
+        # --- لایهٔ ریسک: فقط اطلاعات تا t (قیمت جاری، بازده های اخیر، equity) ---
         risk_triggered = False
         if overlay is not None:
             px_row = px.loc[dt] if dt in px.index else None
@@ -209,7 +209,7 @@ def run_backtest(data: Dict[str, object],
                 "stop_loss_hit": ",".join(rinfo["stop_loss_hit"])})
             if rinfo["stop_loss_hit"]:
                 # خروج اضطراری فقط وقتی سهم واقعاً هنوز در سبد است؛
-                # تکرارِ همان استاپ در نوبت‌های بعد (وقتی وزن از قبل صفر شده)
+                # تکرارِ همان استاپ در نوبت های بعد (وقتی وزن از قبل صفر شده)
                 # نباید rebalance اجباری (و gap-penalty) ایجاد کند.
                 _exited = [s for s in rinfo["stop_loss_hit"]
                            if w_held.get(s, 0.0) > 0.0]
@@ -217,7 +217,7 @@ def run_backtest(data: Dict[str, object],
                     risk_triggered = True
                     n_stop_events += len(_exited)
 
-        # 재balancing فقط در نوبت‌های rebalance (یا تریگر استاپ)
+        # 재balancing فقط در نوبت های rebalance (یا تریگر استاپ)
         is_rebal = rebal_mask[i] or risk_triggered
 
         # هزینه گردش فقط هنگام 재balancing (فقط روی تغییر معین)
@@ -241,7 +241,7 @@ def run_backtest(data: Dict[str, object],
         for a in assets:
             if a == C.ASSET_CASH:
                 continue
-            # بازده با وزن‌های نگه‌داشته‌شده (بین rebalance ها وزن ثابت می‌ماند)
+            # بازده با وزن های نگه داشته شده (بین rebalance ها وزن ثابت می ماند)
             wa = w_held.get(a, 0.0)
             if wa == 0.0:
                 continue

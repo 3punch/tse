@@ -185,12 +185,12 @@ def plan(rows: list[dict], *, top: int, existing: list[str]) -> dict:
 def main(argv: list[str] | None = None) -> int:
     from live.config import store_symbols
 
-    ap = argparse.ArgumentParser(description="کشف و آماده‌سازی گسترش جهان نمادها")
+    ap = argparse.ArgumentParser(description="کشف و آماده سازی گسترش جهان نمادها")
     ap.add_argument("action", choices=["discover", "plan", "fetch"])
     ap.add_argument("--top", type=int, default=55,
                     help="چند نماد نقدشوندهٔ تازه هدف باشند")
     ap.add_argument("--index", default="32097828799138957",
-                    help="شناسهٔ شاخص برای فهرست بازار (پیش‌فرض: کل بازار)")
+                    help="شناسهٔ شاخص برای فهرست بازار (پیش فرض: کل بازار)")
     ap.add_argument("--out", default=str(CACHE))
     a = ap.parse_args(argv)
 
@@ -200,7 +200,7 @@ def main(argv: list[str] | None = None) -> int:
         res = discover(index=a.index)
         if not res["ok"]:
             print("هیچ فهرستی از بازار برگشت نداد. این یعنی «نمادی نیست» نیست،\n"
-                  "یعنی endpoint در دسترس نبود. بدون فهرست، نماد حدس نمی‌زنم.",
+                  "یعنی endpoint در دسترس نبود. بدون فهرست، نماد حدس نمی زنم.",
                   file=sys.stderr)
             return 1
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)
@@ -220,13 +220,13 @@ def main(argv: list[str] | None = None) -> int:
     if a.action == "plan":
         print(f"{p['target_count']} نماد تازه از {len(res['rows'])} نماد فهرست")
         if p["shortfall"]:
-            print(f"  کمبود {p['shortfall']} نماد: فهرست کوتاه‌تر از هدف است")
+            print(f"  کمبود {p['shortfall']} نماد: فهرست کوتاه تر از هدف است")
         for sym in p["target"]:
             print("  " + sym)
         return 0
 
     if not p["target"]:
-        print("نماد تازه‌ای برای گرفتن نیست.", file=sys.stderr)
+        print("نماد تازه ای برای گرفتن نیست.", file=sys.stderr)
         return 1
     # Delegate the actual download: expand_universe already handles years,
     # resume, normalisation and the merge, and duplicating it here would give

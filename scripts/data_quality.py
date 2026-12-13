@@ -344,7 +344,7 @@ def audit_symbol(path: Path | str, *,
         reasons.append(f"{q.outlier_rate:.2%} بازده پرت (>"
                        f"{th['outlier_log_return']:.0%} در یک کندل)")
     if q.max_gap_run > th["max_gap_run"]:
-        reasons.append(f"شکاف {q.max_gap_run} جلسه‌ای در داده")
+        reasons.append(f"شکاف {q.max_gap_run} جلسه ای در داده")
     if q.ohlc_violations:
         reasons.append(f"{q.ohlc_violations} ردیف با OHLC نامعتبر")
     if q.duplicate_rows:

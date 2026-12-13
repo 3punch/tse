@@ -2,13 +2,13 @@
 data_engine.py — لایه داده چند-دارایی (سهام + طلا + دلار) روی تقویم TSE.
 ========================================================================
 وظایف:
-  1. بارگذاری بازده‌های روزانهٔ هر دارایی از داده واقعی موجود.
-  2. هم‌ترازی روی تقویم روز‌های معاملاتی بورس (TSE calendar مرجع است).
-  3. ساخت ویژگی‌های causal (بدون لو-ره): momentum، mean-reversion،
+  1. بارگذاری بازده های روزانهٔ هر دارایی از داده واقعی موجود.
+  2. هم ترازی روی تقویم روز های معاملاتی بورس (TSE calendar مرجع است).
+  3. ساخت ویژگی های causal (بدون لو-ره): momentum، mean-reversion،
      نوسان، نسبت طلا/دلار، رژیم بازار.
   4. تبدیل قیمت → بازده و اعتبارسنجی.
 
-هر چیزی trailing است (از گذشته محاسبه می‌شود). هدف‌ها shift(-h) هستند.
+هر چیزی trailing است (از گذشته محاسبه می شود). هدف ها shift(-h) هستند.
 """
 from __future__ import annotations
 
@@ -27,13 +27,13 @@ logger = logging.getLogger("trading.data")
 # بارگذاری هر دارایی به صورت سری قیمت (روزانه، روی تقویم TSE)
 # ---------------------------------------------------------------------------
 def load_tse_index() -> pd.Series:
-    """سبد هم‌وزن ۲۰ سهم به‌عنوان نمایندهٔ کل بورس."""
+    """سبد هم وزن ۲۰ سهم به عنوان نمایندهٔ کل بورس."""
     d = pd.read_parquet(C.P8_DATASET)
     d["DateTime"] = pd.to_datetime(d["DateTime"])
     px = (d.pivot(index="DateTime", columns="Symbol", values="Close")
             .sort_index())
     px = px.ffill(limit=5)
-    # روز‌هایی که حداقل ۷۰٪ سهام قیمت دارند نگه داشته می‌شوند (پوشش معقول)
+    # روز هایی که حداقل ۷۰٪ سهام قیمت دارند نگه داشته می شوند (پوشش معقول)
     cov = px.notna().mean(axis=1)
     px = px.loc[cov >= 0.70]
     idx = px.mean(axis=1, skipna=True)
@@ -60,9 +60,9 @@ def load_usd() -> pd.Series:
 def build_price_matrix() -> Tuple[pd.DataFrame, Dict]:
     """قیمت سه دارایی + نقد=۱ روی تقویم TSE.
 
-    طلا/دلار روی روز‌های بدون داده با ffill (حداکثر ۵ روز) پر می‌شوند تا
-    تقویم TSE مرجع بماند. این کار فقط عقب‌گرد است (causal): قیمت آخرین روز
-    شناخته‌شده پیش از هر روز استفاده می‌شود.
+    طلا/دلار روی روز های بدون داده با ffill (حداکثر ۵ روز) پر می شوند تا
+    تقویم TSE مرجع بماند. این کار فقط عقب گرد است (causal): قیمت آخرین روز
+    شناخته شده پیش از هر روز استفاده می شود.
     """
     tse = load_tse_index()
     cal = tse.index
@@ -75,7 +75,7 @@ def build_price_matrix() -> Tuple[pd.DataFrame, Dict]:
         C.ASSET_USD: usd,
         C.ASSET_CASH: 1.0,
     })
-    # روز‌هایی که هیچ‌یک از سه دارایی واقعی قیمت ندارند حذف می‌شوند
+    # روز هایی که هیچ یک از سه دارایی واقعی قیمت ندارند حذف می شوند
     px = px[px[[C.ASSET_TSE, C.ASSET_GOLD, C.ASSET_USD]].notna().any(axis=1)]
     px = px.ffill(limit=3).dropna()
 
@@ -92,13 +92,13 @@ def build_price_matrix() -> Tuple[pd.DataFrame, Dict]:
 
 
 # ---------------------------------------------------------------------------
-# ویژگی‌ها (causal) — برای هر دارایی
+# ویژگی ها (causal) — برای هر دارایی
 # ---------------------------------------------------------------------------
 def _asset_features(px: pd.Series) -> pd.DataFrame:
-    """ویژگی‌های تک‌دارایی از سری قیمت. همه trailing مگر ستون هدف."""
+    """ویژگی های تک دارایی از سری قیمت. همه trailing مگر ستون هدف."""
     r = px.pct_change()
     df = pd.DataFrame(index=px.index)
-    # momentum روی افق‌های کوتاه/بلند (trailing)
+    # momentum روی افق های کوتاه/بلند (trailing)
     df["mom_5"] = px / px.shift(5) - 1.0
     df["mom_20"] = px / px.shift(20) - 1.0
     df["mom_60"] = px / px.shift(60) - 1.0
@@ -118,7 +118,7 @@ def build_feature_matrix(px: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """ماتریس ویژگی X (causal) و بازده آینده y (هدف shift(-h)).
 
     بازگشتی:
-      X : ویژگی‌های ترکیبی (momentum/vol/dist نسبی بین دارایی‌ها + تک‌دارایی)
+      X : ویژگی های ترکیبی (momentum/vol/dist نسبی بین دارایی ها + تک دارایی)
       y : بازده FORWARD_H روزهٔ هر دارایی (هدف)
     """
     feats = {}
@@ -128,7 +128,7 @@ def build_feature_matrix(px: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame]:
         f.columns = [f"{a}_{c}" for c in f.columns]
         feats[a] = f
 
-    # ویژگی‌های نسبی (cross-asset) — نسبت طلا/دلار و نسبت به بورس
+    # ویژگی های نسبی (cross-asset) — نسبت طلا/دلار و نسبت به بورس
     cross = pd.DataFrame(index=px.index)
     cross["gold_over_tse"] = px[C.ASSET_GOLD] / px[C.ASSET_TSE]
     cross["usd_over_tse"] = px[C.ASSET_USD] / px[C.ASSET_TSE]

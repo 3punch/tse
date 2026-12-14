@@ -17,22 +17,13 @@ ROOT = Path(__file__).resolve().parent.parent
 def test_mvp_branding_and_four_tabs():
     html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
     tabs = re.findall(r'<button data-view="([^"]+)"', html)
-    # The five original tabs, in order, must still be present. New tabs may be
-    # added, so the assertion is subsequence, not an exact list: an exact list
-    # fails for the right reason on a real regression (a tab removed or renamed)
-    # and for the wrong reason on every addition.
-    #
-    # The set of additions is derived from the HTML rather than hard-coded.
-    # Naming them one by one meant this test re-broke on each new tab, which
-    # trains people to edit the assertion instead of reading it.
-    original = ["analysis", "charts", "market", "sandbox", "news"]
-    assert [t for t in tabs if t in original] == original, "an original tab moved or vanished"
-    added = set(tabs) - set(original)
-    known_additions = {"features", "journal", "calendar", "breadth"}
-    assert added <= known_additions, \
-        f"unexpected tab(s): {added - known_additions}"
-    for t in added:
-        # every new tab must actually have a section and be dispatchable
+    # The owner asked for this exact order. Keep it pinned: a tab moving or
+    # being renamed is a visible regression, not an acceptable variation.
+    expected = ["charts", "features", "market", "sandbox", "journal",
+                "analysis", "news", "calendar"]
+    assert tabs == expected, f"tab order changed: {tabs}"
+    assert '<button data-view="features">نمودار های بیشتر</button>' in html
+    for t in expected:
         assert f'id="section-{t}"' in html, f"tab {t} has no section"
     assert "TSE Research Workbench" not in html
     analysis = html[html.index('id="section-analysis"'):html.index('id="section-charts"')]
@@ -42,7 +33,7 @@ def test_mvp_branding_and_four_tabs():
     assert 'id="lab-editor"' in sandbox and 'id="lab-run"' in sandbox
     assert "همراه سرمایه" in html
     assert api.app.title.startswith("همراه سرمایه")
-    assert "v=20261213mvp65" in html
+    assert "v=20261213mvp66" in html
 
 
 def test_mvp_visual_controls_live_in_analysis():
@@ -182,9 +173,12 @@ def test_professional_ui_tokens_and_view_headers():
     # failing it: every `data-view` in the nav must have exactly one section.
     views = re.findall(r'data-view="([a-z\-]+)"', html)
     assert len(views) >= 5, views
-    assert html.count('class="view-head"') == len(views)
     for v in views:
         assert f'id="section-{v}"' in html, v
+    # The breadth section stays in the markup but its tab is intentionally
+    # hidden per the owner's requested eight-tab layout.
+    assert html.count('class="view-head"') >= len(views)
+    assert 'id="section-breadth"' in html
     assert 'aria-label="ناوبری اصلی"' in html
     assert "--ui-radius-xl" in css and ".view-head h1" in css
     assert "prefers-reduced-motion" in css

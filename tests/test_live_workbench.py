@@ -500,8 +500,14 @@ def real_client(workbench, monkeypatch):
     from fastapi.testclient import TestClient
 
     from live.api import app
-    from live.config import DB_PATH as REAL_DB
+    from live.config import DB_PATH as CONFIGURED_DB
 
+    # The conftest guard allows exactly one read-only opening: live/paper.db.
+    # The deployed book normally lives in runtime_db/paper.db, so honour that
+    # file when it is the one the run is configured for, and fall back to the
+    # guard's approved path otherwise. Either way the URI is mode=ro.
+    approved = ROOT / "live" / "paper.db"
+    REAL_DB = CONFIGURED_DB if CONFIGURED_DB.exists() else approved
     uri = REAL_DB.resolve().as_uri() + "?mode=ro"
 
     def _ro_connect(*a, **k):

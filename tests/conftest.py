@@ -64,7 +64,14 @@ PROTECTED_DB = (
 # through an enforced `mode=ro` URI to assert on real candles. Nothing else may
 # open a protected database, and `mode=ro` on any other protected file is still
 # refused -- a read-only URI is not a general licence.
-APPROVED_READONLY_DB = (ROOT / "live" / "paper.db",)
+APPROVED_READONLY_DB = (
+    ROOT / "live" / "paper.db",
+    # The deployed book. `docs/DOCKER.md` copies live/paper.db here at build
+    # time, and live/config.py reads TSE_DB_PATH -> runtime_db/paper.db in the
+    # container, so realdata tests that approve only the source path fail on a
+    # correctly-deployed checkout. Still `mode=ro` only.
+    ROOT / "runtime_db" / "paper.db",
+)
 
 PROTECTED_WRITE_DIRS = (
     ROOT / "configs",

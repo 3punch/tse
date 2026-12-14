@@ -15,6 +15,20 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict
 
+#: This package's shipped configuration.
+#:
+#: IMPORTANT: the repository holds two independent copies of `tsegold`, each
+#: paired with its own YAML schema:
+#:
+#:   src/tsegold/      + configs/default.yaml          (legacy research tree)
+#:   tse_gold/src/tsegold/ + tse_gold/configs/default.yaml   (this copy)
+#:
+#: They are NOT interchangeable: validating the root `configs/default.yaml`
+#: against this copy's models produces 67 errors, and vice versa. Point the
+#: default at the YAML this copy was written for.
+DEFAULT_CONFIG_PATH = (
+    Path(__file__).resolve().parents[2] / "configs" / "default.yaml")
+
 
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -300,10 +314,61 @@ class Config(_Strict):
     metrics: MetricsCfg
     acceptance: AcceptanceCfg
 
+    @property
+    def rotation_hurdle(self) -> float:
+        """Round-trip cost as a property, mirroring the module function.
+
+        Two spellings of the same number existed in the two copies of this
+        package; both are supported so callers do not have to know which one
+        they imported.
+        """
+        return rotation_hurdle(self)
+
+    # ---- loading ----------------------------------------------------------
+
+    @classmethod
+    def load(cls, config_path: str | Path | None = None,
+             overrides: dict[str, Any] | list[str] | None = None) -> Config:
+        """Load `configs/default.yaml`, optionally with overrides.
+
+        Accepts both override spellings used in the repo: a mapping of
+        dotted keys (`{"tse.band_pct_default": 0.04}`) and the CLI list form
+        (`["tse.band_pct_default=0.04"]`). The module-level `load_config` stays
+        the primary entry point; this is the convenience wrapper that callers
+        and tests already expect.
+        """
+        if isinstance(overrides, dict):
+            raw = yaml.safe_load(
+                Path(config_path or DEFAULT_CONFIG_PATH).read_text(encoding="utf-8"))
+            if not isinstance(raw, dict):
+                raise ValueError(f"config root must be a mapping: {config_path}")
+            _apply_overrides(raw, overrides)
+            return cls.model_validate(raw)
+        return load_config(config_path or DEFAULT_CONFIG_PATH, overrides)
+
 
 def _parse_scalar(text: str) -> Any:
     """Parse an override value with YAML rules (0.03 -> float, true -> bool)."""
     return yaml.safe_load(text)
+
+
+def _apply_overrides(data: dict[str, Any], overrides: dict[str, Any]) -> None:
+    """Apply a mapping of dotted keys to a nested dict, in place.
+
+    `overrides["tse.band_pct_default"] = 0.04` is the dictionary spelling of
+    `--set tse.band_pct_default=0.04`. Unknown keys raise KeyError, matching the
+    string variant, so a typo cannot silently have no effect.
+    """
+    for dotted, value in overrides.items():
+        keys = str(dotted).strip().split(".")
+        node: Any = data
+        for k in keys[:-1]:
+            if not isinstance(node, dict) or k not in node:
+                raise KeyError(f"unknown config key in override: {dotted}")
+            node = node[k]
+        if not isinstance(node, dict) or keys[-1] not in node:
+            raise KeyError(f"unknown config key in override: {dotted}")
+        node[keys[-1]] = value
 
 
 def _apply_override(data: dict[str, Any], dotted: str) -> None:

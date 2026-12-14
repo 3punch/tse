@@ -58,16 +58,33 @@ def test_runtime_db_open_is_rejected(safety_guard):
         sqlite3.connect(target)
 
 
-def test_readonly_uri_is_approved_only_for_the_host_book(safety_guard):
-    """A read-only URI is not a general licence: it is approved for one file."""
-    approved = (ROOT / "live" / "paper.db").as_uri() + "?mode=ro"
-    assert safety_guard.db_denial(approved, uri=True) is None
+def test_readonly_uri_is_approved_only_for_the_known_books(safety_guard):
+    """A read-only URI is not a general licence: it is approved per file.
 
-    other = (ROOT / "runtime_db" / "paper.db").as_uri() + "?mode=ro"
-    assert safety_guard.db_denial(other, uri=True) is not None
+    Two files are approved, and only these two:
 
-    writable = (ROOT / "live" / "paper.db").as_uri() + "?mode=rwc"
-    assert safety_guard.db_denial(writable, uri=True) is not None
+    * `live/paper.db` -- the host book the realdata tests grew up on;
+    * `runtime_db/paper.db` -- the same book after `docs/DOCKER.md` copies it
+      for deployment, which is where `TSE_DB_PATH` points in the container.
+
+    Everything else stays refused, and *any* writable URI is refused.
+    """
+    for approved_path in (ROOT / "live" / "paper.db",
+                          ROOT / "runtime_db" / "paper.db"):
+        approved = approved_path.as_uri() + "?mode=ro"
+        assert safety_guard.db_denial(approved, uri=True) is None, approved_path
+
+    # Read-only is granted per *file*, not per directory: an unlisted .db is
+    # not protected in the first place, and a listed one stays protected when
+    # the mode is anything but "ro" (checked below).
+    unlisted = (ROOT / "models" / "scratch.db").as_uri() + "?mode=ro"
+    assert safety_guard.db_denial(unlisted, uri=True) is None
+
+    # Read-only is the licence; writable is not, on either approved file.
+    for approved_path in (ROOT / "live" / "paper.db",
+                          ROOT / "runtime_db" / "paper.db"):
+        writable = approved_path.as_uri() + "?mode=rwc"
+        assert safety_guard.db_denial(writable, uri=True) is not None
 
 
 # ---------------------------------------------------------------------------

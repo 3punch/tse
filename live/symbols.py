@@ -201,6 +201,14 @@ def rebuild(verbose: bool = True) -> dict:
     return out
 
 
+def _has_table(con, name: str) -> bool:
+    """True when `name` exists in the main schema, without touching it."""
+    row = con.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+        (name,)).fetchone()
+    return row is not None
+
+
 def headlines_for(con: sqlite3.Connection, symbol: str, limit: int = 40,
                   min_confidence: float = 0.0,
                   model_only: bool = True) -> list[dict]:
@@ -223,16 +231,20 @@ def headlines_for(con: sqlite3.Connection, symbol: str, limit: int = 40,
     from live import news_impact as NI
 
     NI.init(con)
+    # On a read-only book the impact table may not exist (init cannot create it
+    # there). Detect it once and drop the impact half of the union rather than
+    # letting "no such table" break the whole symbol page.
+    has_impact = _has_table(con, "news_impact")
     source_clause = (" AND ns.source IN ('model','impact')" if model_only else "")
     rows = con.execute(
         "WITH raw_links AS ("
         "  SELECT channel, message_id, symbol, source, confidence, phrase, impact"
         "  FROM news_symbols"
-        "  UNION ALL"
-        "  SELECT channel, message_id, symbol, 'impact' AS source,"
-        "         confidence, NULL AS phrase, NULL AS impact"
-        "  FROM news_impact"
-        "),"
+        + (" UNION ALL"
+           "  SELECT channel, message_id, symbol, 'impact' AS source,"
+           "         confidence, NULL AS phrase, NULL AS impact"
+           "  FROM news_impact" if has_impact else "")
+        + "),"
         "links AS ("
         "  SELECT *, ROW_NUMBER() OVER ("
         "    PARTITION BY channel, message_id, symbol"
@@ -257,13 +269,18 @@ def headlines_for(con: sqlite3.Connection, symbol: str, limit: int = 40,
         " JOIN news_raw n ON n.channel = ns.channel AND n.message_id = ns.message_id"
         " LEFT JOIN picked e ON e.channel = n.channel"
         "   AND e.message_id = n.message_id AND e.rn = 1"
-        " LEFT JOIN news_impact ni ON ni.channel = n.channel"
-        "   AND ni.message_id = n.message_id AND ni.symbol = ?"
-        "   AND ni.source = 'model'"
-        " WHERE ns.rn = 1 AND ns.symbol = ?"
+        + (" LEFT JOIN news_impact ni ON ni.channel = n.channel"
+           "   AND ni.message_id = n.message_id AND ni.symbol = ?"
+           "   AND ni.source = 'model'" if has_impact
+           else " LEFT JOIN (SELECT NULL AS channel, NULL AS message_id,"
+                " NULL AS symbol, NULL AS direction, NULL AS magnitude,"
+                " NULL AS confidence, NULL AS reason, NULL AS analysis,"
+                " NULL AS model, NULL AS source WHERE 0) ni"
+                " ON ni.channel = n.channel") +         " WHERE ns.rn = 1 AND ns.symbol = ?"
         "   AND (ns.source = 'impact' OR ns.confidence >= ?)" + source_clause +
         " ORDER BY n.posted_at DESC, ns.confidence DESC LIMIT ?",
-        (symbol, symbol, symbol, min_confidence, limit)).fetchall()
+        ((symbol, symbol, symbol, min_confidence, limit) if has_impact
+         else (symbol, symbol, min_confidence, limit))).fetchall()
     return [dict(r) for r in rows]
 
 

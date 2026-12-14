@@ -204,3 +204,26 @@ CONTRACTS: dict[str, dict[str, Any]] = {
         },
     },
 }
+
+
+# ---------------------------------------------------------------------------
+# Names the older research tree used (`src/tsegold/contracts.py`)
+#
+# Both trees describe the same §7 tables; they only differ in how the mapping
+# and the per-table constant are named. Keeping both spellings means a test or
+# caller moved between the trees does not break on an import.
+#
+# `ALL_CONTRACTS` is the *complete* set for this tree, so it includes `trials`
+# (the trials journal this copy added). Anything that asserts an exact set of
+# fifteen tables is describing the older tree, not this one.
+# ---------------------------------------------------------------------------
+
+BARS_5M_CONTRACT = CONTRACTS["bars_5m"]
+ALL_CONTRACTS: dict[str, dict[str, Any]] = dict(CONTRACTS)
+
+
+def get_contract(table: str) -> dict[str, Any]:
+    """Return the contract dict for a table name."""
+    if table not in ALL_CONTRACTS:
+        raise ContractError(table, "", f"unknown table '{table}'")
+    return ALL_CONTRACTS[table]

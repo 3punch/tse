@@ -25,6 +25,16 @@ UTC = ZoneInfo("UTC")
 TRADING_WEEKDAYS = frozenset({5, 6, 0, 1, 2})
 
 
+def _tehran_tz() -> ZoneInfo:
+    """Asia/Tehran handle under the name the ported modules call it.
+
+    This copy names the same zone `TEHRAN`; `src/tsegold` exposes a
+    `_tehran_tz()` helper. Both spellings are kept so a module copied between
+    the two trees keeps working instead of failing on an import.
+    """
+    return TEHRAN
+
+
 def local_to_utc(naive_local: dt.datetime) -> dt.datetime:
     """Interpret a naive datetime as Tehran local and return aware UTC."""
     if naive_local.tzinfo is not None:

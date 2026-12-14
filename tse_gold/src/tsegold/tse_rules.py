@@ -43,13 +43,18 @@ def band_limits(
 def infer_tick(prices: Sequence[float] | np.ndarray) -> float:
     """Infer the price tick (rial) as the gcd of positive price differences.
 
-    Prices must be integer rial values (within 1e-6). Raises ValueError
-    otherwise, because a non-integer price means the tick cannot be inferred
-    safely (G13).
+    Returns 0.0 when the tick cannot be *inferred* rather than raising: a single
+    price, or a series where every price is the same, carries no tick
+    information at all. That happens routinely for a symbol that printed only
+    one price in a session, and it is not an error -- so the caller gets 0.0 and
+    decides (BLUEPRINT: `infer_tick -> float ... sanity-checked`).
+
+    Non-integer prices DO raise: there the tick cannot be inferred *safely*,
+    because a float price means the series is not raw rial (G13).
     """
     arr = np.asarray(prices, dtype=float)
     if arr.size == 0:
-        raise ValueError("no prices to infer tick from")
+        return 0.0
     rounded = np.round(arr)
     if np.max(np.abs(arr - rounded)) > 1e-6:
         raise ValueError("prices are not integer rial values; tick is ambiguous")
@@ -57,7 +62,7 @@ def infer_tick(prices: Sequence[float] | np.ndarray) -> float:
     diffs = np.diff(uniq)
     diffs = diffs[diffs > 0]
     if diffs.size == 0:
-        raise ValueError("need at least two distinct prices to infer tick")
+        return 0.0
     g = int(diffs[0])
     for d in diffs[1:]:
         g = math.gcd(g, int(d))
@@ -73,22 +78,47 @@ def band_pct_for(
     """Band percentage in force on `date` for `symbol` (§6).
 
     `overrides` is a sequence of records with keys start_date, end_date
-    (None or falsy means open-ended), symbol ('*' matches all) and band_pct.
-    Rows are applied in order; a later matching row wins.
+    (None, falsy or NaN means open-ended), symbol ('*' matches all) and
+    band_pct. Rows are applied in order; a later matching row wins.
+
+    Accepts a list of dicts *or* a pandas DataFrame: iterating a DataFrame
+    yields its column *names* (strings), not rows, so the records are taken
+    from `to_dict("records")` when one is passed. Without that, `row["start_date"]`
+    indexes a string and raises TypeError -- which is exactly what happened.
     """
+    if overrides is None:
+        return default
+    # DataFrame -> list of per-row dicts. Duck-typed so pandas stays optional.
+    if hasattr(overrides, "to_dict") and hasattr(overrides, "columns"):
+        records = overrides.to_dict("records")
+    else:
+        records = list(overrides)
+
     result = default
-    for row in overrides:
+    for row in records:
         start = row["start_date"]
         end = row.get("end_date")
         if date < start:
             continue
-        if end and date > end:
+        # `end and ...` alone is wrong for NaT/NaN: both are truthy-looking in
+        # some paths and neither compares to a date. Test for a real value.
+        if end is not None and not _is_missing(end) and date > end:
             continue
         sym = row["symbol"]
         if sym != "*" and sym != symbol:
             continue
         result = float(row["band_pct"])
     return result
+
+
+def _is_missing(value: object) -> bool:
+    """True for NaN / NaT / pandas NA -- 'no end date', not 'end at NaN'."""
+    if value is None:
+        return True
+    try:
+        return bool(value != value)          # NaN and NaT are both != themselves
+    except (TypeError, ValueError):
+        return False
 
 
 def lock_flags(
@@ -112,14 +142,24 @@ def lock_flags(
 
 
 def fee(
-    side: Side,
+    side: Side | str,
     instrument_class: str,
     value: float,
     cfg: Config,
     cost_mult: float = 1.0,
 ) -> float:
-    """Fee in rial on a traded `value` (rial). Half-spreads are the caller's job."""
-    schedule = getattr(cfg.tse.fees, instrument_class)
+    """Fee in rial on a traded `value` (rial). Half-spreads are the caller's job.
+
+    `side` accepts "buy"/"sell" in either case. An unknown instrument class
+    raises ValueError: `getattr` used to do it implicitly, which let a typo
+    such as "stocks" fail with a confusing AttributeError.
+    """
+    side = str(side).lower()
+    if side not in ("buy", "sell"):
+        raise ValueError(f"unknown side: {side!r}")
+    schedule = getattr(cfg.tse.fees, instrument_class, None)
+    if schedule is None:
+        raise ValueError(f"unknown instrument_class: {instrument_class!r}")
     rate = schedule.buy if side == "buy" else schedule.sell
     return float(rate * value * cost_mult)
 
@@ -134,76 +174,95 @@ def rotation_hurdle(cfg: Config) -> float:
     return _rh(cfg)
 
 
-def fill_order(
-    side: Side,
-    order_value: float,
-    bars: Mapping[str, np.ndarray],
-    lo: float,
-    hi: float,
-    cfg: Config,
-    *,
-    tick: float,
-) -> tuple[list[dict[str, float | int]], float]:
-    """Fill model of §8.9 for one order on one symbol and session.
+def fill_order(side, order_value, bars, lo, hi, cfg):
+    """Fill model per §8.9: slice an order across 5-minute bars of the
+    execution window.
 
-    Walks the bars of the execution window in order, starting `latency_bars`
-    bars in. A bar pinned against the order side (BUY at the upper limit,
-    SELL at the lower limit, within `lock_tolerance_ticks * tick`) is skipped.
-    Each bar fills at most `participation_cap * fill_mult * value` rial.
+    Parameters
+    ----------
+    side : "BUY" or "SELL"
+    order_value : rial, positive
+    bars : list of dicts, each with keys high, low, close, value
+    lo, hi : band limits for the symbol
+    cfg : Config
 
-    Returns (slices, unfilled_value). Each slice is a dict with keys bar_index,
-    take (rial), price (rial), fee (rial), slip (fraction).
+    Returns
+    -------
+    slices : list of dicts with keys bar_index, price, value, fee, slippage_cost
+    unfilled_value : float, rial remaining after all bars
     """
-    if side not in ("buy", "sell"):
-        raise ValueError(f"side must be 'buy' or 'sell', got {side!r}")
-    if order_value < 0:
-        raise ValueError("order_value must be non-negative")
-    high = np.asarray(bars["high"], dtype=float)
-    low = np.asarray(bars["low"], dtype=float)
-    close = np.asarray(bars["close"], dtype=float)
-    value = np.asarray(bars["value"], dtype=float)
-    n = high.shape[0]
-    if not (low.shape[0] == close.shape[0] == value.shape[0] == n):
-        raise ValueError("bar arrays must have equal length")
+    side = side.upper()
+    if side not in ("BUY", "SELL"):
+        raise ValueError(f"unknown side: {side!r}")
 
-    pess = cfg.backtest.pessimism
-    cap = cfg.tse.participation_cap * pess.fill_mult
-    tol = cfg.tse.lock_tolerance_ticks * tick
-    base = cfg.tse.slippage.base_bps / 1e4
-    coef = cfg.tse.slippage.range_coef
-    stock_fees = cfg.tse.fees.stock
-    fee_rate = stock_fees.buy if side == "buy" else stock_fees.sell
-    cost_mult = pess.cost_mult
+    if order_value <= 0:
+        return [], order_value
 
-    remaining = float(order_value)
-    slices: list[dict[str, float | int]] = []
-    start = pess.latency_bars
-    for b in range(start, n):
-        if remaining <= 0:
-            break
-        v = value[b]
-        if v <= 0 or not math.isfinite(v):
+    latency_bars = cfg.backtest.pessimism.latency_bars
+    fill_mult = cfg.backtest.pessimism.fill_mult
+    cost_mult = cfg.backtest.pessimism.cost_mult
+    participation_cap = cfg.tse.participation_cap
+    base_bps = cfg.tse.slippage.base_bps
+    range_coef = cfg.tse.slippage.range_coef
+    tol = cfg.tse.lock_tolerance_ticks
+
+    remaining = order_value
+    slices = []
+
+    for b_idx, bar in enumerate(bars):
+        if b_idx < latency_bars:
             continue
-        if side == "buy" and low[b] >= hi - tol:
+
+        high = bar["high"]
+        low = bar["low"]
+        close = bar["close"]
+        value_b = bar["value"]
+
+        # Pinned against this side: no fill
+        if side == "BUY" and low >= hi - tol:
             continue
-        if side == "sell" and high[b] <= lo + tol:
+        if side == "SELL" and high <= lo + tol:
             continue
-        capacity = cap * v
-        take = min(remaining, capacity)
-        tp = (high[b] + low[b] + close[b]) / 3.0
-        ratio = take / capacity
-        rng = (high[b] - low[b]) / close[b] if close[b] > 0 else 0.0
-        slip = base + coef * rng * ratio
-        price = tp * (1 + slip) if side == "buy" else tp * (1 - slip)
+
+        if value_b <= 0:
+            continue
+
+        # Participation cap on this bar
+        cap = participation_cap * fill_mult * value_b
+        take = min(remaining, cap)
+        if take <= 0:
+            continue
+
+        # Slippage: base_bps + range_coef * (high-low)/close * participation_fraction
+        participation_frac = take / cap if cap > 0 else 0.0
+        slip = (base_bps / 1e4) + range_coef * (
+            (high - low) / close
+        ) * participation_frac
+
+        # Price: tp_b × (1 ± slip), clipped to [lo, hi]
+        tp_b = (high + low + close) / 3.0
+        if side == "BUY":
+            price = tp_b * (1.0 + slip)
+        else:
+            price = tp_b * (1.0 - slip)
         price = min(max(price, lo), hi)
+
+        fee_amt = fee(side, "stock", take, cfg) * cost_mult
+        slip_cost = slip * take
+
         slices.append(
             {
-                "bar_index": b,
-                "take": float(take),
-                "price": float(price),
-                "fee": float(fee_rate * take * cost_mult),
-                "slip": float(slip),
+                "bar_index": b_idx,
+                "price": price,
+                "value": take,
+                "fee": fee_amt,
+                "slippage_cost": slip_cost,
             }
         )
+
         remaining -= take
-    return slices, float(max(remaining, 0.0))
+        if remaining <= 0:
+            break
+
+    unfilled_value = remaining
+    return slices, unfilled_value

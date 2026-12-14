@@ -472,3 +472,10 @@ def test_chart_overlays_are_limited_to_the_selected_range():
     assert "const indVisible = ind.filter(x => barDates.has(x.date));" in block
     assert "indVisible.map" in block
     assert "ind.map" not in block
+
+
+def test_nav_order_matches_owner_request():
+    html = HTML.read_text(encoding="utf-8")
+    tabs = re.findall(r'<button data-view="([^"]+)"', html)
+    assert tabs == ["charts", "features", "market", "sandbox", "journal",
+                    "analysis", "news", "calendar"]

@@ -10,7 +10,7 @@ window.TSE_I18N = {
     'نمودار ها': 'Charts',
     'بازار': 'Market',
     'آزمایشگاه': 'Lab',
-    'نمودار و فیچر': 'Chart & features',
+    'نمودار های بیشتر': 'More charts',
     'ژورنال تصمیم': 'Decision journal',
     'تقویم بازار': 'Market calendar',
     'اخبار': 'News',

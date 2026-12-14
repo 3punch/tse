@@ -1814,7 +1814,7 @@ function init() {
   $('save-watchlist').addEventListener('click', saveProfile);
   $('export-analysis').addEventListener('click', exportAnalysis);
   $('export-codal').addEventListener('click', exportCodal);
-  $('print-btn').addEventListener('click', () => window.print());
+  $('print-btn').addEventListener('click', printAll);
   $('logout-btn').addEventListener('click', logout);
   $('news-impact-toggle')?.addEventListener('click', async () => {
     const b = $('news-impact-toggle');
@@ -2427,6 +2427,52 @@ async function loadJournalView() {
   on('journal-save', 'click', journalSave);
   on('journal-resolve', 'click', journalResolve);
 })();
+
+/* ---------------- print everything ---------------- */
+const PRINT_VIEWS = ['charts', 'features', 'market', 'sandbox', 'journal',
+                     'notes', 'analysis', 'news', 'calendar', 'breadth'];
+let _printRestore = null;
+
+function printDelay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+
+function restoreAfterPrint() {
+  const state = _printRestore;
+  if (!state) return;
+  _printRestore = null;
+  document.body.classList.remove('printing-all');
+  state.details.forEach(x => { x.node.open = x.open; });
+  const btn = $('print-btn');
+  if (btn) btn.textContent = 'چاپ / PDF';
+  openView(state.view);
+}
+
+async function printAll() {
+  if (_printRestore) return;
+  const btn = $('print-btn');
+  const original = S.view || 'charts';
+  const details = [...document.querySelectorAll('details')].map(node => ({
+    node, open: node.open }));
+  _printRestore = { view: original, details };
+  if (btn) btn.textContent = 'آمادهسازی چاپ…';
+  try {
+    // Every tab is lazy-loaded. Visit them so the PDF contains data, not empty
+    // placeholders from sections the user never opened in this session.
+    for (const view of PRINT_VIEWS) {
+      openView(view);
+      await printDelay(220);
+    }
+    details.forEach(x => { x.node.open = true; });
+    document.body.classList.add('printing-all');
+    await printDelay(250);
+    window.addEventListener('afterprint', restoreAfterPrint, { once: true });
+    window.print();
+    // Some WebViews never emit afterprint when print() is stubbed or cancelled.
+    setTimeout(restoreAfterPrint, 5000);
+  } catch (e) {
+    restoreAfterPrint();
+    throw e;
+  }
+}
 
 /* ---------------- user notes ---------------- */
 const NOTES = { scopes: {}, items: [], editing: null, targets: {} };

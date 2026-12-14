@@ -2631,56 +2631,6 @@ async function calLoadSessions() {
   }
 }
 
-function calRenderAudit(d) {
-  const box = $('cal-audit');
-  if (!box) return;
-  if (!d || !d.ok) {
-    box.innerHTML = '<p class="note">' +
-      calEsc((d && d.notice) || 'تقویم مشاهده شده در دسترس نیست.') + '</p>';
-    return;
-  }
-  const s = d.summary || {};
-  const rows = [
-    ['جلسات ثبت شده', s.sessions],
-    ['روز بسته', s.closed],
-    ['بسته در تعطیلی شناخته شده', s.closed_on_known_holiday],
-    ['بسته بدون دلیل', s.closed_unexplained],
-    ['باز در روز تعطیل', s.open_on_holiday],
-    ['نقص داده', s.suspect_data_gaps],
-  ];
-  let html = '<div class="cal-facts">' + rows.map(([k, v]) =>
-    '<div class="cal-fact"><span class="k">' + calEsc(k) + '</span>' +
-    '<span class="v">' + calEsc(calFa(v == null ? '—' : v)) + '</span></div>'
-  ).join('') + '</div>';
-  const fa = d.unexplained_closures_fa || [];
-  if (fa.length) {
-    html += '<p class="note">بستههای بدون دلیل: ' +
-      fa.slice(0, 8).map(x => calEsc(calText(x.date_fa))).join(' · ') +
-      (fa.length > 8 ? ' · …' : '') + '</p>';
-  }
-  const open = d.open_on_holiday_fa || [];
-  if (open.length) {
-    html += '<p class="note">باز در تعطیلی: ' +
-      open.slice(0, 5).map(x => calEsc(calDisplayDate(x.date_fa)) + ' (' + calEsc(x.note) + ')').join(' · ') +
-      '</p>';
-  }
-  html += '<p class="note">' + calEsc(d.notice || '') + '</p>';
-  box.innerHTML = html;
-  const cov = $('cal-audit-coverage');
-  if (cov && d.coverage) cov.textContent = d.coverage.first
-    ? d.coverage.first + ' → ' + d.coverage.last + ' · ' + calFa(d.coverage.symbols) + ' نماد'
-    : 'پوشش نامعلوم';
-}
-
-async function calLoadAudit() {
-  try {
-    calRenderAudit(await getJSON('/api/calendar/audit'));
-  } catch (e) {
-    const box = $('cal-audit');
-    if (box) box.innerHTML = '<p class="note">سازگاری تقویم خوانده نشد.</p>';
-  }
-}
-
 async function calLoadUpcoming() {
   const days = parseInt(($('cal-up-days') || {}).value || '120', 10);
   const limit = parseInt(($('cal-up-limit') || {}).value || '6', 10);
@@ -2718,7 +2668,6 @@ async function loadCalendarView() {
   await calLoadMonth();
   await calLoadUpcoming();
   await calLoadSessions();
-  await calLoadAudit();
   await calLoadPlan();
   CAL.loaded = true;
 }

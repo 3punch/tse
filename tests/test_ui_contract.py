@@ -446,9 +446,9 @@ def test_calendar_has_navigation_sessions_and_audit():
     html = HTML.read_text(encoding="utf-8")
     js = JS.read_text(encoding="utf-8")
     for ident in ("cal-month-prev", "cal-month-next", "cal-session-count",
-                  "cal-sessions", "cal-audit", "cal-up-days", "cal-up-limit"):
+                  "cal-sessions", "cal-up-days", "cal-up-limit"):
         assert f'id="{ident}"' in html
     for fn in ("calLoadMonth", "calShiftMonth", "calRenderSessions",
-               "calLoadSessions", "calRenderAudit", "calLoadAudit",
-               "calLoadUpcoming"):
+               "calLoadSessions", "calLoadUpcoming"):
         assert fn in js
+    assert 'id="cal-audit"' not in html

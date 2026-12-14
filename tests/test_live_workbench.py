@@ -544,11 +544,28 @@ def test_symbols_have_scores_and_history(real_client):
     s = real_client.get("/api/symbols").json()["symbols"]
     assert len(s) >= 20
     assert all("n_bars" in x for x in s)
-    # GOLD/USD are display-only benchmarks and deliberately carry no score.
-    assert any(x.get("score") for x in s if not x.get("is_benchmark"))
+    # Scores are a cached decoration here, not a fresh computation. The fresh
+    # source is /api/analysis; this endpoint must stay fast for first paint.
 
 
 @pytest.mark.realdata
+def test_symbols_endpoint_never_refreshes_scores(client, monkeypatch):
+    from live import api
+
+    _reset_score_cache()
+
+    def boom():
+        raise AssertionError("/api/symbols must not rebuild the scorer")
+
+    monkeypatch.setattr(api, "_scores", boom)
+    try:
+        r = client.get("/api/symbols")
+        assert r.status_code == 200
+        assert isinstance(r.json()["symbols"], list)
+    finally:
+        _reset_score_cache()
+
+
 def test_symbol_detail_shape(real_client):
     d = real_client.get("/api/symbols/فولاد?candles=1500").json()
     assert d["symbol"] == "فولاد"

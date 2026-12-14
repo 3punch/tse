@@ -60,7 +60,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 const S = {
-  view: 'analysis', range: 120, symbols: [], selected: null, detail: null,
+  view: 'charts', range: 120, symbols: [], selected: null, detail: null,
   overview: null, league: null, sens: null, explain: null,
   lab: { items: null, audit: null }, leagueLog: false, lang: LANG,
 };
@@ -1874,6 +1874,9 @@ function init() {
     loadAnalysis(); loadVisual();
   });
   loadOverview();
+  // Charts is the first page now: populate the symbol picker and draw it on
+  // first paint, not only after the user clicks the tab.
+  if (S.view === 'charts') loadSymbolsList();
 }
 
 init();

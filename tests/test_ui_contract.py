@@ -440,3 +440,15 @@ def test_theme_and_language_controls_are_wired():
         assert f'data-theme="{theme}"' in css
     assert 'applyTheme' in js and 'translateText' in js
     assert "'تحلیل من': 'My analysis'" in i18n
+
+
+def test_calendar_has_navigation_sessions_and_audit():
+    html = HTML.read_text(encoding="utf-8")
+    js = JS.read_text(encoding="utf-8")
+    for ident in ("cal-month-prev", "cal-month-next", "cal-session-count",
+                  "cal-sessions", "cal-audit", "cal-up-days", "cal-up-limit"):
+        assert f'id="{ident}"' in html
+    for fn in ("calLoadMonth", "calShiftMonth", "calRenderSessions",
+               "calLoadSessions", "calRenderAudit", "calLoadAudit",
+               "calLoadUpcoming"):
+        assert fn in js

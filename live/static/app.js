@@ -154,6 +154,7 @@ function openView(name, preferSymbol) {
   if (name === 'news') loadGlobalNews();
   if (name === 'features') loadFeatureView();
   if (name === 'journal') loadJournalView();
+  if (name === 'notes') loadNotesView();
   if (name === 'calendar') loadCalendarView();
   if (name === 'breadth') loadBreadthView();
 }
@@ -1035,7 +1036,9 @@ async function runLab() {
 }
 
 /* ---------------- news ---------------- */
-function openNewsModal(title, meta, body, link) {
+let NEWS_MODAL_KEY = '';
+function openNewsModal(title, meta, body, link, key) {
+  NEWS_MODAL_KEY = String(key || title || '');
   $('news-modal-title').innerHTML = esc(title || 'جزئیات خبر');
   $('news-modal-meta').innerHTML = meta || '';
   $('news-modal-body').innerHTML =
@@ -1187,7 +1190,7 @@ async function loadGlobalNews() {
         affBadges(aff) +
         '<span class="mut">' + esc(channelLabel(item.channel)) + ' · ' +
         esc(String(item.posted_at || '').slice(0, 16)) + '</span>',
-        sentenceCut(item.text) + impactText, '');
+        sentenceCut(item.text) + impactText, '', item.url || item.message_id || item.title);
     };
   } catch (e) { $('global-news').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
@@ -2424,6 +2427,275 @@ async function loadJournalView() {
   on('journal-save', 'click', journalSave);
   on('journal-resolve', 'click', journalResolve);
 })();
+
+/* ---------------- user notes ---------------- */
+const NOTES = { scopes: {}, items: [], editing: null, targets: {} };
+
+function noteEsc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function noteFa(v) {
+  return String(v == null ? '—' : v).replace(/\d/g, x => '۰۱۲۳۴۵۶۷۸۹'[x]);
+}
+
+function noteQuery() {
+  const p = new URLSearchParams();
+  const q = ($('note-search') || {}).value || '';
+  const scope = ($('note-filter-scope') || {}).value || '';
+  const tag = ($('note-filter-tag') || {}).value || '';
+  const target = ($('note-filter-target') || {}).value || '';
+  if (q.trim()) p.set('q', q.trim());
+  if (scope) p.set('scope', scope);
+  if (tag) p.set('tag', tag);
+  if (target.trim()) p.set('target', target.trim());
+  return p.toString();
+}
+
+async function notesLoadTargets(scope) {
+  const dl = $('note-targets');
+  if (!dl) return;
+  if (NOTES.targets[scope]) {
+    dl.innerHTML = NOTES.targets[scope].map(t =>
+      '<option value="' + noteEsc(t.value) + '" label="' + noteEsc(t.label) + '"></option>').join('');
+    return;
+  }
+  let list = [];
+  try {
+    if (scope === 'symbol') {
+      const d = await getJSON('/api/config');
+      const syms = (d.universes && d.universes.stored) ||
+                   (d.universes && d.universes.live) || [];
+      list = syms.map(s => ({ value: s, label: s }));
+    } else if (scope === 'news') {
+      const d = await getJSON('/api/state');
+      list = ((d.events || []).slice(-120)).map(e => ({
+        value: e.message_id || e.title || '',
+        label: sentenceCut(e.text || e.title || '', 70)
+      })).filter(x => x.value);
+    } else if (scope === 'decision') {
+      const d = await getJSON('/api/journal');
+      list = ((d.items || []).slice(0, 120)).map(e => ({
+        value: e.id, label: sentenceCut(e.reason || e.symbol || e.id, 70)
+      }));
+    }
+  } catch (e) { list = []; }
+  NOTES.targets[scope] = list;
+  dl.innerHTML = list.map(t =>
+    '<option value="' + noteEsc(t.value) + '" label="' + noteEsc(t.label) + '"></option>').join('');
+}
+
+function notesRenderSummary(s) {
+  const box = $('notes-summary');
+  if (!box) return;
+  const by = (s && s.by_scope) || {};
+  const rows = [
+    ['کل یادداشت ها', s ? noteFa(s.total) : '—'],
+    ['سنجاق شده', s ? noteFa(s.pinned) : '—'],
+    ['نماد', noteFa(by.symbol || 0)],
+    ['خبر', noteFa(by.news || 0)],
+    ['تصمیم', noteFa(by.decision || 0)],
+    ['عمومی', noteFa(by.general || 0)],
+  ];
+  box.innerHTML = '<table class="kv"><tbody>' + rows.map(r =>
+    '<tr><th>' + noteEsc(r[0]) + '</th><td>' + noteEsc(r[1]) + '</td></tr>').join('') +
+    '</tbody></table>' + ((s && s.top_tags || []).length
+      ? '<p class="note">برچسبها: ' + s.top_tags.map(t =>
+          noteEsc(t[0]) + ' (' + noteFa(t[1]) + ')').join(' · ') + '</p>' : '');
+  const chip = $('notes-chip');
+  if (chip) chip.textContent = s ? noteFa(s.total) + ' یادداشت' : '—';
+  const counts = $('notes-counts');
+  if (counts && s) counts.textContent = noteFa(s.pinned) + ' سنجاق شده';
+  const nt = $('notes-notice-text');
+  if (nt && s && s.notice) nt.textContent = s.notice;
+  const fscope = $('note-filter-scope');
+  if (fscope && NOTES.scopes && !fscope.options.length) {
+    fscope.innerHTML = '<option value="">همه</option>' + Object.entries(NOTES.scopes)
+      .map(([k, v]) => '<option value="' + noteEsc(k) + '">' + noteEsc(v) + '</option>').join('');
+  }
+  const ftag = $('note-filter-tag');
+  if (ftag) {
+    const tags = ((s && s.top_tags) || []).map(t => t[0]);
+    ftag.innerHTML = '<option value="">همه</option>' + tags.map(t =>
+      '<option value="' + noteEsc(t) + '">' + noteEsc(t) + '</option>').join('');
+  }
+}
+
+function notesRenderItems(items) {
+  const box = $('notes-list');
+  if (!box) return;
+  const list = items || [];
+  const cnt = $('notes-list-count');
+  if (cnt) cnt.textContent = noteFa(list.length) + ' مورد';
+  if (!list.length) {
+    box.innerHTML = '<p class="note">یادداشتی با این فیلترها نیست. اولین مشاهدهات را بنویس.</p>';
+    return;
+  }
+  box.innerHTML = '<div class="note-list">' + list.map(n =>
+    '<article class="note-card' + (n.pinned ? ' pinned' : '') + '">' +
+    '<h3>' + noteEsc(n.title) + (n.pinned ? ' 📌' : '') + '</h3>' +
+    '<div class="meta">' + noteEsc((NOTES.scopes[n.scope] || n.scope)) +
+      (n.target_label || n.target ? ' · ' + noteEsc(n.target_label || n.target) : '') +
+      ' · ' + noteEsc(String(n.updated_at || '').slice(0, 16)) + '</div>' +
+    '<div class="text">' + noteEsc(n.body) + '</div>' +
+    ((n.tags || []).length ? '<div class="tags">' + n.tags.map(t =>
+      '<span class="tag">' + noteEsc(t) + '</span>').join('') + '</div>' : '') +
+    '<div class="note-actions">' +
+      '<button class="btn btn-sm" data-note-edit="' + noteEsc(n.id) + '">ویرایش</button>' +
+      '<button class="btn btn-sm" data-note-pin="' + noteEsc(n.id) + '">' +
+        (n.pinned ? 'برداشتن سنجاق' : 'سنجاق') + '</button>' +
+      '<button class="btn btn-sm" data-note-del="' + noteEsc(n.id) + '">حذف</button>' +
+    '</div></article>').join('') + '</div>';
+}
+
+async function notesLoad() {
+  try {
+    const d = await getJSON('/api/notes?' + noteQuery());
+    NOTES.items = d.items || [];
+    NOTES.scopes = d.scopes || {};
+    notesRenderSummary(d.summary);
+    notesRenderItems(NOTES.items);
+    const deg = $('notes-degraded');
+    if (deg) deg.textContent = d.degraded ? 'فایل یادداشت خوانده نشد.' : '';
+  } catch (e) {
+    const box = $('notes-list');
+    if (box) box.innerHTML = '<p class="note">یادداشت ها خوانده نشدند.</p>';
+  }
+}
+
+async function loadNotesView() {
+  await notesLoad();
+  const sc = $('note-scope');
+  if (sc) await notesLoadTargets(sc.value || 'general');
+}
+
+function noteClearForm() {
+  NOTES.editing = null;
+  ['note-target', 'note-target-label', 'note-title', 'note-body', 'note-tags']
+    .forEach(id => { const el = $(id); if (el) el.value = ''; });
+  const pin = $('note-pinned'); if (pin) pin.checked = false;
+  const msg = $('note-form-msg'); if (msg) msg.textContent = '';
+  const btn = $('note-save'); if (btn) btn.textContent = 'ذخیره';
+}
+
+async function notesSave() {
+  const msg = $('note-form-msg');
+  const payload = {
+    scope: ($('note-scope') || {}).value || 'general',
+    target: ($('note-target') || {}).value || '',
+    target_label: ($('note-target-label') || {}).value || '',
+    title: ($('note-title') || {}).value || '',
+    body: ($('note-body') || {}).value || '',
+    tags: ($('note-tags') || {}).value || '',
+    pinned: !!($('note-pinned') || {}).checked,
+  };
+  if (NOTES.editing) payload.id = NOTES.editing;
+  try {
+    const editing = NOTES.editing;
+    const res = await fetch(editing ? '/api/notes/' + encodeURIComponent(editing) : '/api/notes', {
+      method: editing ? 'PATCH' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.detail || 'خطا در ذخیره');
+    if (msg) msg.textContent = editing ? 'بهروز شد.' : 'ذخیره شد.';
+    noteClearForm();
+    await notesLoad();
+  } catch (e) {
+    if (msg) msg.textContent = e.message;
+  }
+}
+
+async function notesEdit(id) {
+  const n = NOTES.items.find(x => x.id === id);
+  if (!n) return;
+  NOTES.editing = id;
+  if ($('note-scope')) $('note-scope').value = n.scope;
+  if ($('note-target')) $('note-target').value = n.target || '';
+  if ($('note-target-label')) $('note-target-label').value = n.target_label || '';
+  if ($('note-title')) $('note-title').value = n.title || '';
+  if ($('note-body')) $('note-body').value = n.body || '';
+  if ($('note-tags')) $('note-tags').value = (n.tags || []).join(', ');
+  if ($('note-pinned')) $('note-pinned').checked = !!n.pinned;
+  if ($('note-save')) $('note-save').textContent = 'بهروزرسانی';
+  await notesLoadTargets(n.scope || 'general');
+  const msg = $('note-form-msg'); if (msg) msg.textContent = 'در حال ویرایش: ' + n.title;
+}
+
+async function notesTogglePin(id) {
+  const n = NOTES.items.find(x => x.id === id);
+  if (!n) return;
+  try {
+    const res = await fetch('/api/notes/' + encodeURIComponent(id), {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pinned: !n.pinned }),
+    });
+    if (!res.ok) throw new Error((await res.json()).detail || 'خطا');
+    await notesLoad();
+  } catch (e) {
+    const msg = $('note-form-msg'); if (msg) msg.textContent = e.message;
+  }
+}
+
+async function notesDelete(id) {
+  try {
+    const res = await fetch('/api/notes/' + encodeURIComponent(id), { method: 'DELETE' });
+    if (!res.ok) throw new Error((await res.json()).detail || 'خطا');
+    if (NOTES.editing === id) noteClearForm();
+    await notesLoad();
+  } catch (e) {
+    const msg = $('note-form-msg'); if (msg) msg.textContent = e.message;
+  }
+}
+
+function notesExport() { location.href = '/api/notes/export'; }
+
+function notesOpenFor(scope, target, label) {
+  openView('notes');
+  if ($('note-scope')) $('note-scope').value = scope || 'general';
+  if ($('note-target')) $('note-target').value = target || '';
+  if ($('note-target-label')) $('note-target-label').value = label || target || '';
+  notesLoadTargets(scope || 'general');
+  const msg = $('note-form-msg');
+  if (msg) msg.textContent = 'هدف یادداشت تنظیم شد.';
+  const body = $('note-body'); if (body) body.focus();
+}
+
+function notesWire() {
+  const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
+  on('note-save', 'click', notesSave);
+  on('note-clear', 'click', noteClearForm);
+  on('note-export', 'click', notesExport);
+  on('note-scope', 'change', e => notesLoadTargets(e.target.value));
+  on('note-search', 'input', notesLoad);
+  on('note-filter-scope', 'change', notesLoad);
+  on('note-filter-tag', 'change', notesLoad);
+  on('note-filter-target', 'input', notesLoad);
+  on('note-symbol', 'click', () => {
+    const sym = ($('chart-symbol') || {}).value || '';
+    notesOpenFor('symbol', sym, sym);
+  });
+  on('note-market-symbol', 'click', () => {
+    const sym = ($('market-symbol') || {}).value || '';
+    notesOpenFor('symbol', sym, sym);
+  });
+  on('news-modal-note', 'click', () => {
+    const key = NEWS_MODAL_KEY || ($('news-modal-title') || {}).textContent || '';
+    closeNewsModal();
+    notesOpenFor('news', key, ($('news-modal-title') || {}).textContent || key);
+  });
+  const list = $('notes-list');
+  if (list) list.addEventListener('click', e => {
+    const b = e.target;
+    if (!b || !b.dataset) return;
+    if (b.dataset.noteEdit) notesEdit(b.dataset.noteEdit);
+    if (b.dataset.notePin) notesTogglePin(b.dataset.notePin);
+    if (b.dataset.noteDel) notesDelete(b.dataset.noteDel);
+  });
+}
+notesWire();
 
 /* ---------------- market calendar ---------------- */
 const CAL = { year: null, month: null, loaded: false };

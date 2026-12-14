@@ -477,7 +477,7 @@ def test_chart_overlays_are_limited_to_the_selected_range():
 def test_nav_order_matches_owner_request():
     html = HTML.read_text(encoding="utf-8")
     tabs = re.findall(r'<button data-view="([^"]+)"', html)
-    assert tabs == ["charts", "features", "market", "sandbox", "journal",
+    assert tabs == ["charts", "features", "market", "sandbox", "journal", "notes",
                     "analysis", "news", "calendar"]
 
 
@@ -489,3 +489,17 @@ def test_charts_is_the_default_view_and_loads_on_boot():
     assert '<section class="dash-view" id="section-analysis">' in html
     assert "view: 'charts'" in js
     assert "if (S.view === 'charts') loadSymbolsList();" in js
+
+
+
+def test_notes_tab_is_wired():
+    html = HTML.read_text(encoding="utf-8")
+    js = JS.read_text(encoding="utf-8")
+    for ident in ("section-notes", "note-scope", "note-target", "note-title",
+                  "note-body", "note-tags", "note-save", "note-export",
+                  "notes-list", "note-symbol", "note-market-symbol",
+                  "news-modal-note"):
+        assert f'id="{ident}"' in html
+    for fn in ("notesLoad", "notesSave", "notesEdit", "notesDelete",
+               "notesTogglePin", "notesExport", "notesOpenFor"):
+        assert fn in js

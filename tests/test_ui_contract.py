@@ -479,3 +479,13 @@ def test_nav_order_matches_owner_request():
     tabs = re.findall(r'<button data-view="([^"]+)"', html)
     assert tabs == ["charts", "features", "market", "sandbox", "journal",
                     "analysis", "news", "calendar"]
+
+
+def test_charts_is_the_default_view_and_loads_on_boot():
+    html = HTML.read_text(encoding="utf-8")
+    js = JS.read_text(encoding="utf-8")
+    assert '<button data-view="charts" class="active">' in html
+    assert '<section class="dash-view active" id="section-charts">' in html
+    assert '<section class="dash-view" id="section-analysis">' in html
+    assert "view: 'charts'" in js
+    assert "if (S.view === 'charts') loadSymbolsList();" in js

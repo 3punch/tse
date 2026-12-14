@@ -371,15 +371,24 @@ def _scores():
     return df, name, thr
 
 
-def _score_map() -> dict:
-    try:
-        df, name, thr = _scores()
-    except Exception:                                             # noqa: BLE001
+def _cached_score_map() -> dict:
+    """Decorative scores for read-only list/detail endpoints, never a refresh.
+
+    A cold scorer can take ~30s (h3 warm-up). Making the default chart page
+    wait for that just to decorate a dropdown was a real first-paint bug.
+    Scores here are a cache snapshot; /api/analysis remains the fresh source.
+    """
+    with _score_lock:
+        df = _score_cache.get("df")
+        thr = _score_cache.get("threshold")
+    if df is None or getattr(df, "empty", True):
         return {}
-    if df is None or df.empty:
-        return {}
+    return _score_map_from(df, thr)
+
+
+def _score_map_from(df, thr) -> dict:
     out = {}
-    safe_thr = float(thr) if math.isfinite(float(thr)) else 0.0
+    safe_thr = float(thr) if thr is not None and math.isfinite(float(thr)) else 0.0
     for i, r in df.reset_index(drop=True).iterrows():
         score = float(r["score"])
         if not math.isfinite(score):
@@ -390,9 +399,19 @@ def _score_map() -> dict:
             "detail": str(r.get("detail", "")),
             "threshold": safe_thr,
             "gate_passed": bool(score >= safe_thr),
-            "scorer": name,
+            "scorer": str(_score_cache.get("name") or ""),
         }
     return out
+
+
+def _score_map() -> dict:
+    try:
+        df, name, thr = _scores()
+    except Exception:                                             # noqa: BLE001
+        return {}
+    if df is None or df.empty:
+        return {}
+    return _score_map_from(df, thr)
 
 
 # ---------------------------------------------------------------------------
@@ -497,7 +516,7 @@ def overview() -> dict:
 
 
 def symbol_list() -> list[dict]:
-    scores = _score_map()
+    scores = _cached_score_map()
     # Only the configured universe is listed. `instruments` also holds rows for
     # names that were retired from the watch list (وزمین), and showing them
     # advertised a symbol the engine no longer tracks.
@@ -624,7 +643,7 @@ def symbol_detail(sym: str, candles: int = 400,
         "news_weak": len(news) - strict_news,
         "exchange_events": xchg,
         "decisions": decisions,
-        "score": _score_map().get(sym),
+        "score": _cached_score_map().get(sym),
         "coverage": {
             "candles": n_bars,
             "news_headlines": len(news),

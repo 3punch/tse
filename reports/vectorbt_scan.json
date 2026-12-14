@@ -1,0 +1,481 @@
+{
+  "label": "EXPLORATORY / UNVALIDATED",
+  "as_of": "reproducibility-check",
+  "generated_by": "research.vectorbt_scan",
+  "runtime_isolated": true,
+  "research_verdict_unchanged": true,
+  "versions": {
+    "python": "3.11.5",
+    "numpy": "2.2.3",
+    "pandas": "2.3.3",
+    "vectorbt": "0.28.4"
+  },
+  "data": {
+    "panel": "C:\\Users\\goatt\\AppData\\Local\\Temp\\tse-vectorbt\\data\\processed\\panel_v2.parquet",
+    "panel_sha256": "e80f40467d79f41b1dbb8d140fe14df3853fe79eb6d1674fc78c7a23ef984c45",
+    "gold": "C:\\Users\\goatt\\AppData\\Local\\Temp\\tse-vectorbt\\data\\raw\\tgju\\mesghal.parquet",
+    "gold_sha256": "ec14f04de0009043a827b4c597ea0cf69b4a8c3d7db46a50946fffe4b60c0b85",
+    "period_start": "2021-03-27",
+    "period_end": "2026-09-23",
+    "n_symbols": 20,
+    "n_sessions": 1256
+  },
+  "config": {
+    "lookbacks": [
+      3,
+      5,
+      10
+    ],
+    "quantiles": [
+      0.85,
+      0.9,
+      0.95
+    ],
+    "holds": [
+      1,
+      3,
+      5
+    ],
+    "cost_round_trip": 0.0125,
+    "slippage": 0.0,
+    "init_cash": 1.0,
+    "objective": "excess_cagr_vs_gold",
+    "seed": 42,
+    "train_end": "2024-12-31",
+    "test_start": "2025-01-01",
+    "freq": "1D",
+    "trading_days": 240
+  },
+  "assumptions": {
+    "supported": [
+      "cross-sectional momentum signal from close <= t",
+      "entry and exit at next session open via shifted signals",
+      "long-only, one unit of notional per symbol",
+      "per-side proportional fees",
+      "gold (mesghal) as numeraire"
+    ],
+    "unsupported": [
+      "halted symbol no-fill",
+      "price-limit/lock no-fill",
+      "order-book queue position",
+      "participation cap / finite liquidity",
+      "project slippage rule 5bp + 0.25*range_pct*0.20",
+      "exact portfolio cash sharing of the reference backtester",
+      "paper-order audit trail and rule_hash",
+      "any claim of profitability or validation"
+    ],
+    "execution": "signal(t) -> order(t+1, OPEN)",
+    "fees": "0.012500 round trip, split per side",
+    "slippage": 0.0,
+    "numeraire": "gold / mesghal"
+  },
+  "scan": {
+    "label": "EXPLORATORY / UNVALIDATED",
+    "purpose": "parameter screening only; not a validation result",
+    "selection": {
+      "objective": "excess_cagr_vs_gold",
+      "used_test_or_oos_for_selection": false,
+      "train_start": "2021-03-27",
+      "train_end": "2024-12-31",
+      "train_sessions": 903
+    },
+    "best": {
+      "lookback": 5,
+      "quantile": 0.85,
+      "hold": 5,
+      "total_vs_gold": -0.77248365,
+      "excess_cagr_vs_gold": -0.32516256,
+      "gold_cagr": 0.51386772,
+      "sharpe_vs_gold": -1.24255598,
+      "maxdd_vs_gold": -0.80958005,
+      "n_orders": 707
+    },
+    "results": [
+      {
+        "lookback": 3,
+        "quantile": 0.85,
+        "hold": 1,
+        "total_vs_gold": -0.83462578,
+        "excess_cagr_vs_gold": -0.37999294,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.53066444,
+        "maxdd_vs_gold": -0.85154911,
+        "n_orders": 981
+      },
+      {
+        "lookback": 3,
+        "quantile": 0.85,
+        "hold": 3,
+        "total_vs_gold": -0.89652811,
+        "excess_cagr_vs_gold": -0.45260479,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.60454011,
+        "maxdd_vs_gold": -0.91172982,
+        "n_orders": 935
+      },
+      {
+        "lookback": 3,
+        "quantile": 0.85,
+        "hold": 5,
+        "total_vs_gold": -0.873727,
+        "excess_cagr_vs_gold": -0.42286769,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.72857206,
+        "maxdd_vs_gold": -0.89072852,
+        "n_orders": 882
+      },
+      {
+        "lookback": 3,
+        "quantile": 0.9,
+        "hold": 1,
+        "total_vs_gold": -0.83462578,
+        "excess_cagr_vs_gold": -0.37999294,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.53066444,
+        "maxdd_vs_gold": -0.85154911,
+        "n_orders": 981
+      },
+      {
+        "lookback": 3,
+        "quantile": 0.9,
+        "hold": 3,
+        "total_vs_gold": -0.89652811,
+        "excess_cagr_vs_gold": -0.45260479,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.60454011,
+        "maxdd_vs_gold": -0.91172982,
+        "n_orders": 935
+      },
+      {
+        "lookback": 3,
+        "quantile": 0.9,
+        "hold": 5,
+        "total_vs_gold": -0.873727,
+        "excess_cagr_vs_gold": -0.42286769,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.72857206,
+        "maxdd_vs_gold": -0.89072852,
+        "n_orders": 882
+      },
+      {
+        "lookback": 3,
+        "quantile": 0.95,
+        "hold": 1,
+        "total_vs_gold": -0.83462578,
+        "excess_cagr_vs_gold": -0.37999294,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.53066444,
+        "maxdd_vs_gold": -0.85154911,
+        "n_orders": 981
+      },
+      {
+        "lookback": 3,
+        "quantile": 0.95,
+        "hold": 3,
+        "total_vs_gold": -0.89652811,
+        "excess_cagr_vs_gold": -0.45260479,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.60454011,
+        "maxdd_vs_gold": -0.91172982,
+        "n_orders": 935
+      },
+      {
+        "lookback": 3,
+        "quantile": 0.95,
+        "hold": 5,
+        "total_vs_gold": -0.873727,
+        "excess_cagr_vs_gold": -0.42286769,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.72857206,
+        "maxdd_vs_gold": -0.89072852,
+        "n_orders": 882
+      },
+      {
+        "lookback": 5,
+        "quantile": 0.85,
+        "hold": 1,
+        "total_vs_gold": -0.86593426,
+        "excess_cagr_vs_gold": -0.41361362,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.4761252,
+        "maxdd_vs_gold": -0.8879939,
+        "n_orders": 793
+      },
+      {
+        "lookback": 5,
+        "quantile": 0.85,
+        "hold": 3,
+        "total_vs_gold": -0.79227911,
+        "excess_cagr_vs_gold": -0.34128445,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.33385109,
+        "maxdd_vs_gold": -0.82657018,
+        "n_orders": 732
+      },
+      {
+        "lookback": 5,
+        "quantile": 0.85,
+        "hold": 5,
+        "total_vs_gold": -0.77248365,
+        "excess_cagr_vs_gold": -0.32516256,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.24255598,
+        "maxdd_vs_gold": -0.80958005,
+        "n_orders": 707
+      },
+      {
+        "lookback": 5,
+        "quantile": 0.9,
+        "hold": 1,
+        "total_vs_gold": -0.86593426,
+        "excess_cagr_vs_gold": -0.41361362,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.4761252,
+        "maxdd_vs_gold": -0.8879939,
+        "n_orders": 793
+      },
+      {
+        "lookback": 5,
+        "quantile": 0.9,
+        "hold": 3,
+        "total_vs_gold": -0.79227911,
+        "excess_cagr_vs_gold": -0.34128445,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.33385109,
+        "maxdd_vs_gold": -0.82657018,
+        "n_orders": 732
+      },
+      {
+        "lookback": 5,
+        "quantile": 0.9,
+        "hold": 5,
+        "total_vs_gold": -0.77248365,
+        "excess_cagr_vs_gold": -0.32516256,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.24255598,
+        "maxdd_vs_gold": -0.80958005,
+        "n_orders": 707
+      },
+      {
+        "lookback": 5,
+        "quantile": 0.95,
+        "hold": 1,
+        "total_vs_gold": -0.86593426,
+        "excess_cagr_vs_gold": -0.41361362,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.4761252,
+        "maxdd_vs_gold": -0.8879939,
+        "n_orders": 793
+      },
+      {
+        "lookback": 5,
+        "quantile": 0.95,
+        "hold": 3,
+        "total_vs_gold": -0.79227911,
+        "excess_cagr_vs_gold": -0.34128445,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.33385109,
+        "maxdd_vs_gold": -0.82657018,
+        "n_orders": 732
+      },
+      {
+        "lookback": 5,
+        "quantile": 0.95,
+        "hold": 5,
+        "total_vs_gold": -0.77248365,
+        "excess_cagr_vs_gold": -0.32516256,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.24255598,
+        "maxdd_vs_gold": -0.80958005,
+        "n_orders": 707
+      },
+      {
+        "lookback": 10,
+        "quantile": 0.85,
+        "hold": 1,
+        "total_vs_gold": -0.87200406,
+        "excess_cagr_vs_gold": -0.42078627,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.22860234,
+        "maxdd_vs_gold": -0.89080511,
+        "n_orders": 567
+      },
+      {
+        "lookback": 10,
+        "quantile": 0.85,
+        "hold": 3,
+        "total_vs_gold": -0.85622881,
+        "excess_cagr_vs_gold": -0.40262503,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.71068686,
+        "maxdd_vs_gold": -0.87734705,
+        "n_orders": 496
+      },
+      {
+        "lookback": 10,
+        "quantile": 0.85,
+        "hold": 5,
+        "total_vs_gold": -0.85007492,
+        "excess_cagr_vs_gold": -0.39593698,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.67853283,
+        "maxdd_vs_gold": -0.87209709,
+        "n_orders": 467
+      },
+      {
+        "lookback": 10,
+        "quantile": 0.9,
+        "hold": 1,
+        "total_vs_gold": -0.87200406,
+        "excess_cagr_vs_gold": -0.42078627,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.22860234,
+        "maxdd_vs_gold": -0.89080511,
+        "n_orders": 567
+      },
+      {
+        "lookback": 10,
+        "quantile": 0.9,
+        "hold": 3,
+        "total_vs_gold": -0.85622881,
+        "excess_cagr_vs_gold": -0.40262503,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.71068686,
+        "maxdd_vs_gold": -0.87734705,
+        "n_orders": 496
+      },
+      {
+        "lookback": 10,
+        "quantile": 0.9,
+        "hold": 5,
+        "total_vs_gold": -0.85007492,
+        "excess_cagr_vs_gold": -0.39593698,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.67853283,
+        "maxdd_vs_gold": -0.87209709,
+        "n_orders": 467
+      },
+      {
+        "lookback": 10,
+        "quantile": 0.95,
+        "hold": 1,
+        "total_vs_gold": -0.87200406,
+        "excess_cagr_vs_gold": -0.42078627,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.22860234,
+        "maxdd_vs_gold": -0.89080511,
+        "n_orders": 567
+      },
+      {
+        "lookback": 10,
+        "quantile": 0.95,
+        "hold": 3,
+        "total_vs_gold": -0.85622881,
+        "excess_cagr_vs_gold": -0.40262503,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.71068686,
+        "maxdd_vs_gold": -0.87734705,
+        "n_orders": 496
+      },
+      {
+        "lookback": 10,
+        "quantile": 0.95,
+        "hold": 5,
+        "total_vs_gold": -0.85007492,
+        "excess_cagr_vs_gold": -0.39593698,
+        "gold_cagr": 0.51386772,
+        "sharpe_vs_gold": -1.67853283,
+        "maxdd_vs_gold": -0.87209709,
+        "n_orders": 467
+      }
+    ]
+  },
+  "holdout": {
+    "status": "DIAGNOSTIC_ONLY",
+    "used_for_selection": false,
+    "lookback": 5,
+    "quantile": 0.85,
+    "hold": 5,
+    "total_vs_gold": -0.72995194,
+    "excess_cagr_vs_gold": -0.53186492,
+    "gold_cagr": 1.41395142,
+    "sharpe_vs_gold": -1.92970924,
+    "maxdd_vs_gold": -0.73967306,
+    "n_orders": 260
+  },
+  "limitations": [
+    "Not part of the reference leaderboard.",
+    "No OOS/test data was used for parameter selection.",
+    "Cross-sectional independence overstates tradability; no cash sharing.",
+    "TSE microstructure gates are unsupported."
+  ],
+  "report_sha256": "24f6ace11f4695d1f30e50412a5758638a151e4e5df9c744d13da1513f94ac83",
+  "walk_forward": {
+    "status": "DIAGNOSTIC_ONLY",
+    "fold_years": 1,
+    "used_for_selection": false,
+    "note": "each fold picks parameters on prior data only; diagnostics never feed back",
+    "folds": [
+      {
+        "test_start": "2025-01-01",
+        "test_end": "2025-12-31",
+        "train_sessions": 903,
+        "test_sessions": 232,
+        "selected": {
+          "lookback": 5,
+          "quantile": 0.85,
+          "hold": 5,
+          "total_vs_gold": -0.77248365,
+          "excess_cagr_vs_gold": -0.32516256,
+          "gold_cagr": 0.51386772,
+          "sharpe_vs_gold": -1.24255598,
+          "maxdd_vs_gold": -0.80958005,
+          "n_orders": 707
+        },
+        "diagnostic": {
+          "status": "DIAGNOSTIC_ONLY",
+          "used_for_selection": false,
+          "lookback": 5,
+          "quantile": 0.85,
+          "hold": 5,
+          "total_vs_gold": -0.72995194,
+          "excess_cagr_vs_gold": -0.53186492,
+          "gold_cagr": 1.41395142,
+          "sharpe_vs_gold": -1.92970924,
+          "maxdd_vs_gold": -0.73967306,
+          "n_orders": 260
+        }
+      },
+      {
+        "test_start": "2026-01-01",
+        "test_end": "2026-12-31",
+        "train_sessions": 1135,
+        "test_sessions": 121,
+        "selected": {
+          "lookback": 5,
+          "quantile": 0.85,
+          "hold": 5,
+          "total_vs_gold": -0.90307908,
+          "excess_cagr_vs_gold": -0.38731808,
+          "gold_cagr": 0.70976536,
+          "sharpe_vs_gold": -1.43603934,
+          "maxdd_vs_gold": -0.92733251,
+          "n_orders": 887
+        },
+        "diagnostic": {
+          "status": "DIAGNOSTIC_ONLY",
+          "used_for_selection": false,
+          "lookback": 5,
+          "quantile": 0.85,
+          "hold": 5,
+          "total_vs_gold": -0.33541716,
+          "excess_cagr_vs_gold": -0.4342578,
+          "gold_cagr": 0.94912449,
+          "sharpe_vs_gold": -1.56789847,
+          "maxdd_vs_gold": -0.34916595,
+          "n_orders": 78
+        }
+      }
+    ]
+  }
+}

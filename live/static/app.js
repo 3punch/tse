@@ -155,6 +155,7 @@ function openView(name, preferSymbol) {
   if (name === 'features') loadFeatureView();
   if (name === 'journal') loadJournalView();
   if (name === 'calendar') loadCalendarView();
+  if (name === 'breadth') loadBreadthView();
 }
 
 /* ---------------- analysis ---------------- */
@@ -2670,4 +2671,149 @@ async function loadCalendarView() {
   await calLoadSessions();
   await calLoadPlan();
   CAL.loaded = true;
+}
+
+/* ---------------- market breadth ----------------
+   Two questions, deliberately kept apart:
+     * breadth  -- how many names moved up versus down today (a cross-section)
+     * composite -- an equal-weight index of the same names (a time series)
+   Neither is the official index. The API says so in `notice`, and the header
+   chip repeats it, because "market is up 2%" without its constituency is the
+   kind of number that flatters itself.                                 */
+const bFa = v => (typeof calFa === 'function' ? calFa(v) : String(v));
+const bNum = v => (v === null || v === undefined) ? '—' : bFa(v);
+
+function bPct(v, digits) {
+  if (v === null || v === undefined) return '—';
+  const n = Number(v);
+  const s = Math.abs(n).toFixed(digits === undefined ? 2 : digits) + '٪';
+  return (n > 0 ? '+' : n < 0 ? '−' : '') + bFa(s);
+}
+
+function bStatCard(label, value, sub, cls) {
+  return '<div class="stat-card ' + (cls || '') + '">' +
+    '<span class="stat-label">' + esc(label) + '</span>' +
+    '<span class="stat-value">' + value + '</span>' +
+    (sub ? '<span class="stat-sub">' + esc(sub) + '</span>' : '') +
+    '</div>';
+}
+
+function bRenderLatest(d) {
+  const box = $('breadth-stats');
+  if (!box) return;
+  const t = d.today || {};
+  const chip = $('breadth-chip');
+  if (chip) {
+    chip.textContent = t.partial
+      ? (LANG === 'en' ? 'thin session' : 'داده ناقص')
+      : (LANG === 'en' ? 'full cross-section' : 'مقطع کامل');
+  }
+  const note = $('breadth-notice');
+  if (note) {
+    note.textContent = LANG === 'en'
+      ? 'Breadth is computed over the ' + t.n_used + ' of ' + t.n_total +
+        ' symbols that have a usable bar; it is not the official index.'
+      : 'پهنا روی ' + bFa(t.n_used) + ' نماد از ' + bFa(t.n_total) +
+        ' نماد محاسبه شده که داده دارند؛ شاخص کل نیست.';
+  }
+  const total = (t.advancing || 0) + (t.declining || 0) + (t.unchanged || 0);
+  box.innerHTML =
+    bStatCard(LANG === 'en' ? 'Advancing' : 'مثبت',
+              bNum(t.advancing), LANG === 'en' ? 'of ' + total : 'از ' + bFa(total), 'stat-up') +
+    bStatCard(LANG === 'en' ? 'Declining' : 'منفی',
+              bNum(t.declining), LANG === 'en' ? 'of ' + total : 'از ' + bFa(total), 'stat-down') +
+    bStatCard(LANG === 'en' ? 'Advance ratio' : 'نسبت صعود',
+              t.advance_ratio === null || t.advance_ratio === undefined ? '—'
+                : bFa((t.advance_ratio * 100).toFixed(0)) + '٪',
+              LANG === 'en' ? 'of names that moved' : 'از نمادهایی که حرکت کردند') +
+    bStatCard(LANG === 'en' ? 'Median move' : 'میانهٔ حرکت',
+              bPct(t.median_move_pct), LANG === 'en' ? 'not the mean' : 'نه میانگین') +
+    bStatCard(LANG === 'en' ? 'At the band' : 'در سقف/کف',
+              bFa(t.limit_up || 0) + ' / ' + bFa(t.limit_down || 0),
+              LANG === 'en' ? 'up / down' : 'سقف / کف');
+}
+
+function bRenderBars(items) {
+  const box = $('breadth-bars');
+  if (!box) return;
+  if (!items || !items.length) {
+    box.innerHTML = '<p class="note">داده ای برای نمایش نیست.</p>';
+    return;
+  }
+  const max = 1;
+  box.innerHTML = items.map(r => {
+    const ratio = r.advance_ratio;
+    const h = ratio === null ? 4 : Math.max(4, Math.round(ratio * 100));
+    const cls = 'breadth-bar' + (r.partial ? ' is-thin' : '');
+    const tip = r.date + ' · ' + (ratio === null ? '—'
+      : bFa((ratio * 100).toFixed(0)) + '٪') +
+      ' · ' + bFa(r.advancing) + '/' + bFa(r.declining);
+    return '<div class="' + cls + '" style="height:' + h + '%" title="' +
+      esc(tip) + '"></div>';
+  }).join('');
+  void max;
+}
+
+function bRenderComposite(d) {
+  const box = $('composite-chart');
+  if (!box) return;
+  const pts = (d.points || []).filter(p => p.level !== null);
+  if (pts.length < 2) {
+    box.innerHTML = '<p class="note">دادهٔ کافی برای رسم نیست.</p>';
+    return;
+  }
+  const w = 480, h = 150, pad = 4;
+  const levels = pts.map(p => p.level);
+  const lo = Math.min.apply(null, levels);
+  const hi = Math.max.apply(null, levels);
+  const span = (hi - lo) || 1;
+  const x = i => pad + (i / (pts.length - 1)) * (w - pad * 2);
+  const y = v => h - pad - ((v - lo) / span) * (h - pad * 2);
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' +
+    y(p.level).toFixed(1)).join(' ');
+  const area = line + ' L' + x(pts.length - 1).toFixed(1) + ' ' + (h - pad) +
+    ' L' + x(0).toFixed(1) + ' ' + (h - pad) + ' Z';
+  const up = d.period_return_pct === null || d.period_return_pct >= 0;
+  const stroke = up ? 'var(--up, #17a673)' : 'var(--down, #d64545)';
+  box.innerHTML =
+    '<svg class="composite-line" viewBox="0 0 ' + w + ' ' + h +
+    '" preserveAspectRatio="none" role="img" aria-label="' +
+    esc(LANG === 'en' ? 'equal-weight index of our coverage' : 'شاخص هم وزن پوشش ما') +
+    '">' +
+    '<path d="' + area + '" fill="' + stroke + '" opacity=".12"></path>' +
+    '<path d="' + line + '" fill="none" stroke="' + stroke +
+    '" stroke-width="1.8"></path>' +
+    '</svg>' +
+    '<div class="composite-legend"><span>' + esc(pts[0].date) + '</span>' +
+    '<span>' + bPct(d.period_return_pct) + '</span>' +
+    '<span>' + esc(pts[pts.length - 1].date) + '</span></div>' +
+    '<p class="note">' + esc(LANG === 'en'
+      ? 'Equal-weight, chain-linked from ' + d.base_value +
+        '. Not the official index.'
+      : 'هم وزن، زنجیره ای از ' + bFa(d.base_value) +
+        '. شاخص کل نیست.') + '</p>';
+}
+
+async function loadBreadthView() {
+  const stats = $('breadth-stats');
+  try {
+    const latest = await getJSON('/api/market/breadth/latest');
+    if (latest.ok === false) throw new Error(latest.error || 'no data');
+    bRenderLatest(latest);
+  } catch (e) {
+    if (stats) stats.innerHTML = '<p class="note">پهنای بازار خوانده نشد.</p>';
+  }
+  try {
+    const series = await getJSON('/api/market/breadth?sessions=60');
+    bRenderBars(series.items || []);
+  } catch (e) {
+    const box = $('breadth-bars');
+    if (box) box.innerHTML = '<p class="note">سری پهنای بازار خوانده نشد.</p>';
+  }
+  try {
+    bRenderComposite(await getJSON('/api/market/composite?sessions=250'));
+  } catch (e) {
+    const box = $('composite-chart');
+    if (box) box.innerHTML = '<p class="note">شاخص هم وزن خوانده نشد.</p>';
+  }
 }

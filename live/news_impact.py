@@ -74,8 +74,19 @@ def init(con: sqlite3.Connection) -> None:
     with _INIT_LOCK:
         if key in _INITIALISED:
             return
-        for stmt in DDL:
-            con.execute(stmt)
+        try:
+            for stmt in DDL:
+                con.execute(stmt)
+        except sqlite3.OperationalError:
+            # A read-only connection (a `mode=ro` URI, a bind-mounted book, a
+            # replica) cannot run DDL. Callers reach `init` from read paths such
+            # as `symbols.headlines_for`, so the table may legitimately be
+            # absent on a database nobody was meant to migrate here. Read paths
+            # must still work: they fall back to an empty impact join.
+            #
+            # Do NOT cache the failure key: a later writable connection should
+            # get a real attempt.
+            return
         _INITIALISED.add(key)
 
 

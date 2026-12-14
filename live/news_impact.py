@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 import time
 from pathlib import Path
 
@@ -54,10 +55,28 @@ DDL = (
 )
 
 
+_INIT_LOCK = threading.Lock()
+_INITIALISED: set[str] = set()
+
+
 def init(con: sqlite3.Connection) -> None:
-    """Idempotent schema creation; safe to call from reads and writers."""
-    for stmt in DDL:
-        con.execute(stmt)
+    """Idempotent schema creation, run once per database file per process.
+
+    CREATE TABLE IF NOT EXISTS is still a DDL statement: on a bind-mounted
+    SQLite file it can take the writer lock. Calling it on every analysis made
+    the engine cycle fail with "database is locked" while a headline was being
+    analysed.
+    """
+    try:
+        key = str(con.execute("PRAGMA database_list").fetchone()[2] or "main")
+    except Exception:                                              # noqa: BLE001
+        key = "main"
+    with _INIT_LOCK:
+        if key in _INITIALISED:
+            return
+        for stmt in DDL:
+            con.execute(stmt)
+        _INITIALISED.add(key)
 
 
 IMPACT_SCHEMA = {
@@ -338,7 +357,12 @@ def analyze(*, client=None, limit: int | None = None, batch_size: int = 4,
 def analyze_one(*, channel: str, message_id: str, client=None,
                 force: bool = False,
                 db_path: Path | str | None = None) -> dict:
-    """Analyse exactly one headline; used by the per-headline UI button."""
+    """Analyse exactly one headline; used by the per-headline UI button.
+
+    The read connection is closed before the model call, and the write runs in
+    a short BEGIN IMMEDIATE transaction with retry on a busy database. No
+    connection is held open for the duration of an LLM request.
+    """
     from live import events as E
     from live.config import BENCHMARKS, UNIVERSE
 
@@ -363,47 +387,76 @@ def analyze_one(*, channel: str, message_id: str, client=None,
             return {"ok": True, "analyzed": 0, "already": True,
                     "channel": channel, "message_id": message_id,
                     "impacts": prior, "model": ""}
+    finally:
+        con.close()
 
-        # A single headline gets a larger response budget: a broad macro story
-        # can legitimately list many symbols and a 1600-token answer gets cut
-        # mid-JSON, which surfaced as JSONDecodeError in the UI.
-        prompt = (_prompt([dict(row)], allowed) +
-                  "\n\nبرای همین تک خبر، reason را یک جمله و analysis را حداکثر "
-                  "دو جملهٔ کوتاه نگه دار تا پاسخ JSON کامل بماند.")
-        fn = client or (lambda p, sc: _ollama_client(p, sc, num_predict=4096))
+    # A single headline gets a larger response budget: a broad macro story
+    # can legitimately list many symbols and a 1600-token answer gets cut
+    # mid-JSON, which surfaced as JSONDecodeError in the UI.
+    prompt = (_prompt([dict(row)], allowed) +
+              "\n\nبرای همین تک خبر، reason را یک جمله و analysis را حداکثر "
+              "دو جملهٔ کوتاه نگه دار تا پاسخ JSON کامل بماند.")
+    fn = client or (lambda p, sc: _ollama_client(p, sc, num_predict=4096))
+    try:
         raw = fn(prompt, IMPACT_SCHEMA)
-        decisions = raw.get("results") if isinstance(raw, dict) else None
-        if not isinstance(decisions, list):
-            return {"ok": False, "error": "invalid model response",
-                    "channel": channel, "message_id": message_id}
-        by_index = {}
-        for d in decisions:
-            if isinstance(d, dict) and str(d.get("i")).isdigit():
-                by_index[int(d["i"])] = d.get("impacts")
-        if by_index and max(by_index) == 0 and 0 in by_index:
-            by_index = {k + 1: v for k, v in by_index.items()}
-        impacts = _clean(by_index.get(1), set(allowed))
-        model = E.OLLAMA_MODEL
-
-        con.execute("DELETE FROM news_impact WHERE channel=? AND message_id=?"
-                    " AND source=?", (channel, message_id, RUN_SOURCE))
-        for item in impacts:
-            con.execute(
-                "INSERT OR REPLACE INTO news_impact (channel,message_id,symbol,"
-                "source,direction,magnitude,confidence,reason,analysis,model)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?)",
-                (channel, message_id, item["symbol"], RUN_SOURCE,
-                 item["direction"], item["magnitude"], item["confidence"],
-                 item["reason"], item["analysis"], model))
-        con.execute("INSERT OR REPLACE INTO news_impact_run (channel,message_id,"
-                    "source,n_impacts,model) VALUES (?,?,?,?,?)",
-                    (channel, message_id, RUN_SOURCE, len(impacts), model))
-        con.commit()
-        return {"ok": True, "analyzed": 1, "already": False,
-                "channel": channel, "message_id": message_id,
-                "impacts": impacts, "model": model}
     except Exception as exc:                                      # noqa: BLE001
         return {"ok": False, "error": f"{type(exc).__name__}: {exc}",
                 "channel": channel, "message_id": message_id}
-    finally:
-        con.close()
+    decisions = raw.get("results") if isinstance(raw, dict) else None
+    if not isinstance(decisions, list):
+        return {"ok": False, "error": "invalid model response",
+                "channel": channel, "message_id": message_id}
+    by_index = {}
+    for d in decisions:
+        if isinstance(d, dict) and str(d.get("i")).isdigit():
+            by_index[int(d["i"])] = d.get("impacts")
+    if by_index and max(by_index) == 0 and 0 in by_index:
+        by_index = {k + 1: v for k, v in by_index.items()}
+    impacts = _clean(by_index.get(1), set(allowed))
+    model = E.OLLAMA_MODEL
+
+    for attempt in range(3):
+        con = None
+        try:
+            con = db.connect(db_path) if db_path else db.connect()
+            init(con)
+            con.execute("BEGIN IMMEDIATE")
+            con.execute("DELETE FROM news_impact WHERE channel=? AND message_id=?"
+                        " AND source=?", (channel, message_id, RUN_SOURCE))
+            for item in impacts:
+                con.execute(
+                    "INSERT OR REPLACE INTO news_impact (channel,message_id,symbol,"
+                    "source,direction,magnitude,confidence,reason,analysis,model)"
+                    " VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    (channel, message_id, item["symbol"], RUN_SOURCE,
+                     item["direction"], item["magnitude"], item["confidence"],
+                     item["reason"], item["analysis"], model))
+            con.execute("INSERT OR REPLACE INTO news_impact_run (channel,message_id,"
+                        "source,n_impacts,model) VALUES (?,?,?,?,?)",
+                        (channel, message_id, RUN_SOURCE, len(impacts), model))
+            con.commit()
+            return {"ok": True, "analyzed": 1, "already": False,
+                    "channel": channel, "message_id": message_id,
+                    "impacts": impacts, "model": model}
+        except sqlite3.OperationalError as exc:
+            if con is not None:
+                try:
+                    con.rollback()
+                except Exception:                                  # noqa: BLE001
+                    pass
+            if "locked" not in str(exc).lower() or attempt == 2:
+                return {"ok": False,
+                        "error": f"{type(exc).__name__}: {exc}",
+                        "channel": channel, "message_id": message_id}
+            time.sleep(0.5 * (2 ** attempt))
+        except Exception as exc:                                  # noqa: BLE001
+            if con is not None:
+                try:
+                    con.rollback()
+                except Exception:                                  # noqa: BLE001
+                    pass
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}",
+                    "channel": channel, "message_id": message_id}
+        finally:
+            if con is not None:
+                con.close()

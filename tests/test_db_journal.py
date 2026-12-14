@@ -32,3 +32,32 @@ def test_init_switches_legacy_wal_db_to_delete(tmp_path):
     assert mode == "delete"
     assert "legacy" in tables
     assert "instruments" in tables
+
+
+def test_init_runs_full_schema_once_per_path(tmp_path, monkeypatch):
+    p = tmp_path / "paper.db"
+    real_connect = db.connect
+    calls = {"scripts": 0}
+
+    class Counted:
+        def __init__(self, con):
+            self._con = con
+
+        def __enter__(self):
+            self._con.__enter__()
+            return self
+
+        def __exit__(self, *args):
+            return self._con.__exit__(*args)
+
+        def execute(self, *args, **kwargs):
+            return self._con.execute(*args, **kwargs)
+
+        def executescript(self, *args, **kwargs):
+            calls["scripts"] += 1
+            return self._con.executescript(*args, **kwargs)
+
+    monkeypatch.setattr(db, "connect", lambda *a, **k: Counted(real_connect(*a, **k)))
+    db.init(p)
+    db.init(p)
+    assert calls["scripts"] == 1

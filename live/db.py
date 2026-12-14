@@ -18,6 +18,7 @@ Design rules, each one a lesson from the research phase:
 from __future__ import annotations
 
 import sqlite3
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -295,25 +296,43 @@ def connect(path: Path | str = DB_PATH) -> sqlite3.Connection:
     return con
 
 
+_INIT_LOCK = threading.Lock()
+_INITIALISED: set[str] = set()
+
+
 def init(path: Path | str = DB_PATH) -> None:
+    """Create/migrate the schema once per process and database file.
+
+    Running the full SCHEMA on every engine cycle was itself a write on a
+    bind-mounted SQLite file. While a headline analysis held the writer,
+    `db.init()` in the trading cycle failed with "database is locked".
+    """
+    # Always open the connection: the safety guard rejects the protected
+    # production path here. Only the expensive DDL is skipped after the first
+    # successful init for this file.
     with connect(path) as con:
-        # Migrate legacy WAL databases once. Do not request a journal-mode
-        # change on every call: on a Windows bind mount that needs an
-        # exclusive lock and can block the whole web process.
-        mode = str(con.execute("PRAGMA journal_mode").fetchone()[0]).lower()
-        if mode != "delete":
-            con.execute("PRAGMA journal_mode = DELETE")
-        con.executescript(SCHEMA)
-        # Lightweight forward migration: add columns that older files lack.
-        have = {r[1] for r in con.execute("PRAGMA table_info(bars_daily)")}
-        if "last_price" not in have:
-            con.execute("ALTER TABLE bars_daily ADD COLUMN last_price REAL")
-        ev_cols = {r[1] for r in con.execute("PRAGMA table_info(events)")}
-        if "symbol_source" not in ev_cols:
-            con.execute("ALTER TABLE events ADD COLUMN symbol_source TEXT")
-        ns_cols = {r[1] for r in con.execute("PRAGMA table_info(news_symbols)")}
-        if "impact" not in ns_cols:
-            con.execute("ALTER TABLE news_symbols ADD COLUMN impact TEXT")
+        key = str(Path(path).resolve())
+        with _INIT_LOCK:
+            if key in _INITIALISED:
+                return
+            # Migrate legacy WAL databases once. Do not request a journal-mode
+            # change on every call: on a Windows bind mount that needs an
+            # exclusive lock and can block the whole web process.
+            mode = str(con.execute("PRAGMA journal_mode").fetchone()[0]).lower()
+            if mode != "delete":
+                con.execute("PRAGMA journal_mode = DELETE")
+            con.executescript(SCHEMA)
+            # Lightweight forward migration: add columns older files lack.
+            have = {r[1] for r in con.execute("PRAGMA table_info(bars_daily)")}
+            if "last_price" not in have:
+                con.execute("ALTER TABLE bars_daily ADD COLUMN last_price REAL")
+            ev_cols = {r[1] for r in con.execute("PRAGMA table_info(events)")}
+            if "symbol_source" not in ev_cols:
+                con.execute("ALTER TABLE events ADD COLUMN symbol_source TEXT")
+            ns_cols = {r[1] for r in con.execute("PRAGMA table_info(news_symbols)")}
+            if "impact" not in ns_cols:
+                con.execute("ALTER TABLE news_symbols ADD COLUMN impact TEXT")
+        _INITIALISED.add(key)
 
 
 @contextmanager

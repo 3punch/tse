@@ -509,9 +509,12 @@ def test_print_button_prepares_every_tab():
     js = JS.read_text(encoding="utf-8")
     css = (HTML.parent / "dashboard.css").read_text(encoding="utf-8")
     assert "function printAll()" in js
+    assert "function makePrintCanvasImages()" in js
     assert "$('print-btn').addEventListener('click', printAll);" in js
     for view in ("charts", "features", "market", "sandbox", "journal",
                  "notes", "analysis", "news", "calendar", "breadth"):
         assert f"'{view}'" in js[js.index("const PRINT_VIEWS"):js.index("function printDelay")]
     assert "@media print" in css
     assert "#section-charts, #section-market" not in css
+    assert ".print-chart-fig img" in css
+    assert "canvas, #chart-tip { display: none !important; }" in css

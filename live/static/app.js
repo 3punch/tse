@@ -2432,14 +2432,59 @@ async function loadJournalView() {
 const PRINT_VIEWS = ['charts', 'features', 'market', 'sandbox', 'journal',
                      'notes', 'analysis', 'news', 'calendar', 'breadth'];
 let _printRestore = null;
+let _printCanvasImgs = [];
+let _printBlobUrls = [];
 
 function printDelay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+
+async function makePrintCanvasImages() {
+  // Capture each canvas while its tab is still visible, then place the image
+  // in a flat print-only section. LightweightCharts' internal table layout
+  // clips overlays in PDF even when the image is valid.
+  let host = document.getElementById('print-charts');
+  if (!host) {
+    host = document.createElement('section');
+    host.id = 'print-charts';
+    host.innerHTML = '<h1>نمودارها</h1>';
+    document.body.appendChild(host);
+  }
+  const jobs = [...document.querySelectorAll('canvas')]
+    .filter(cv => cv.dataset.printCaptured !== '1' && cv.width >= 300 && cv.height >= 100)
+    .map(cv => new Promise(resolve => {
+      try {
+        cv.toBlob(blob => {
+          if (!blob) return resolve();
+          const url = URL.createObjectURL(blob);
+          const fig = document.createElement('figure');
+          fig.className = 'print-chart-fig';
+          const img = document.createElement('img');
+          img.src = url;
+          img.alt = 'نمودار';
+          fig.appendChild(img);
+          host.appendChild(fig);
+          _printCanvasImgs.push(fig);
+          _printBlobUrls.push(url);
+          cv.dataset.printCaptured = '1';
+          resolve();
+        }, 'image/png');
+      } catch (e) { resolve(); }
+    }));
+  await Promise.all(jobs);
+}
 
 function restoreAfterPrint() {
   const state = _printRestore;
   if (!state) return;
   _printRestore = null;
   document.body.classList.remove('printing-all');
+  _printCanvasImgs.forEach(fig => fig.remove());
+  _printCanvasImgs = [];
+  document.getElementById('print-charts')?.remove();
+  _printBlobUrls.forEach(url => URL.revokeObjectURL(url));
+  _printBlobUrls = [];
+  document.querySelectorAll('canvas[data-print-captured]').forEach(cv => {
+    delete cv.dataset.printCaptured;
+  });
   state.details.forEach(x => { x.node.open = x.open; });
   const btn = $('print-btn');
   if (btn) btn.textContent = 'چاپ / PDF';
@@ -2460,8 +2505,10 @@ async function printAll() {
     for (const view of PRINT_VIEWS) {
       openView(view);
       await printDelay(220);
+      await makePrintCanvasImages();
     }
     details.forEach(x => { x.node.open = true; });
+    await makePrintCanvasImages();
     document.body.classList.add('printing-all');
     await printDelay(250);
     window.addEventListener('afterprint', restoreAfterPrint, { once: true });

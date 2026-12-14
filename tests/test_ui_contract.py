@@ -462,3 +462,13 @@ def test_features_grid_leads_with_four_cards_then_wide_screen():
     positions = [sec.index(f"<h2>{t}</h2>") for t in titles]
     assert positions == sorted(positions)
     assert 'class="glass screen-card wide"' in sec
+
+
+def test_chart_overlays_are_limited_to_the_selected_range():
+    js = JS.read_text(encoding="utf-8")
+    start = js.index("function drawSymbolChart()")
+    end = js.index("function _destroy(", start)
+    block = js[start:end]
+    assert "const indVisible = ind.filter(x => barDates.has(x.date));" in block
+    assert "indVisible.map" in block
+    assert "ind.map" not in block

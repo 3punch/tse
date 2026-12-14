@@ -452,3 +452,13 @@ def test_calendar_has_navigation_sessions_and_audit():
                "calLoadSessions", "calLoadUpcoming"):
         assert fn in js
     assert 'id="cal-audit"' not in html
+
+
+def test_features_grid_leads_with_four_cards_then_wide_screen():
+    html = HTML.read_text(encoding="utf-8")
+    sec = html[html.index('id="section-features"'):html.index("<!-- ============ analysis")]
+    titles = ["نمودار", "وضعیت نماد", "هشدار روی شرط خودم",
+              "نبض بازار از تاریخچه", "فیلتر تاریخچه ای"]
+    positions = [sec.index(f"<h2>{t}</h2>") for t in titles]
+    assert positions == sorted(positions)
+    assert 'class="glass screen-card wide"' in sec

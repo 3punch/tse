@@ -326,3 +326,67 @@ def test_analyze_one_uses_larger_single_headline_budget(tmp_path, monkeypatch):
     out = NI.analyze_one(channel="irna", message_id="m1", force=True,
                          db_path=path)
     assert out["ok"] and seen == [4096]
+
+
+def test_analyze_one_closes_read_connection_before_model_call(tmp_path, monkeypatch):
+    path = _db(tmp_path)
+    real_connect = db.connect
+    active = {"n": 0}
+
+    class Tracked:
+        def __init__(self, con):
+            self._con = con
+            self._closed = False
+            active["n"] += 1
+
+        def execute(self, *a, **k):
+            return self._con.execute(*a, **k)
+
+        def commit(self):
+            return self._con.commit()
+
+        def rollback(self):
+            return self._con.rollback()
+
+        def close(self):
+            if not self._closed:
+                self._closed = True
+                active["n"] -= 1
+            self._con.close()
+
+    def counted(*args, **kwargs):
+        return Tracked(real_connect(*args, **kwargs))
+
+    monkeypatch.setattr(NI.db, "connect", counted)
+
+    def client(prompt, schema):
+        assert active["n"] == 0, "DB connection stayed open during model call"
+        return {"results": [{"i": 1, "impacts": [{
+            "symbol": "فولاد", "direction": "positive", "magnitude": 0.5,
+            "confidence": 0.7, "reason": "دلیل", "analysis": "تحلیل کوتاه",
+        }]}]}
+
+    out = NI.analyze_one(channel="irna", message_id="m1", force=True,
+                         db_path=path, client=client)
+    assert out["ok"] is True
+
+
+def test_analyze_one_retries_a_locked_write(tmp_path, monkeypatch):
+    path = _db(tmp_path)
+    real_connect = db.connect
+    calls = {"n": 0}
+
+    def flaky(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise sqlite3.OperationalError("database is locked")
+        return real_connect(*args, **kwargs)
+
+    monkeypatch.setattr(NI.db, "connect", flaky)
+
+    def client(prompt, schema):
+        return {"results": [{"i": 1, "impacts": []}]}
+
+    out = NI.analyze_one(channel="irna", message_id="m1", force=True,
+                         db_path=path, client=client)
+    assert out["ok"] is True and calls["n"] >= 3

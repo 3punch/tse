@@ -279,3 +279,50 @@ def test_api_removes_stored_half_spaces_from_news_text(tmp_path, monkeypatch):
     assert "\u200c" not in item["reason"]
     assert "\u200c" not in item["analysis"]
     assert "خبر تحلیل شده" in item["text"]
+
+
+def test_ollama_client_retries_truncated_json(monkeypatch):
+    import requests
+
+    posts = []
+
+    class Resp:
+        def __init__(self, content):
+            self.content = content
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": self.content}}
+
+    def fake_post(url, *, json=None, timeout=None):
+        posts.append(json)
+        content = ('{"results": [{"i": 1,' if len(posts) == 1
+                   else '{"results": []}')
+        return Resp(content)
+
+    monkeypatch.setattr(requests, "post", fake_post)
+    out = NI._ollama_client("prompt", NI.IMPACT_SCHEMA)
+    assert out == {"results": []}
+    assert len(posts) == 2
+    assert posts[0]["options"]["num_predict"] == 1600
+    assert posts[1]["options"]["num_predict"] == 3200
+
+
+def test_analyze_one_uses_larger_single_headline_budget(tmp_path, monkeypatch):
+    path = _db(tmp_path)
+    seen = []
+
+    def client(prompt, schema, **kwargs):
+        seen.append(kwargs.get("num_predict"))
+        return {"results": [{"i": 1, "impacts": [{
+            "symbol": "فولاد", "direction": "positive", "magnitude": 0.6,
+            "confidence": 0.8, "reason": "دلیل کوتاه",
+            "analysis": "تحلیل کوتاه دربارهٔ اثر خبر بر حاشیه سود.",
+        }]}]}
+
+    monkeypatch.setattr(NI, "_ollama_client", client)
+    out = NI.analyze_one(channel="irna", message_id="m1", force=True,
+                         db_path=path)
+    assert out["ok"] and seen == [4096]

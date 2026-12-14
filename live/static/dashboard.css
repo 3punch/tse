@@ -322,16 +322,45 @@ tbody tr:hover { background: rgba(255, 255, 255, .025); }
 }
 
 @media print {
-  :root { --bg:#fff; --surface:#fff; --surface-2:#fff; --ink:#111; --ink-2:#333; --ink-3:#555; --line:#ddd; }
-  html, body, .shell { background: #fff !important; color: #111 !important; }
+  :root, :root[data-theme] {
+    color-scheme: light;
+    --bg:#fff; --surface:#fff; --surface-2:#fff; --surface-3:#fff;
+    --ink:#111; --ink-2:#333; --ink-3:#555; --line:#ccc; --line-strong:#aaa;
+    --glass:#fff; --glass-2:#fff; --glass-border:#ccc; --glow:none;
+    --page-bg:#fff; --topbar-bg:#fff; --nav-bg:#fff; --nav-border:#ccc;
+    --accent:#3b5bbf; --accent-soft:#fff; --accent-ink:#3b5bbf;
+    --up:#0b7a45; --up-soft:#fff; --down:#b42318; --down-soft:#fff;
+    --warn:#8a5a00; --warn-soft:#fff; --warn-line:#ccc;
+  }
+  html, body, .shell, .dash-main { background: #fff !important; color: #111 !important; }
+  .glass, .modal, .note-card, .cal-fact, .cal-day, .dash-kpis .kpi {
+    background: #fff !important; color: #111 !important;
+    border-color: #ccc !important; box-shadow: none !important;
+  }
   .dash-topbar, .dash-nav, .btn, .chart-ranges, #print-btn { display: none !important; }
   .dash-main { width: 100%; padding: 0; }
   .dash-view { display: block !important; break-after: page; }
+  /* Inactive tabs keep the entry animation's first frame (opacity 0) unless
+     animations are disabled for print. That made entire pages blank. */
+  .dash-view, .dash-view *, .glass, .note-card {
+    animation: none !important; opacity: 1 !important; transform: none !important;
+  }
   .dash-view:last-child { break-after: auto; }
-  .glass { box-shadow: none; border-color: #ddd; break-inside: avoid; }
+  .glass { box-shadow: none; border-color: #ddd; break-inside: auto; }
   .glass > .card-head { background: none; }
   details, details > * { display: block !important; }
   .printing-all .dash-view { break-after: page; }
+  /* Canvas is often omitted from PDF output. printAll() inserts a PNG twin. */
+  canvas, #chart-tip { display: none !important; }
+  #print-charts { display: block !important; break-before: page; }
+  .print-chart-fig { margin: 0 0 14px; break-inside: avoid; }
+  .print-chart-fig img {
+    display: block !important; width: 100% !important; height: auto !important;
+    max-height: 420px; object-fit: contain; border: 1px solid #ddd;
+  }
+  /* The per-symbol news feed can be thousands of pixels tall. Keep the print
+     useful without forcing Chrome to reserve a dozen empty pages for it. */
+  #symbol-news { max-height: 1000px !important; overflow: hidden !important; }
 }
 .chk { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ink-2); padding: 6px 8px; border-radius: 9px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.06); }
 .chk input { accent-color: var(--accent); }

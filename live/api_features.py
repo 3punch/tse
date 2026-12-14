@@ -859,3 +859,60 @@ def api_capital_actions_symbol(symbol: str, limit: int = 50):
             "هیچ افزایش سرمایه ای در این بازه تشخیص داده نشد؛ قیمت ها قابل مقایسه اند."
         ),
     })
+
+
+# --------------------------------------------------------------------------
+# Breadth and the self-built composite index
+#
+# `/api/market/summary` above already reports advances/declines, but it is
+# built from the parquet feature pipeline (~7 s) and therefore has no history.
+# These routes read `bars_daily` instead: one indexed query, and a session
+# series that can be charted. Both answer from the same constellation of
+# symbols, and both name it.
+# --------------------------------------------------------------------------
+def _breadth_conn():
+    from live import db
+    return db.connect()
+
+
+@router.get("/api/market/breadth")
+def api_market_breadth(sessions: int = 60, band: float = 0.05):
+    """Advance/decline cross-section for the last N sessions."""
+    from live import breadth as breadth_mod
+
+    con = _breadth_conn()
+    try:
+        return JSONResponse(breadth_mod.breadth_series(
+            con, sessions=max(1, min(int(sessions), 500)), band=band))
+    finally:
+        con.close()
+
+
+@router.get("/api/market/breadth/latest")
+def api_market_breadth_latest(band: float = 0.05):
+    """The most recent session's breadth, for a header badge."""
+    from live import breadth as breadth_mod
+
+    con = _breadth_conn()
+    try:
+        return JSONResponse(breadth_mod.latest(con, band=band))
+    finally:
+        con.close()
+
+
+@router.get("/api/market/composite")
+def api_market_composite(sessions: int = 250, band: float = 0.05):
+    """Equal-weight chain-linked index of our own constituents.
+
+    Not شاخص کل: that needs a licensed feed. The payload says so in `notice`
+    and `weighting`, and carries no field named after the official index, so a
+    caller cannot mistake one for the other.
+    """
+    from live import breadth as breadth_mod
+
+    con = _breadth_conn()
+    try:
+        return JSONResponse(breadth_mod.composite_index(
+            con, sessions=max(2, min(int(sessions), 1200)), band=band))
+    finally:
+        con.close()

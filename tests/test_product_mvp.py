@@ -28,8 +28,9 @@ def test_mvp_branding_and_four_tabs():
     original = ["analysis", "charts", "market", "sandbox", "news"]
     assert [t for t in tabs if t in original] == original, "an original tab moved or vanished"
     added = set(tabs) - set(original)
-    assert added <= {"features", "journal", "calendar"}, \
-        f"unexpected tab(s): {added - {'features', 'journal', 'calendar'}}"
+    known_additions = {"features", "journal", "calendar", "breadth"}
+    assert added <= known_additions, \
+        f"unexpected tab(s): {added - known_additions}"
     for t in added:
         # every new tab must actually have a section and be dispatchable
         assert f'id="section-{t}"' in html, f"tab {t} has no section"
@@ -41,7 +42,7 @@ def test_mvp_branding_and_four_tabs():
     assert 'id="lab-editor"' in sandbox and 'id="lab-run"' in sandbox
     assert "همراه سرمایه" in html
     assert api.app.title.startswith("همراه سرمایه")
-    assert "v=20261212mvp64" in html
+    assert "v=20261213mvp64" in html
 
 
 def test_mvp_visual_controls_live_in_analysis():

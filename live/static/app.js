@@ -665,24 +665,28 @@ function drawSymbolChart() {
   })));
 
   const ind = (S.indicators && S.indicators.items) || [];
-  if (ind.length && $('overlay-sma').checked) {
+  // Indicators are computed from 180 days so SMA20/BB have warm-up history,
+  // but they must only be plotted on the selected slice. Otherwise fitContent()
+  // zooms to the union and a 1-month range silently shows 180 days.
+  const barDates = new Set(slice.map(b => b.date));
+  const indVisible = ind.filter(x => barDates.has(x.date));
+  if (indVisible.length && $('overlay-sma').checked) {
     chart.addLineSeries({ color: css('--warn', '#b45309'), lineWidth: 2,
       priceLineVisible: false, lastValueVisible: false, title: 'SMA20' })
-      .setData(ind.map(x => ({ time: x.date, value: x.sma20 }))
+      .setData(indVisible.map(x => ({ time: x.date, value: x.sma20 }))
         .filter(p => p.time && Number.isFinite(p.value)));
   }
-  if (ind.length && $('overlay-bb').checked) {
+  if (indVisible.length && $('overlay-bb').checked) {
     chart.addLineSeries({ color: 'rgba(111,146,245,.55)', lineWidth: 1,
       priceLineVisible: false, lastValueVisible: false, title: 'BB+' })
-      .setData(ind.map(x => ({ time: x.date, value: x.bb_upper }))
+      .setData(indVisible.map(x => ({ time: x.date, value: x.bb_upper }))
         .filter(p => p.time && Number.isFinite(p.value)));
     chart.addLineSeries({ color: 'rgba(111,146,245,.55)', lineWidth: 1,
       priceLineVisible: false, lastValueVisible: false, title: 'BB-' })
-      .setData(ind.map(x => ({ time: x.date, value: x.bb_lower }))
+      .setData(indVisible.map(x => ({ time: x.date, value: x.bb_lower }))
         .filter(p => p.time && Number.isFinite(p.value)));
   }
 
-  const barDates = new Set(slice.map(b => b.date));
   const marks = ((S.codal && S.codal.items) || [])
     .filter(x => x.published_at && barDates.has(x.published_at))
     .map(x => ({ time: x.published_at }))

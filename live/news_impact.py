@@ -140,24 +140,39 @@ def _clean(rows, allowed: set[str]) -> list[dict]:
     return list(out.values())
 
 
-def _ollama_client(prompt: str, schema: dict) -> dict:
+def _ollama_client(prompt: str, schema: dict, *, num_predict: int = 1600) -> dict:
     import requests as _requests
     from live import events as E
 
-    payload = {
-        "model": E.OLLAMA_MODEL,
-        "stream": False,
-        "format": schema,
-        "think": False,
-        "keep_alive": E.OLLAMA_KEEP_ALIVE,
-        "options": {"temperature": 0, "num_ctx": E.OLLAMA_NUM_CTX,
-                    "num_predict": 1600},
-        "messages": [{"role": "system", "content": prompt}],
-    }
-    r = _requests.post(f"{E.OLLAMA_URL}/api/chat", json=payload, timeout=240)
-    r.raise_for_status()
-    content = (r.json().get("message") or {}).get("content") or ""
-    return json.loads(content) if content.strip().startswith("{") else {}
+    def call(budget: int) -> str:
+        payload = {
+            "model": E.OLLAMA_MODEL,
+            "stream": False,
+            "format": schema,
+            "think": False,
+            "keep_alive": E.OLLAMA_KEEP_ALIVE,
+            "options": {"temperature": 0, "num_ctx": E.OLLAMA_NUM_CTX,
+                        "num_predict": budget},
+            "messages": [{"role": "system", "content": prompt}],
+        }
+        r = _requests.post(f"{E.OLLAMA_URL}/api/chat", json=payload, timeout=240)
+        r.raise_for_status()
+        return (r.json().get("message") or {}).get("content") or ""
+
+    content = call(num_predict)
+    if content.strip().startswith("{"):
+        try:
+            return json.loads(content)
+        except json.JSONDecodeError:
+            # A long answer can be cut off mid-object by num_predict. One retry
+            # with a larger budget recovers it without losing the whole batch.
+            bigger = min(4096, num_predict * 2)
+            if bigger > num_predict:
+                content = call(bigger)
+                if content.strip().startswith("{"):
+                    return json.loads(content)
+            raise
+    return {}
 
 
 def _prompt(chunk: list[dict], allowed: list[str]) -> str:
@@ -349,8 +364,14 @@ def analyze_one(*, channel: str, message_id: str, client=None,
                     "channel": channel, "message_id": message_id,
                     "impacts": prior, "model": ""}
 
-        fn = client or _ollama_client
-        raw = fn(_prompt([dict(row)], allowed), IMPACT_SCHEMA)
+        # A single headline gets a larger response budget: a broad macro story
+        # can legitimately list many symbols and a 1600-token answer gets cut
+        # mid-JSON, which surfaced as JSONDecodeError in the UI.
+        prompt = (_prompt([dict(row)], allowed) +
+                  "\n\nبرای همین تک خبر، reason را یک جمله و analysis را حداکثر "
+                  "دو جملهٔ کوتاه نگه دار تا پاسخ JSON کامل بماند.")
+        fn = client or (lambda p, sc: _ollama_client(p, sc, num_predict=4096))
+        raw = fn(prompt, IMPACT_SCHEMA)
         decisions = raw.get("results") if isinstance(raw, dict) else None
         if not isinstance(decisions, list):
             return {"ok": False, "error": "invalid model response",

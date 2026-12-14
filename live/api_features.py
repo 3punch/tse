@@ -53,6 +53,8 @@ ALERT_LOG_PATH = Path(os.environ.get(
 # point the whole feature at tmp_path without touching runtime_config.
 JOURNAL_PATH = Path(os.environ.get(
     "TSE_JOURNAL_PATH", ROOT / "runtime_config" / "journal.json"))
+NOTES_PATH = Path(os.environ.get(
+    "TSE_NOTES_PATH", ROOT / "runtime_config" / "notes.json"))
 
 MAX_RULES = 200
 MAX_WATCHLIST = 200  # the grown universe is 150+; do not tie a cap to a constant
@@ -539,6 +541,80 @@ def api_journal_delete(entry_id: str):
     jmod.save(data, JOURNAL_PATH)
     return JSONResponse({"ok": True, "deleted": entry_id,
                          "summary": jmod.summary(data)})
+
+
+# --------------------------------------------------------------------------
+# Notes
+# --------------------------------------------------------------------------
+# The export route is declared before the parameterised one so the literal
+# path can never be swallowed by `/api/notes/{note_id}`.
+
+
+@router.get("/api/notes")
+def api_notes_list(scope: str | None = None, tag: str | None = None,
+                   q: str | None = None, target: str | None = None,
+                   limit: int = 500):
+    from live import notes as nmod
+
+    data = nmod.load(NOTES_PATH)
+    return JSONResponse({
+        "ok": True,
+        "items": nmod.query(data, scope=scope or "", tag=tag or "",
+                            q=q or "", target=target or "", limit=limit),
+        "summary": nmod.summary(data),
+        "scopes": nmod.SCOPES,
+        "degraded": data.get("degraded", False),
+        "notice": nmod.summary(data)["notice"],
+    })
+
+
+@router.post("/api/notes")
+def api_notes_add(payload: dict | None = None):
+    from live import notes as nmod
+
+    data = nmod.load(NOTES_PATH)
+    try:
+        data, row = nmod.add(data, payload or {})
+    except nmod.NotesError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    nmod.save(data, NOTES_PATH)
+    return JSONResponse({"ok": True, "entry": row, "summary": nmod.summary(data)})
+
+
+@router.get("/api/notes/export")
+def api_notes_export():
+    from live import notes as nmod
+
+    data = nmod.load(NOTES_PATH)
+    return JSONResponse(
+        {k: v for k, v in data.items() if k not in ("degraded", "path")},
+        headers={"Content-Disposition": 'attachment; filename="tse-notes.json"'})
+
+
+@router.patch("/api/notes/{note_id}")
+def api_notes_update(note_id: str, payload: dict | None = None):
+    from live import notes as nmod
+
+    data = nmod.load(NOTES_PATH)
+    try:
+        data, row = nmod.update(data, note_id, payload or {})
+    except nmod.NotesError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    nmod.save(data, NOTES_PATH)
+    return JSONResponse({"ok": True, "entry": row, "summary": nmod.summary(data)})
+
+
+@router.delete("/api/notes/{note_id}")
+def api_notes_delete(note_id: str):
+    from live import notes as nmod
+
+    data = nmod.load(NOTES_PATH)
+    data, removed = nmod.delete(data, note_id)
+    if not removed:
+        raise HTTPException(status_code=404, detail="یادداشتی با این شناسه نیست")
+    nmod.save(data, NOTES_PATH)
+    return JSONResponse({"ok": True, "deleted": note_id,
+                         "summary": nmod.summary(data)})
 
 
 def _greg_date(value: str, field: str) -> date:

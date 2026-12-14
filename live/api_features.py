@@ -761,13 +761,33 @@ def api_calendar_audit():
         return JSONResponse({"ok": False, "degraded": True,
                              "notice": "تقویم مشاهده شده ساخته نشده است."})
     summary = rec.get("summary") or {}
+    unexplained = (rec.get("unexplained_closures") or [])[:60]
+    unexplained_fa = []
+    for iso in unexplained:
+        try:
+            day = date.fromisoformat(str(iso))
+            unexplained_fa.append({"date": str(iso),
+                                   "date_fa": cal.jalali_label(day)})
+        except ValueError:
+            unexplained_fa.append({"date": str(iso), "date_fa": str(iso)})
+    open_on_holiday = rec.get("open_on_holiday") or {}
+    open_fa = []
+    for iso, note in sorted(open_on_holiday.items()):
+        try:
+            day = date.fromisoformat(str(iso))
+            label = cal.jalali_label(day)
+        except ValueError:
+            label = str(iso)
+        open_fa.append({"date": str(iso), "date_fa": label, "note": str(note)})
     return JSONResponse({
         "ok": True,
         "coverage": {"first": rec.get("first"), "last": rec.get("last"),
                      "symbols": rec.get("symbols"), "quorum": rec.get("quorum")},
         "summary": summary,
-        "unexplained_closures": (rec.get("unexplained_closures") or [])[:60],
-        "open_on_holiday": rec.get("open_on_holiday") or {},
+        "unexplained_closures": unexplained,
+        "unexplained_closures_fa": unexplained_fa,
+        "open_on_holiday": open_on_holiday,
+        "open_on_holiday_fa": open_fa,
         "notice": ("تقویم فقط می گوید روز می تواند باز باشد؛ تعطیلی های "
                    "داغ دار و اضطراری در داده دیده می شود، نه در تقویم."),
     })

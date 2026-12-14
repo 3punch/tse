@@ -488,6 +488,8 @@ table td.num.neg { color: #ef8a87; }
   background: currentColor;
   opacity: .7;
 }
+.cal-nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cal-nav select { max-width: 120px; }
 .cal-legend {
   display: flex;
   flex-wrap: wrap;

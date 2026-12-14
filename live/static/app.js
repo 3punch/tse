@@ -1817,6 +1817,11 @@ function init() {
     } catch (e) { b.textContent = 'خطا: ' + e.message; }
     finally { b.disabled = false; }
   });
+  $('cal-month-prev')?.addEventListener('click', () => calShiftMonth(-1));
+  $('cal-month-next')?.addEventListener('click', () => calShiftMonth(1));
+  $('cal-session-count')?.addEventListener('change', calLoadSessions);
+  $('cal-up-days')?.addEventListener('change', calLoadUpcoming);
+  $('cal-up-limit')?.addEventListener('change', calLoadUpcoming);
   $('news-modal-close').addEventListener('click', closeNewsModal);
   $('news-modal').addEventListener('click', e => {
     if (e.target && e.target.id === 'news-modal') closeNewsModal();
@@ -2451,14 +2456,14 @@ function calRenderToday(d) {
     chip.className = 'view-chip ' + (tone[d.state] || 'neu');
   }
   const rows = [
-    ['امروز', d.today_fa + ' · ' + d.weekday_fa],
+    ['امروز', calDisplayDate(d.today_fa) + ' · ' + calText(d.weekday_fa)],
     ['وضعیت', (labels[d.state] || d.state) + (d.is_session && !d.certain ? ' (پیش بینی)' : '')],
-    ['دلیل', d.reason_fa + (d.holiday ? ' — ' + d.holiday : '')],
-    ['ساعت جلسه', d.session_window],
+    ['دلیل', calText(d.reason_fa) + (d.holiday ? ' — ' + calText(d.holiday) : '')],
+    ['ساعت جلسه', calText(d.session_window)],
   ];
   if (d.next_session) {
     rows.push(['جلسهٔ بعدی',
-      d.next_session.date_fa + ' · ' + d.next_session.weekday_fa +
+      calDisplayDate(d.next_session.date_fa) + ' · ' + calText(d.next_session.weekday_fa) +
       ' (' + d.next_session.in_days + ' روز)']);
   }
   let html = '<div class="cal-facts">' + rows.map(([k, v]) =>
@@ -2491,15 +2496,40 @@ function calRenderMonth(d) {
       (cell.holiday ? '<span class="dot"></span>' : '') +
       '</div>';
   }).join('')).join('');
+  const title = calMonthTitle(d);
+  const sessions = LANG === 'en'
+    ? calFa(d.counts.sessions) + ' sessions'
+    : calFa(d.counts.sessions) + ' روز معاملاتی';
   box.innerHTML = '<div class="cal-grid">' + head + cells + '</div>' +
-    '<p class="note">' + calEsc(d.title_fa) + ' — ' +
-    calEsc(String(d.counts.sessions).replace(/\d/g, x => '۰۱۲۳۴۵۶۷۸۹'[x])) +
-    ' روز معاملاتی</p>';
+    '<p class="note">' + calEsc(title) + ' — ' + calEsc(sessions) + '</p>';
   const nav = $('cal-month-nav');
-  if (nav) nav.textContent = d.title_fa;
+  if (nav) nav.textContent = title;
 }
 
-const calFa = v => String(v).replace(/\d/g, x => '۰۱۲۳۴۵۶۷۸۹'[x]);
+const calFa = v => LANG === 'en' ? String(v)
+  : String(v).replace(/\d/g, x => '۰۱۲۳۴۵۶۷۸۹'[x]);
+const calText = v => LANG === 'en'
+  ? String(v ?? '').replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+  : String(v ?? '');
+const JALALI_MONTHS_EN = ['Farvardin','Ordibehesht','Khordad','Tir','Mordad',
+  'Shahrivar','Mehr','Aban','Azar','Dey','Bahman','Esfand'];
+const FA_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
+  'مهر','آبان','آذر','دی','بهمن','اسفند'];
+const calDisplayDate = v => {
+  let out = calText(v);
+  if (LANG === 'en') FA_MONTHS.forEach((m, i) => {
+    out = out.split(m).join(JALALI_MONTHS_EN[i]);
+  });
+  return out;
+};
+const calMonthTitle = d => LANG === 'en'
+  ? JALALI_MONTHS_EN[(d.jalali.month || 1) - 1] + ' ' + calFa(d.jalali.year)
+  : calText(d.title_fa);
+function calDaysAway(iso) {
+  const a = new Date(String(iso || '').slice(0, 10) + 'T00:00:00');
+  const b = new Date(); b.setHours(0, 0, 0, 0);
+  return Number.isNaN(a.getTime()) ? null : Math.round((a - b) / 86400000);
+}
 
 /* A horizon in sessions is how the journal stores a decision, but the thing a
    user plans around is calendar days: "my 10-session window ends on 5 Dey".
@@ -2512,8 +2542,8 @@ function calRenderPlan(plan, horizon) {
     return;
   }
   const rows = [
-    [plan.starts_today ? 'شروع (امروز)' : 'شروع', plan.start_fa + ' · ' + plan.start_weekday_fa],
-    ['پایان پس از ' + calFa(horizon) + ' جلسه', plan.end_fa + ' · ' + plan.end_weekday_fa],
+    [plan.starts_today ? 'شروع (امروز)' : 'شروع', calDisplayDate(plan.start_fa) + ' · ' + calText(plan.start_weekday_fa)],
+    ['پایان پس از ' + calFa(horizon) + ' جلسه', calDisplayDate(plan.end_fa) + ' · ' + calText(plan.end_weekday_fa)],
     ['مدت واقعی', calFa(plan.calendar_days) + ' روز تقویمی'],
   ];
   let html = '<div class="cal-facts">' + rows.map(([k, v]) =>
@@ -2521,7 +2551,7 @@ function calRenderPlan(plan, horizon) {
     '<span class="v">' + calEsc(v) + '</span></div>').join('') + '</div>';
   if (plan.holidays && plan.holidays.length) {
     html += '<p class="note">تعطیلات داخل این بازه: ' +
-      plan.holidays.map(h => calEsc(h.date_fa) + ' (' + calEsc(h.name) + ')').join(' · ') +
+      plan.holidays.map(h => calEsc(calText(h.date_fa)) + ' (' + calEsc(h.name) + ')').join(' · ') +
       '</p>';
   } else {
     html += '<p class="note">هیچ تعطیل رسمی ای داخل این بازه نیست.</p>';
@@ -2538,10 +2568,129 @@ function calRenderUpcoming(d) {
     return;
   }
   box.innerHTML = '<table class="cal-table"><thead><tr>' +
-    '<th>تاریخ</th><th>مناسبت</th></tr></thead><tbody>' +
-    items.map(h => '<tr><td>' + calEsc(h.date_fa) + '<br><span class="note">' +
-      calEsc(h.weekday_fa) + '</span></td><td>' + calEsc(h.name) + '</td></tr>').join('') +
-    '</tbody></table>';
+    '<th>تاریخ</th><th>مناسبت</th><th>فاصله</th></tr></thead><tbody>' +
+    items.map(h => {
+      const kind = h.kind === 'lunar' ? 'قمری' : 'خورشیدی';
+      const away = h.in_days == null ? '—'
+        : (LANG === 'en' ? calFa(h.in_days) + (h.in_days === 1 ? ' day' : ' days')
+                         : 'در ' + calFa(h.in_days) + ' روز');
+      return '<tr><td>' + calEsc(calDisplayDate(h.date_fa)) + '<br><span class="note">' +
+        calEsc(calText(h.weekday_fa)) + '</span></td><td>' + calEsc(h.name) +
+        '<br><span class="note">' + kind + '</span></td><td>' +
+        calEsc(away) + '</td></tr>';
+    }).join('') + '</tbody></table>';
+}
+
+async function calLoadMonth(year, month) {
+  const box = $('cal-month');
+  const params = (year && month) ? '?year=' + year + '&month=' + month : '';
+  try {
+    const d = await getJSON('/api/calendar/month' + params);
+    calRenderMonth(d);
+  } catch (e) {
+    if (box) box.innerHTML = '<p class="note">تقویم ماه خوانده نشد.</p>';
+  }
+}
+
+function calShiftMonth(delta) {
+  if (!CAL.year || !CAL.month) return;
+  let y = CAL.year, m = CAL.month + delta;
+  if (m < 1) { m = 12; y -= 1; }
+  if (m > 12) { m = 1; y += 1; }
+  if (y < 1390 || y > 1420) return;
+  calLoadMonth(y, m);
+}
+
+function calRenderSessions(d) {
+  const box = $('cal-sessions');
+  if (!box) return;
+  const items = (d && d.sessions) || [];
+  if (!items.length) {
+    box.innerHTML = '<p class="note">جلسهٔ آینده پیدا نشد.</p>';
+    return;
+  }
+  box.innerHTML = '<table class="cal-table"><thead><tr>' +
+    '<th>تاریخ</th><th>روز هفته</th><th>فاصله</th></tr></thead><tbody>' +
+    items.map(s => {
+      const n = calDaysAway(s.date);
+      const away = n === null ? '—'
+        : (LANG === 'en' ? calFa(n) + (n === 1 ? ' day' : ' days') : 'در ' + calFa(n) + ' روز');
+      return '<tr><td>' + calEsc(calDisplayDate(s.date_fa)) + '</td><td>' +
+        calEsc(calText(s.weekday_fa)) + '</td><td>' + calEsc(away) + '</td></tr>';
+    }).join('') + '</tbody></table>';
+}
+
+async function calLoadSessions() {
+  const sel = $('cal-session-count');
+  const count = parseInt((sel && sel.value) || '10', 10);
+  try {
+    calRenderSessions(await getJSON('/api/calendar/sessions?count=' + count));
+  } catch (e) {
+    const box = $('cal-sessions');
+    if (box) box.innerHTML = '<p class="note">جلسات آینده خوانده نشد.</p>';
+  }
+}
+
+function calRenderAudit(d) {
+  const box = $('cal-audit');
+  if (!box) return;
+  if (!d || !d.ok) {
+    box.innerHTML = '<p class="note">' +
+      calEsc((d && d.notice) || 'تقویم مشاهده شده در دسترس نیست.') + '</p>';
+    return;
+  }
+  const s = d.summary || {};
+  const rows = [
+    ['جلسات ثبت شده', s.sessions],
+    ['روز بسته', s.closed],
+    ['بسته در تعطیلی شناخته شده', s.closed_on_known_holiday],
+    ['بسته بدون دلیل', s.closed_unexplained],
+    ['باز در روز تعطیل', s.open_on_holiday],
+    ['نقص داده', s.suspect_data_gaps],
+  ];
+  let html = '<div class="cal-facts">' + rows.map(([k, v]) =>
+    '<div class="cal-fact"><span class="k">' + calEsc(k) + '</span>' +
+    '<span class="v">' + calEsc(calFa(v == null ? '—' : v)) + '</span></div>'
+  ).join('') + '</div>';
+  const fa = d.unexplained_closures_fa || [];
+  if (fa.length) {
+    html += '<p class="note">بستههای بدون دلیل: ' +
+      fa.slice(0, 8).map(x => calEsc(calText(x.date_fa))).join(' · ') +
+      (fa.length > 8 ? ' · …' : '') + '</p>';
+  }
+  const open = d.open_on_holiday_fa || [];
+  if (open.length) {
+    html += '<p class="note">باز در تعطیلی: ' +
+      open.slice(0, 5).map(x => calEsc(calDisplayDate(x.date_fa)) + ' (' + calEsc(x.note) + ')').join(' · ') +
+      '</p>';
+  }
+  html += '<p class="note">' + calEsc(d.notice || '') + '</p>';
+  box.innerHTML = html;
+  const cov = $('cal-audit-coverage');
+  if (cov && d.coverage) cov.textContent = d.coverage.first
+    ? d.coverage.first + ' → ' + d.coverage.last + ' · ' + calFa(d.coverage.symbols) + ' نماد'
+    : 'پوشش نامعلوم';
+}
+
+async function calLoadAudit() {
+  try {
+    calRenderAudit(await getJSON('/api/calendar/audit'));
+  } catch (e) {
+    const box = $('cal-audit');
+    if (box) box.innerHTML = '<p class="note">سازگاری تقویم خوانده نشد.</p>';
+  }
+}
+
+async function calLoadUpcoming() {
+  const days = parseInt(($('cal-up-days') || {}).value || '120', 10);
+  const limit = parseInt(($('cal-up-limit') || {}).value || '6', 10);
+  try {
+    calRenderUpcoming(await getJSON(
+      '/api/calendar/upcoming?days=' + days + '&limit=' + limit));
+  } catch (e) {
+    const box = $('cal-upcoming');
+    if (box) box.innerHTML = '<p class="note">تعطیلات پیش رو خوانده نشد.</p>';
+  }
 }
 
 /* The horizon planner. Kept separate from the month grid because it is the one
@@ -2566,20 +2715,10 @@ async function loadCalendarView() {
     const box = $('cal-today');
     if (box) box.innerHTML = '<p class="note">وضعیت امروز خوانده نشد.</p>';
   }
-  try {
-    const m = await getJSON('/api/calendar/month');
-    calRenderMonth(m);
-  } catch (e) {
-    const box = $('cal-month');
-    if (box) box.innerHTML = '<p class="note">تقویم ماه خوانده نشد.</p>';
-  }
-  try {
-    const up = await getJSON('/api/calendar/upcoming?days=120&limit=6');
-    calRenderUpcoming(up);
-  } catch (e) {
-    const box = $('cal-upcoming');
-    if (box) box.innerHTML = '<p class="note">تعطیلات پیش رو خوانده نشد.</p>';
-  }
+  await calLoadMonth();
+  await calLoadUpcoming();
+  await calLoadSessions();
+  await calLoadAudit();
   await calLoadPlan();
   CAL.loaded = true;
 }

@@ -410,3 +410,17 @@ def test_one_symbol_with_no_split_is_marked_comparable(client):
 def test_unknown_symbol_is_refused(client):
     r = client.get("/api/capital-actions/نمادناموجود")
     assert r.status_code in (404, 422)
+
+
+def test_audit_publishes_jalali_labelled_exceptions(client):
+    d = client.get("/api/calendar/audit").json()
+    assert d["ok"] is True
+    fa = d["unexplained_closures_fa"]
+    assert isinstance(fa, list)
+    for row in fa:
+        assert set(row) == {"date", "date_fa"}
+        assert row["date_fa"]
+    opens = d["open_on_holiday_fa"]
+    assert isinstance(opens, list)
+    for row in opens:
+        assert set(row) == {"date", "date_fa", "note"}

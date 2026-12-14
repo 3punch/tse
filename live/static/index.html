@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#0b1017">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <script>(function(){try{var t=localStorage.getItem('tse-theme');if(t)document.documentElement.dataset.theme=t;var l=localStorage.getItem('tse-lang');if(l==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr';}}catch(e){}})();</script>
-<link rel="stylesheet" href="/static/app.css?v=20261212mvp60">
-<link rel="stylesheet" href="/static/dashboard.css?v=20261212mvp60">
-<link rel="stylesheet" href="/static/themes.css?v=20261212mvp60">
+<link rel="stylesheet" href="/static/app.css?v=20261212mvp61">
+<link rel="stylesheet" href="/static/dashboard.css?v=20261212mvp61">
+<link rel="stylesheet" href="/static/themes.css?v=20261212mvp61">
 </head>
 <body>
 <div class="shell dash-shell">
@@ -85,7 +85,11 @@
         <div class="glass">
           <div class="card-head">
             <h2>ماه جاری</h2>
-            <span class="note" id="cal-month-nav"></span>
+            <div class="cal-nav">
+              <button class="btn btn-sm" id="cal-month-prev" type="button" title="ماه قبل" aria-label="ماه قبل">‹</button>
+              <span class="note" id="cal-month-nav"></span>
+              <button class="btn btn-sm" id="cal-month-next" type="button" title="ماه بعد" aria-label="ماه بعد">›</button>
+            </div>
           </div>
           <div class="card-body" id="cal-month">
             <p class="note">در حال بارگذاری…</p>
@@ -102,9 +106,34 @@
         <div class="glass">
           <div class="card-head">
             <h2>تعطیلات پیش رو</h2>
-            <span class="note">رسمی، از تقویم</span>
+            <div class="cal-nav">
+              <select id="cal-up-days" aria-label="افق تعطیلات">
+                <option value="120">۱۲۰ روز</option>
+                <option value="365">۱ سال</option>
+              </select>
+              <select id="cal-up-limit" aria-label="تعداد تعطیلات">
+                <option value="6">۶ مورد</option>
+                <option value="20">۲۰ مورد</option>
+              </select>
+            </div>
           </div>
           <div class="card-body" id="cal-upcoming">
+            <p class="note">در حال بارگذاری…</p>
+          </div>
+        </div>
+
+        <div class="glass">
+          <div class="card-head">
+            <h2>جلسات آینده</h2>
+            <div class="cal-nav">
+              <select id="cal-session-count" aria-label="تعداد جلسات">
+                <option value="10">۱۰ جلسه</option>
+                <option value="20">۲۰ جلسه</option>
+                <option value="40">۴۰ جلسه</option>
+              </select>
+            </div>
+          </div>
+          <div class="card-body" id="cal-sessions">
             <p class="note">در حال بارگذاری…</p>
           </div>
         </div>
@@ -124,6 +153,15 @@
               </label>
             </div>
             <div id="cal-plan"><p class="note">در حال بارگذاری…</p></div>
+          </div>
+        </div>
+        <div class="glass wide">
+          <div class="card-head">
+            <h2>سازگاری تقویم با داده</h2>
+            <span class="note" id="cal-audit-coverage"></span>
+          </div>
+          <div class="card-body" id="cal-audit">
+            <p class="note">در حال بارگذاری…</p>
           </div>
         </div>
       </div>
@@ -862,7 +900,7 @@
   }
 </script>
 <script src="/static/vendor/lightweight-charts.umd.min.js?v=20261212mvp57"></script>
-<script src="/static/i18n.js?v=20261212mvp60"></script>
-<script src="/static/app.js?v=20261212mvp60"></script>
+<script src="/static/i18n.js?v=20261212mvp61"></script>
+<script src="/static/app.js?v=20261212mvp61"></script>
 </body>
 </html>

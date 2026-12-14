@@ -324,14 +324,14 @@ tbody tr:hover { background: rgba(255, 255, 255, .025); }
 @media print {
   :root { --bg:#fff; --surface:#fff; --surface-2:#fff; --ink:#111; --ink-2:#333; --ink-3:#555; --line:#ddd; }
   html, body, .shell { background: #fff !important; color: #111 !important; }
-  .dash-topbar, .dash-nav, .btn, .chart-ranges, #analysis-msg, #whatif-box,
-  #codal-load, #export-codal, #print-btn, .advanced, #checklist { display: none !important; }
+  .dash-topbar, .dash-nav, .btn, .chart-ranges, #print-btn { display: none !important; }
   .dash-main { width: 100%; padding: 0; }
-  .dash-view { display: block !important; }
+  .dash-view { display: block !important; break-after: page; }
+  .dash-view:last-child { break-after: auto; }
   .glass { box-shadow: none; border-color: #ddd; break-inside: avoid; }
   .glass > .card-head { background: none; }
-  #section-charts, #section-market, #section-sandbox, #section-news { display: none !important; }
-  .dash-view#section-analysis { display: block !important; }
+  details, details > * { display: block !important; }
+  .printing-all .dash-view { break-after: page; }
 }
 .chk { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ink-2); padding: 6px 8px; border-radius: 9px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.06); }
 .chk input { accent-color: var(--accent); }

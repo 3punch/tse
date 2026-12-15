@@ -2268,8 +2268,23 @@ async function featEvaluate() {
   }
 }
 
+function notifyShowSub(name) {
+  NOTIFY_SUB = name === 'lab' ? 'lab' : 'alerts';
+  document.querySelectorAll('[data-notify-sub]').forEach(b => {
+    const on = b.dataset.notifySub === NOTIFY_SUB;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  const alerts = $('notify-sub-alerts');
+  const lab = $('notify-sub-lab');
+  if (alerts) { alerts.hidden = NOTIFY_SUB !== 'alerts'; alerts.classList.toggle('active', NOTIFY_SUB === 'alerts'); }
+  if (lab) { lab.hidden = NOTIFY_SUB !== 'lab'; lab.classList.toggle('active', NOTIFY_SUB === 'lab'); }
+  if (NOTIFY_SUB === 'lab') loadLab();
+}
+
 async function loadNotifyView() {
   await fillSymbolSelect('alert-symbol');
+  notifyShowSub(NOTIFY_SUB);
   await Promise.all([loadAlertKinds(), studioLoad()]);
 }
 
@@ -2304,6 +2319,7 @@ async function loadFeatureView() {
    LLM never executes code; it only returns JSON that is validated server-side.
    ====================================================================== */
 const STUDIO = { rules: [], preview: null, notifications: [] };
+let NOTIFY_SUB = 'alerts';
 
 function studioMsg(text) {
   const el = $('studio-msg');
@@ -2505,6 +2521,11 @@ async function studioPoll() {
     if (!p.hidden) notifLoad();
   });
   on('notif-read-all', 'click', notifReadAll);
+  const subs = $('notify-subtabs');
+  if (subs) subs.addEventListener('click', e => {
+    const b = e.target.closest('[data-notify-sub]');
+    if (b) notifyShowSub(b.dataset.notifySub);
+  });
   const examples = $('studio-examples');
   if (examples) examples.addEventListener('click', e => {
     const b = e.target.closest('[data-studio-example]');
@@ -2731,7 +2752,7 @@ async function loadJournalView() {
 })();
 
 /* ---------------- print everything ---------------- */
-const PRINT_VIEWS = ['charts', 'features', 'market', 'sandbox', 'journal',
+const PRINT_VIEWS = ['charts', 'features', 'market', 'notify', 'journal',
                      'notes', 'analysis', 'news', 'calendar', 'breadth'];
 let _printRestore = null;
 let _printCanvasImgs = [];

@@ -456,8 +456,8 @@ def test_calendar_has_navigation_sessions_and_audit():
 
 def test_features_grid_leads_with_four_cards_then_wide_screen():
     html = HTML.read_text(encoding="utf-8")
-    sec = html[html.index('id="section-features"'):html.index("<!-- ============ analysis")]
-    titles = ["نمودار", "وضعیت نماد", "هشدار روی شرط خودم",
+    sec = html[html.index('id="section-features"'):html.index("<!-- ============ notify")]
+    titles = ["نمودار", "وضعیت نماد",
               "نبض بازار از تاریخچه", "فیلتر تاریخچه ای"]
     positions = [sec.index(f"<h2>{t}</h2>") for t in titles]
     assert positions == sorted(positions)
@@ -477,8 +477,8 @@ def test_chart_overlays_are_limited_to_the_selected_range():
 def test_nav_order_matches_owner_request():
     html = HTML.read_text(encoding="utf-8")
     tabs = re.findall(r'<button data-view="([^"]+)"', html)
-    assert tabs == ["charts", "features", "market", "sandbox", "journal", "notes",
-                    "analysis", "news", "calendar", "breadth"]
+    assert tabs == ["charts", "features", "market", "notify", "sandbox", "journal",
+                    "notes", "analysis", "news", "calendar", "breadth"]
 
 
 def test_every_section_has_a_nav_button_and_vice_versa():
@@ -572,3 +572,14 @@ def test_alert_studio_ui_is_wired():
         assert fn in js
     assert "/api/alert-studio/compile" in js
     assert "/api/alert-studio/evaluate" in js
+
+
+def test_alert_studio_lives_in_its_own_notify_tab():
+    html = HTML.read_text(encoding="utf-8")
+    js = JS.read_text(encoding="utf-8")
+    notify = html[html.index('id="section-notify"'):html.index('<!-- ============ analysis')]
+    features = html[html.index('id="section-features"'):html.index('id="section-notify"')]
+    assert 'id="alert-studio"' in notify and 'id="alert-count"' in notify
+    assert 'id="alert-studio"' not in features and 'id="alert-count"' not in features
+    assert "if (name === 'notify') loadNotifyView();" in js
+    assert "async function loadNotifyView()" in js

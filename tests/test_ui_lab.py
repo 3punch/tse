@@ -212,6 +212,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const typo = faTypography('نماد ها,فولاد پیش تنظیم');
   const typo2 = faTypography('رصداند؛هیچ ۱۴۰۵سال نقل قول');
   const typo3 = faTypography('نماد های پوشش شده ذخیره شده');
+  const zwnj = String.fromCharCode(0x200c);
+  const typo4 = faTypography('میشود نمادها بازارهای خبرهای');
   console.log('DASHSMIM analysis=' + analysis.length + ' profile=' + profile.length + ' symnews=' + symbolNews.length + ' price=' + price.length +
               ' league=' + league.length + ' sens=' + sens.length +
               ' flow=' + flow.length + ' book=' + book.length +
@@ -222,7 +224,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
               ' typo=' + ((typo.includes('پیش تنظیم') && typo.includes('، ') &&
                 typo2.includes('؛ ') && typo2.includes('۱۴۰۵ سال') &&
                 typo2.includes('نقل قول') &&
-                typo3.includes('پوشش شده') && typo3.includes('ذخیره شده'))
+                typo3.includes('پوشش شده') && typo3.includes('ذخیره شده') &&
+                typo4.includes('می' + zwnj + 'شود') && typo4.includes('نماد' + zwnj + 'ها') &&
+                typo4.includes('بازار' + zwnj + 'های'))
                 ? 'ok' : 'bad') +
               ' clip=' + (clipped.endsWith('.') ? 'ok' : 'bad') +
               ' errors=' + errors.length);

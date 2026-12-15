@@ -17,7 +17,7 @@ import re
 ZWNJ = "\u200c"
 
 # Words ending in "ها" that are not plurals.
-_HA_EXCEPTIONS = {"تنها", "بها", "رها", "گیاها", "نیاها"}
+_HA_EXCEPTIONS = {"تنها", "بها", "رها", "گیاها", "نیاها", "گرانبها"}
 
 # "Xهای" whose correct form is not plural + های. Mapped explicitly because the
 # surface string is ambiguous.

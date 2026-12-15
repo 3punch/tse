@@ -1,0 +1,47 @@
+"""5-minute candles for the short chart ranges."""
+
+from __future__ import annotations
+
+import pandas as pd
+from fastapi.testclient import TestClient
+
+from live import api
+
+
+def _bars(tmp_path):
+    rows = []
+    for day, hour, minute, close in [
+        (10, 10, 0, 100), (13, 10, 0, 101), (14, 10, 0, 102),
+        (14, 10, 5, 103), (14, 10, 10, 104),
+    ]:
+        ts = pd.Timestamp(2026, 12, day, hour, minute)
+        rows.append({"DateTime": ts, "Open": close - 1, "High": close + 1,
+                     "Low": close - 2, "Close": close, "Volume": close * 10,
+                     "TradeCount": close, "Symbol": "فولاد"})
+    df = pd.DataFrame(rows)
+    df.to_parquet(tmp_path / "فولاد.parquet", index=False)
+
+
+def test_intraday_windows_and_validation(tmp_path, monkeypatch):
+    monkeypatch.setattr(api, "BARS_DIR", tmp_path)
+    _bars(tmp_path)
+    client = TestClient(api.app)
+
+    one_hour = client.get("/api/intraday/فولاد?window=1h").json()
+    one_day = client.get("/api/intraday/فولاد?window=1d").json()
+    one_week = client.get("/api/intraday/فولاد?window=1w").json()
+    assert one_hour["ok"] and len(one_hour["candles"]) == 3
+    assert len(one_day["candles"]) == 3
+    assert len(one_week["candles"]) == 5
+    assert one_week["candles"][-1]["px"] == 104
+    assert one_week["candles"][-1]["time"] > one_week["candles"][0]["time"]
+    assert one_week["as_of"].startswith("2026-12-14T10:10")
+
+    assert client.get("/api/intraday/فولاد?window=2d").status_code == 422
+    assert client.get("/api/intraday/nope?window=1d").status_code == 404
+
+
+def test_intraday_missing_file_is_honest(tmp_path, monkeypatch):
+    monkeypatch.setattr(api, "BARS_DIR", tmp_path)
+    d = TestClient(api.app).get("/api/intraday/فولاد?window=1h").json()
+    assert d["ok"] is True and d["candles"] == [] and d["as_of"] is None

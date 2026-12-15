@@ -989,11 +989,20 @@ function init() {
   $('codal-load').addEventListener('click', loadCodalNews);
   ['min-liquidity', 'cost-scenario', 'as-of'].forEach(id =>
     $(id).addEventListener('change', loadAnalysis));
-  $('chart-symbol').addEventListener('change', e => { S.selected = e.target.value; loadSymbol(S.selected); });
+  $('chart-symbol').addEventListener('change', async e => {
+    S.selected = e.target.value;
+    S.intraday = null;
+    await loadSymbol(S.selected);
+    if (isIntradayRange()) await loadIntraday(S.range);
+    drawSymbolChart();
+  });
   document.querySelectorAll('#chart-ranges button').forEach(b => {
-    b.addEventListener('click', () => {
-      S.range = Number(b.dataset.range);
+    b.addEventListener('click', async () => {
+      const raw = b.dataset.range;
+      S.range = /^\d+$/.test(raw) ? Number(raw) : raw;
       document.querySelectorAll('#chart-ranges button').forEach(x => x.classList.toggle('active', x === b));
+      if (isIntradayRange()) await loadIntraday(S.range);
+      else { const n = $('chart-range-note'); if (n) n.textContent = ''; }
       drawSymbolChart();
     });
   });

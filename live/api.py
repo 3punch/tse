@@ -70,8 +70,8 @@ from live import (
     strategies,
     symbols,
 )
-from live.config import (HORIZON, NEW_SYMBOLS, POLL_SECONDS, RESEARCH_UNIVERSE,
-                         UNIVERSE, product_universe)
+from live.config import (BARS_DIR, HORIZON, NEW_SYMBOLS, POLL_SECONDS,
+                         RESEARCH_UNIVERSE, UNIVERSE, product_universe)
 
 STATIC = Path(__file__).parent / "static"
 
@@ -1899,6 +1899,52 @@ def api_symbol(sym: str, candles: int = 400,
     if d is None:
         return JSONResponse({"error": f"unknown symbol: {sym}"}, status_code=404)
     return JSONResponse(d)
+
+
+@app.get("/api/intraday/{sym}")
+def api_intraday(sym: str, window: str = "1d"):
+    """5-minute candles for the short chart ranges (1h / 1d / 1w)."""
+    from datetime import timedelta
+
+    import pandas as pd
+
+    if sym not in set(UNIVERSE) | set(product_universe()):
+        return JSONResponse({"error": f"unknown symbol: {sym}"}, status_code=404)
+    if window not in {"1h", "1d", "1w"}:
+        return JSONResponse({"error": "window must be 1h, 1d or 1w"},
+                            status_code=422)
+    path = BARS_DIR / f"{sym}.parquet"
+    cols = ["DateTime", "Open", "High", "Low", "Close", "Volume", "TradeCount"]
+    if not path.exists():
+        return JSONResponse({"ok": True, "window": window, "candles": [],
+                             "as_of": None})
+    try:
+        frame = pd.read_parquet(path, columns=cols)
+    except Exception as exc:                                   # noqa: BLE001
+        return JSONResponse({"ok": False, "error": f"{type(exc).__name__}: {exc}"},
+                            status_code=500)
+    if frame.empty:
+        return JSONResponse({"ok": True, "window": window, "candles": [],
+                             "as_of": None})
+    frame = frame.sort_values("DateTime")
+    last = pd.Timestamp(frame["DateTime"].iloc[-1])
+    span = {"1h": timedelta(hours=1), "1d": timedelta(days=1),
+            "1w": timedelta(days=7)}[window]
+    sub = frame[frame["DateTime"] > last - span].tail(400)
+    candles = []
+    for _, r in sub.iterrows():
+        ts = pd.Timestamp(r["DateTime"])
+        close = float(r["Close"])
+        candles.append({
+            "time": int(ts.value // 1_000_000_000),
+            "date": ts.strftime("%Y-%m-%d %H:%M"),
+            "open": float(r["Open"]), "high": float(r["High"]),
+            "low": float(r["Low"]), "px": close, "close": close,
+            "volume": int(r["Volume"]),
+        })
+    return JSONResponse({"ok": True, "window": window, "as_of": last.isoformat(),
+                         "candles": candles,
+                         "notice": "کندل های ۵ دقیقه ای؛ آخرین جلسهٔ منتشرشده."})
 
 
 @app.post("/api/cycle")

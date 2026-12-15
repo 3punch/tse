@@ -273,7 +273,7 @@ def test_dashboard_markup_and_ids_are_present():
                     f"vazirmatn-{subset}-{weight}.woff2")
             assert font.is_file() and font.stat().st_size > 10_000
     assert "\u200c" not in html and "\u200c" not in js   # no half-space in UI text
-    for view in ("analysis", "charts", "market", "sandbox", "news"):
+    for view in ("analysis", "charts", "market", "notify", "news"):
         assert 'id="section-' + view + '"' in html
         assert 'data-view="' + view + '"' in html
     for ident in ("goal", "horizon", "risk", "score-strictness",

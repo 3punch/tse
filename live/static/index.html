@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#0b1017">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <script>(function(){try{var t=localStorage.getItem('tse-theme');if(t)document.documentElement.dataset.theme=t;var l=localStorage.getItem('tse-lang');if(l==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr';}}catch(e){}})();</script>
-<link rel="stylesheet" href="/static/app.css?v=20261215mvp79">
-<link rel="stylesheet" href="/static/dashboard.css?v=20261215mvp79">
-<link rel="stylesheet" href="/static/themes.css?v=20261215mvp79">
+<link rel="stylesheet" href="/static/app.css?v=20261215mvp80">
+<link rel="stylesheet" href="/static/dashboard.css?v=20261215mvp80">
+<link rel="stylesheet" href="/static/themes.css?v=20261215mvp80">
 </head>
 <body>
 <div class="shell dash-shell">
@@ -28,7 +28,6 @@
       <button data-view="features">نمودار های بیشتر</button>
       <button data-view="market">بازار</button>
       <button data-view="notify">خبرم کن</button>
-      <button data-view="sandbox">آزمایشگاه</button>
       <button data-view="journal">ژورنال تصمیم</button>
       <button data-view="notes">یادداشت ها</button>
       <button data-view="analysis">تحلیل من</button>
@@ -501,12 +500,19 @@
     <section class="dash-view" id="section-notify">
       <header class="view-head">
         <div class="view-head-main">
-          <span class="view-kicker">هشدار فارسی · فقط پنل</span>
+          <span class="view-kicker">هشدار فارسی · آزمایشگاه · فقط پنل</span>
           <h1>خبرم کن</h1>
-          <p>شرطت را فارسی بنویس؛ به قاعده تبدیل می شود و فقط در پنل خودت خبرت می کند.</p>
+          <p>هشدار سریع را فارسی بنویس یا برای منطق پیچیده تر به آزمایشگاه برو؛ هر دو فقط در پنل خودت خبرت می کنند.</p>
         </div>
         <div class="view-head-aside"><span class="view-chip">بدون سفارش</span></div>
       </header>
+      <div class="subtabs" id="notify-subtabs" role="tablist" aria-label="بخش های خبرم کن">
+        <button class="subtab active" type="button" role="tab" aria-selected="true" data-notify-sub="alerts">هشدار فارسی</button>
+        <button class="subtab" type="button" role="tab" aria-selected="false" data-notify-sub="lab">آزمایشگاه <span class="note">پیشرفته</span></button>
+      </div>
+
+      <div class="notify-sub active" id="notify-sub-alerts" role="tabpanel">
+        <p class="note">برای هشدار سریع با جملهٔ فارسی همین جا بمان؛ برای اسکریپت پیشرفته زیرتب «آزمایشگاه» را بزن.</p>
       <div class="dash-grid">
         <div class="glass wide">
           <div class="card-head">
@@ -556,6 +562,78 @@
           </div>
         </div>
 
+      </div>
+      </div>
+
+      <div class="notify-sub" id="notify-sub-lab" role="tabpanel" hidden>
+        <p class="note">برای هشدار سریع با جملهٔ فارسی، زیرتب «هشدار فارسی» را بزن. این بخش برای قاعده ها و اسکریپت های پیشرفته تر است.</p>
+        <div class="hero-note">محیط اسکریپت نویسی: قاعدهٔ JSON/YAML یا اسکریپت پایتون بنویسید،
+          اعتبارسنجی و اجرا کنید. تمام خروجی ها پژوهشی و تأییدنشدهاند و هیچ سفارش واقعی ثبت نمی کنند.
+        </div>
+
+        <div class="notice" id="lab-notice"></div>
+          <div class="glass">
+            <div class="card-head"><h2>قاعده یا اسکریپت تازه</h2><span class="note" id="lab-count"></span></div>
+            <div class="card-body">
+              <div class="controls">
+                <label>نوع
+                  <select id="lab-kind">
+                    <option value="dsl">قاعده (بدون کد پایتون)</option>
+                    <option value="python">اسکریپت پایتون</option>
+                  </select>
+                </label>
+                <label>قالب
+                  <select id="lab-fmt">
+                    <option value="json">JSON</option>
+                    <option value="yaml">YAML</option>
+                    <option value="py">Python</option>
+                  </select>
+                </label>
+                <label>شناسه <input id="lab-id" placeholder="my_rule" autocomplete="off"></label>
+                <label>نام <input id="lab-name" placeholder="نام قاعده" autocomplete="off"></label>
+              </div>
+              <div class="lab-editor-wrap">
+                <textarea id="lab-editor" spellcheck="false" dir="ltr"
+                  placeholder="قاعدهٔ JSON/YAML یا اسکریپت پایتون بنویسید…"></textarea>
+              </div>
+              <div class="controls" style="margin-top:12px">
+                <button class="btn" id="lab-example-json">مثال JSON</button>
+                <button class="btn" id="lab-example-python">مثال پایتون</button>
+                <button class="btn" id="lab-validate">بررسی صحت</button>
+                <button class="btn primary" id="lab-save">ذخیره</button>
+                <button class="btn primary" id="lab-run">اجرا</button>
+                <label>پنجره
+                  <select id="lab-window">
+                    <option value="all">کل دوره</option>
+                    <option value="1y">یک سال</option>
+                    <option value="3y">سه سال</option>
+                    <option value="5y">پنج سال</option>
+                  </select>
+                </label>
+                <span class="note" id="lab-msg"></span>
+              </div>
+              <div id="lab-errors"></div>
+            </div>
+          </div>
+
+          <div class="dash-grid">
+            <div class="glass">
+              <div class="card-head"><h2>نتیجهٔ اجرا</h2><span class="note">همیشه تأیید نشده</span></div>
+              <div class="card-body" id="lab-result"><div class="empty"> هنوز اجرایی نشده است</div></div>
+            </div>
+            <div class="glass">
+              <div class="card-head"><h2>قواعد ذخیره شده</h2><span class="note" id="lab-audit-count"></span></div>
+              <div class="card-body scroll" id="lab-list"></div>
+            </div>
+          </div>
+          <div class="glass">
+            <div class="card-head"><h2>سیاههٔ ممیزی</h2></div>
+            <div class="card-body scroll" id="lab-audit"></div>
+          </div>
+          <div class="glass">
+            <div class="card-head"><h2>راهنمای نوشتن قاعده</h2></div>
+            <div class="card-body" id="lab-help"></div>
+          </div>
       </div>
     </section>
 
@@ -1005,85 +1083,6 @@
       </div>
     </section>
 
-    <!-- ============ sandbox ============ -->
-    <section class="dash-view" id="section-sandbox">
-      <header class="view-head">
-        <div class="view-head-main">
-          <span class="view-kicker">آزمایشگاه</span>
-          <h1>محیط اسکریپت نویسی</h1>
-          <p>قاعده یا اسکریپت بنویسید و نتیجه را به صورت کاغذی بررسی کنید.</p>
-        </div>
-        <div class="view-head-aside"><span class="view-chip">تأیید نشده</span></div>
-      </header>
-      <div class="hero-note">محیط اسکریپت نویسی: قاعدهٔ JSON/YAML یا اسکریپت پایتون بنویسید،
-        اعتبارسنجی و اجرا کنید. تمام خروجی ها پژوهشی و تأییدنشدهاند و هیچ سفارش واقعی ثبت نمی کنند.
-      </div>
-
-      <div class="notice" id="lab-notice"></div>
-        <div class="glass">
-          <div class="card-head"><h2>قاعده یا اسکریپت تازه</h2><span class="note" id="lab-count"></span></div>
-          <div class="card-body">
-            <div class="controls">
-              <label>نوع
-                <select id="lab-kind">
-                  <option value="dsl">قاعده (بدون کد پایتون)</option>
-                  <option value="python">اسکریپت پایتون</option>
-                </select>
-              </label>
-              <label>قالب
-                <select id="lab-fmt">
-                  <option value="json">JSON</option>
-                  <option value="yaml">YAML</option>
-                  <option value="py">Python</option>
-                </select>
-              </label>
-              <label>شناسه <input id="lab-id" placeholder="my_rule" autocomplete="off"></label>
-              <label>نام <input id="lab-name" placeholder="نام قاعده" autocomplete="off"></label>
-            </div>
-            <div class="lab-editor-wrap">
-              <textarea id="lab-editor" spellcheck="false" dir="ltr"
-                placeholder="قاعدهٔ JSON/YAML یا اسکریپت پایتون بنویسید…"></textarea>
-            </div>
-            <div class="controls" style="margin-top:12px">
-              <button class="btn" id="lab-example-json">مثال JSON</button>
-              <button class="btn" id="lab-example-python">مثال پایتون</button>
-              <button class="btn" id="lab-validate">بررسی صحت</button>
-              <button class="btn primary" id="lab-save">ذخیره</button>
-              <button class="btn primary" id="lab-run">اجرا</button>
-              <label>پنجره
-                <select id="lab-window">
-                  <option value="all">کل دوره</option>
-                  <option value="1y">یک سال</option>
-                  <option value="3y">سه سال</option>
-                  <option value="5y">پنج سال</option>
-                </select>
-              </label>
-              <span class="note" id="lab-msg"></span>
-            </div>
-            <div id="lab-errors"></div>
-          </div>
-        </div>
-
-        <div class="dash-grid">
-          <div class="glass">
-            <div class="card-head"><h2>نتیجهٔ اجرا</h2><span class="note">همیشه تأیید نشده</span></div>
-            <div class="card-body" id="lab-result"><div class="empty"> هنوز اجرایی نشده است</div></div>
-          </div>
-          <div class="glass">
-            <div class="card-head"><h2>قواعد ذخیره شده</h2><span class="note" id="lab-audit-count"></span></div>
-            <div class="card-body scroll" id="lab-list"></div>
-          </div>
-        </div>
-        <div class="glass">
-          <div class="card-head"><h2>سیاههٔ ممیزی</h2></div>
-          <div class="card-body scroll" id="lab-audit"></div>
-        </div>
-        <div class="glass">
-          <div class="card-head"><h2>راهنمای نوشتن قاعده</h2></div>
-          <div class="card-body" id="lab-help"></div>
-        </div>
-    </section>
-
     <!-- ============ news ============ -->
     <section class="dash-view" id="section-news">
       <header class="view-head">
@@ -1148,8 +1147,8 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
   }
 </script>
-<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261215mvp79"></script>
-<script src="/static/i18n.js?v=20261215mvp79"></script>
-<script src="/static/app.js?v=20261215mvp79"></script>
+<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261215mvp80"></script>
+<script src="/static/i18n.js?v=20261215mvp80"></script>
+<script src="/static/app.js?v=20261215mvp80"></script>
 </body>
 </html>

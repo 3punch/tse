@@ -337,7 +337,7 @@ tbody tr:hover { background: rgba(255, 255, 255, .025); }
     background: #fff !important; color: #111 !important;
     border-color: #ccc !important; box-shadow: none !important;
   }
-  .dash-topbar, .dash-nav, .btn, .chart-ranges, #print-btn { display: none !important; }
+  .dash-topbar, .dash-nav, .btn, .subtabs, .chart-ranges, #print-btn { display: none !important; }
   .dash-main { width: 100%; padding: 0; }
   .dash-view { display: block !important; break-after: page; }
   /* Inactive tabs keep the entry animation's first frame (opacity 0) unless
@@ -349,6 +349,8 @@ tbody tr:hover { background: rgba(255, 255, 255, .025); }
   .glass { box-shadow: none; border-color: #ddd; break-inside: auto; }
   .glass > .card-head { background: none; }
   details, details > * { display: block !important; }
+  .printing-all .notify-sub, .printing-all .notify-sub[hidden] { display: block !important; }
+  .printing-all .notify-sub, .printing-all .notify-sub[hidden] { display: block !important; }
   .printing-all .dash-view { break-after: page; }
   /* Canvas is often omitted from PDF output. printAll() inserts a PNG twin. */
   canvas, #chart-tip { display: none !important; }

@@ -477,7 +477,7 @@ def test_chart_overlays_are_limited_to_the_selected_range():
 def test_nav_order_matches_owner_request():
     html = HTML.read_text(encoding="utf-8")
     tabs = re.findall(r'<button data-view="([^"]+)"', html)
-    assert tabs == ["charts", "features", "market", "notify", "sandbox", "journal",
+    assert tabs == ["charts", "features", "market", "notify", "journal",
                     "notes", "analysis", "news", "calendar", "breadth"]
 
 
@@ -536,7 +536,7 @@ def test_print_button_prepares_every_tab():
     assert "function printAll()" in js
     assert "function makePrintCanvasImages()" in js
     assert "$('print-btn').addEventListener('click', printAll);" in js
-    for view in ("charts", "features", "market", "sandbox", "journal",
+    for view in ("charts", "features", "market", "notify", "journal",
                  "notes", "analysis", "news", "calendar", "breadth"):
         assert f"'{view}'" in js[js.index("const PRINT_VIEWS"):js.index("function printDelay")]
     assert "@media print" in css
@@ -583,3 +583,16 @@ def test_alert_studio_lives_in_its_own_notify_tab():
     assert 'id="alert-studio"' not in features and 'id="alert-count"' not in features
     assert "if (name === 'notify') loadNotifyView();" in js
     assert "async function loadNotifyView()" in js
+
+
+def test_notify_tab_contains_alerts_and_lab_subtabs():
+    html = HTML.read_text(encoding="utf-8")
+    js = JS.read_text(encoding="utf-8")
+    assert 'data-view="sandbox"' not in html and 'id="section-sandbox"' not in html
+    assert 'data-notify-sub="alerts"' in html and 'data-notify-sub="lab"' in html
+    assert 'id="notify-sub-alerts"' in html and 'id="notify-sub-lab"' in html
+    assert 'id="lab-editor"' in html
+    notify = html[html.index('id="section-notify"'):html.index('<!-- ============ analysis')]
+    assert 'id="alert-studio"' in notify and 'id="lab-editor"' in notify
+    assert "function notifyShowSub(name)" in js
+    assert "if (NOTIFY_SUB === 'lab') loadLab();" in js

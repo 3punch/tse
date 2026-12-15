@@ -19,7 +19,7 @@ def test_mvp_branding_and_four_tabs():
     tabs = re.findall(r'<button data-view="([^"]+)"', html)
     # The owner asked for this exact order. Keep it pinned: a tab moving or
     # being renamed is a visible regression, not an acceptable variation.
-    expected = ["charts", "features", "market", "notify", "sandbox", "journal",
+    expected = ["charts", "features", "market", "notify", "journal",
                 "notes", "analysis", "news", "calendar", "breadth"]
     assert tabs == expected, f"tab order changed: {tabs}"
     assert '<button data-view="features">نمودار های بیشتر</button>' in html
@@ -27,13 +27,13 @@ def test_mvp_branding_and_four_tabs():
         assert f'id="section-{t}"' in html, f"tab {t} has no section"
     assert "TSE Research Workbench" not in html
     analysis = html[html.index('id="section-analysis"'):html.index('id="section-charts"')]
-    sandbox = html[html.index('id="section-sandbox"'):html.index('id="section-news"')]
+    sandbox = html[html.index('id="notify-sub-lab"'):html.index('<!-- ============ analysis')]
     assert 'id="vis-goal"' in analysis and 'id="vis-result"' in analysis
     assert 'id="vis-goal"' not in sandbox and 'id="vis-result"' not in sandbox
     assert 'id="lab-editor"' in sandbox and 'id="lab-run"' in sandbox
     assert "همراه سرمایه" in html
     assert api.app.title.startswith("همراه سرمایه")
-    assert "v=20261215mvp78" in html
+    assert "v=20261215mvp79" in html
 
 
 def test_mvp_visual_controls_live_in_analysis():
@@ -105,7 +105,7 @@ def test_visual_lab_is_read_only_preview(monkeypatch, tmp_path):
 def test_sandbox_has_json_and_python_examples():
     html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
     js = (ROOT / "live" / "static" / "app.js").read_text(encoding="utf-8")
-    sandbox = html[html.index('id="section-sandbox"'):html.index('id="section-news"')]
+    sandbox = html[html.index('id="notify-sub-lab"'):html.index('<!-- ============ analysis')]
     assert 'id="lab-example-json"' in sandbox
     assert 'id="lab-example-python"' in sandbox
     assert "function loadExample(kind)" in js

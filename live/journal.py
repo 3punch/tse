@@ -63,6 +63,13 @@ ACTIONS = {
     "buy_paper": "خرید کاغذی",
     "avoid": "رد کردن",
 }
+DISCIPLINE_TAGS = {
+    "planned": "طبق برنامه",
+    "fomo": "هیجانی / FOMO",
+    "revenge": "انتقامی",
+    "early_exit": "خروج زودهنگام",
+    "rule_break": "نقض قانون شخصی",
+}
 OUTCOMES = ("open", "resolved", "unresolvable")
 
 
@@ -170,6 +177,10 @@ def validate(raw: dict, universe: Iterable[str] | None = None) -> dict:
         except (TypeError, ValueError):
             raise JournalError("امتیاز باید عدد باشد")
 
+    tag = str(raw.get("discipline_tag") or "planned").strip()
+    if tag not in DISCIPLINE_TAGS:
+        raise JournalError("تگ انضباط معتبر نیست")
+
     return {
         "symbol": symbol,
         "action": action,
@@ -177,6 +188,7 @@ def validate(raw: dict, universe: Iterable[str] | None = None) -> dict:
         "exit_condition": condition,
         "horizon_sessions": int(raw.get("horizon_sessions") or 10),
         "score": score,
+        "discipline_tag": tag,
         "note": str(raw.get("note") or "")[:500],
     }
 
@@ -199,6 +211,7 @@ def add(data: dict, entry: dict, *, now: datetime | None = None) -> tuple[dict, 
         "exit_condition": entry.get("exit_condition"),
         "horizon_sessions": entry.get("horizon_sessions", 10),
         "score": entry.get("score"),
+        "discipline_tag": entry.get("discipline_tag") or "planned",
         "note": entry.get("note", ""),
         "entry_session": None,
         "entry_price": None,
@@ -207,6 +220,8 @@ def add(data: dict, entry: dict, *, now: datetime | None = None) -> tuple[dict, 
         "return_pct": None,
         "gold_return_pct": None,
         "excess_pct": None,
+        "mae_pct": None,
+        "mfe_pct": None,
         "condition_broken": None,
         "status": "open",
     }
@@ -333,11 +348,17 @@ def resolve(data: dict, *, bars_dir: Path | str | None = None,
             g0, g1 = gold_map[entry_session], gold_map[exit_session]
             gold_ret = g1 / g0 - 1 if g0 else None
 
+        window = after[:horizon + 1]
+        win_closes = [c for _, c in window]
+        mae_pct = (round((min(win_closes) / entry_price - 1) * 100, 4)
+                   if entry_price and win_closes else None)
+        mfe_pct = (round((max(win_closes) / entry_price - 1) * 100, 4)
+                   if entry_price and win_closes else None)
+
         condition = e.get("exit_condition")
         broken = None
         if condition is not None:
             # Did the stated exit condition trigger anywhere in the window?
-            window = after[:horizon + 1]
             broken = any(c <= float(condition) for _, c in window)
 
         e.update({
@@ -349,6 +370,8 @@ def resolve(data: dict, *, bars_dir: Path | str | None = None,
             "gold_return_pct": round(gold_ret * 100, 4) if gold_ret is not None else None,
             "excess_pct": round((ret - gold_ret) * 100, 4)
             if (ret is not None and gold_ret is not None) else None,
+            "mae_pct": mae_pct,
+            "mfe_pct": mfe_pct,
             "condition_broken": broken,
             "capital_actions_in_window": [
                 m.as_dict() for m in moves
@@ -370,6 +393,8 @@ def summary(data: dict) -> dict:
     done = [e for e in entries if e.get("status") == "resolved"]
     excess = [e["excess_pct"] for e in done if e.get("excess_pct") is not None]
     rets = [e["return_pct"] for e in done if e.get("return_pct") is not None]
+    maes = [e["mae_pct"] for e in done if e.get("mae_pct") is not None]
+    mfes = [e["mfe_pct"] for e in done if e.get("mfe_pct") is not None]
     broken = [e for e in done if e.get("condition_broken")]
 
     by_action: dict[str, dict] = {}
@@ -394,6 +419,8 @@ def summary(data: dict) -> dict:
         "unresolvable": sum(1 for e in entries if e.get("status") == "unresolvable"),
         "mean_return_pct": round(sum(rets) / len(rets), 3) if rets else None,
         "mean_excess_pct": mean_excess,
+        "mean_mae_pct": round(sum(maes) / len(maes), 3) if maes else None,
+        "mean_mfe_pct": round(sum(mfes) / len(mfes), 3) if mfes else None,
         "beat_gold": sum(1 for x in excess if x > 0),
         "lost_to_gold": sum(1 for x in excess if x < 0),
         "conditions_broken": len(broken),

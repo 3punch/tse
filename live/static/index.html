@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#0b1017">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <script>(function(){try{var t=localStorage.getItem('tse-theme');if(t)document.documentElement.dataset.theme=t;var l=localStorage.getItem('tse-lang');if(l==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr';}}catch(e){}})();</script>
-<link rel="stylesheet" href="/static/app.css?v=20261215mvp78">
-<link rel="stylesheet" href="/static/dashboard.css?v=20261215mvp78">
-<link rel="stylesheet" href="/static/themes.css?v=20261215mvp78">
+<link rel="stylesheet" href="/static/app.css?v=20261215mvp79">
+<link rel="stylesheet" href="/static/dashboard.css?v=20261215mvp79">
+<link rel="stylesheet" href="/static/themes.css?v=20261215mvp79">
 </head>
 <body>
 <div class="shell dash-shell">
@@ -237,6 +237,15 @@
                   <option selected>10</option><option>20</option>
                 </select>
               </label>
+              <label>تگ انضباط
+                <select id="journal-tag">
+                  <option value="planned" selected>طبق برنامه</option>
+                  <option value="fomo">هیجانی / FOMO</option>
+                  <option value="revenge">انتقامی</option>
+                  <option value="early_exit">خروج زودهنگام</option>
+                  <option value="rule_break">نقض قانون شخصی</option>
+                </select>
+              </label>
               <label id="journal-exit-wrap">شرط خروج (قیمت)
                 <input id="journal-exit" type="number" step="any" min="0">
               </label>
@@ -270,6 +279,40 @@
           </div>
           <div class="card-body" id="journal-items">
             <p class="note">هنوز تصمیمی ثبت نشده.</p>
+          </div>
+        </div>
+
+        <div class="glass">
+          <div class="card-head">
+            <h2>دماسنج انضباط، What-If و آزمون شانس</h2>
+            <span class="note" id="journal-tilt-badge"></span>
+          </div>
+          <div class="card-body" id="journal-analytics-box">
+            <p class="note">در حال محاسبه…</p>
+          </div>
+        </div>
+
+        <div class="glass">
+          <div class="card-head">
+            <h2>پرسش از ژورنال (هوش مصنوعی / تحلیلی)</h2>
+            <span class="note" id="journal-qa-engine"></span>
+          </div>
+          <div class="card-body">
+            <div class="controls">
+              <input id="journal-qa-input" type="text" maxlength="500" placeholder="مثلاً: عملکردم در تصمیم های هیجانی چه فرقی با برنامه داشته؟">
+              <button class="btn btn-sm primary" id="journal-qa-ask" type="button">بپرس</button>
+            </div>
+            <div id="journal-qa-answer" style="margin-top:10px"><p class="note">سؤالی دربارهٔ تاریخچهٔ تصمیم های خودت بپرس.</p></div>
+          </div>
+        </div>
+
+        <div class="glass wide">
+          <div class="card-head">
+            <h2>بازپخش تصمیم روی نمودار</h2>
+            <span class="note" id="journal-replay-note">روی دکمه «بازپخش» در هر سطر حل شده کلیک کنید.</span>
+          </div>
+          <div class="card-body" id="journal-replay-box">
+            <p class="note">یک تصمیم را برای بازپخش انتخاب کنید.</p>
           </div>
         </div>
       </div>
@@ -504,6 +547,8 @@
               <button class="btn btn-sm" type="button" data-studio-example="اگر قیمت فولاد بالای ۵۰۰۰ رفت خبرم کن">قیمت فولاد بالای ۵۰۰۰</button>
               <button class="btn btn-sm" type="button" data-studio-example="RSI فولاد زیر ۳۰ شد خبر بده">RSI فولاد زیر ۳۰</button>
               <button class="btn btn-sm" type="button" data-studio-example="اگر وبملت ۵ درصد افت کرد خبرم کن">افت ۵٪ وبملت</button>
+              <button class="btn btn-sm" type="button" data-studio-example="اگر قیمت فولاد بالای ۵۰۰۰ رفت یا RSI فولاد زیر ۳۰ شد خبرم کن">شرط ترکیبی (یا)</button>
+              <button class="btn btn-sm" type="button" data-studio-example="اگر اطلاعیه کدال جدید برای فولاد آمد و حجم ۲ برابر شد خبرم کن">کدال + حجم ۲x</button>
               <button class="btn btn-sm" type="button" data-studio-example="تاریخ ۱۴۰۵-۰۹-۲۴ به من یادآوری کن">یادآوری یک تاریخ</button>
             </div>
             <div id="studio-preview"></div>
@@ -830,7 +875,17 @@
 
       <div class="glass screen-card">
         <div class="card-head">
-          <h2>بنیادی — EPS و P/E از کدال</h2>
+          <h2>نمای ۵ محوری وضعیت نماد</h2>
+          <span class="note" id="snapshot-note">با انتخاب نماد بارگذاری می شود</span>
+        </div>
+        <div class="card-body" id="snapshot-panel">
+          <p class="note">یک نماد انتخاب کنید تا محورهای نقدشوندگی، سلامت داده، ارزش گذاری، روند و ثبات نمایش داده شود.</p>
+        </div>
+      </div>
+
+      <div class="glass screen-card">
+        <div class="card-head">
+          <h2>بنیادی — EPS و P/E از کدال و مقایسه صنعت</h2>
           <span class="note" id="fund-note">برای نمایش، دکمه را بزنید.</span>
         </div>
         <div class="card-body">
@@ -839,7 +894,29 @@
             <span class="note" id="fund-asof"></span>
           </div>
           <div id="fund-table"><p class="note">برای نمایش، دکمه را بزنید.</p></div>
-          <p class="note">EPS از اطلاعیه های پیش بینی درآمد هر سهم کدال خوانده می شود و P/E با آخرین قیمت روز محاسبه شده است؛ فقط نمایش داده است، بدون توصیهٔ خرید یا فروش.</p>
+          <p class="note">EPS از اطلاعیه های پیش بینی درآمد هر سهم کدال خوانده می شود و P/E با آخرین قیمت روز و میانه صنعت مقایسه شده است؛ فقط نمایش داده است، بدون توصیهٔ خرید یا فروش.</p>
+        </div>
+      </div>
+
+      <div class="glass screen-card">
+        <div class="card-head">
+          <h2>مقایسه بین دارایی (بورس، طلا، دلار)</h2>
+          <span class="note" id="cross-asset-note">مبنای ۱۰۰ در ابتدای بازه</span>
+        </div>
+        <div class="card-body">
+          <div class="controls">
+            <label>بازه (جلسه)
+              <select id="cross-asset-sessions">
+                <option value="60">۶۰ جلسه</option>
+                <option value="120" selected>۱۲۰ جلسه</option>
+                <option value="250">۲۵۰ جلسه</option>
+              </select>
+            </label>
+            <button class="btn" id="cross-asset-load" type="button">نمایش مقایسه</button>
+            <span class="note" id="cross-asset-coin"></span>
+          </div>
+          <div id="cross-asset-chart" style="margin-top:10px"></div>
+          <div id="cross-asset-stats" style="margin-top:10px"></div>
         </div>
       </div>
 
@@ -1071,8 +1148,8 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
   }
 </script>
-<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261215mvp78"></script>
-<script src="/static/i18n.js?v=20261215mvp78"></script>
-<script src="/static/app.js?v=20261215mvp78"></script>
+<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261215mvp79"></script>
+<script src="/static/i18n.js?v=20261215mvp79"></script>
+<script src="/static/app.js?v=20261215mvp79"></script>
 </body>
 </html>

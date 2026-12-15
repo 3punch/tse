@@ -494,6 +494,7 @@ def api_journal(limit: int = 100):
         "degraded": data.get("degraded", False),
         "items": (data.get("entries") or [])[:max(1, min(int(limit), 1000))],
         "actions": jmod.ACTIONS,
+        "discipline_tags": jmod.DISCIPLINE_TAGS,
         "notice": jmod.summary(data)["notice"],
     })
 
@@ -527,6 +528,49 @@ def api_journal_resolve():
     jmod.save(data, JOURNAL_PATH)
     return JSONResponse({"ok": True, "resolved": counts,
                          "summary": jmod.summary(data)})
+
+
+@router.get("/api/journal/analytics")
+def api_journal_analytics():
+    """Tiltmeter, What-If discipline counterfactual, MAE/MFE, and coin-flip baseline."""
+    from live import journal as jmod
+    from live import journal_analytics as ja
+
+    data = jmod.load(JOURNAL_PATH)
+    return JSONResponse(ja.analytics_bundle(data, bars_dir=BARS_DIR))
+
+
+@router.post("/api/journal/qa")
+def api_journal_qa(payload: dict | None = None):
+    """Natural-language Q&A grounded strictly in the user's journal records."""
+    from live import journal as jmod
+    from live import journal_analytics as ja
+
+    body = payload or {}
+    data = jmod.load(JOURNAL_PATH)
+    try:
+        out = ja.journal_qa(
+            str(body.get("question") or ""),
+            data,
+            use_llm=bool(body.get("use_llm", True)),
+        )
+    except jmod.JournalError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return JSONResponse(out)
+
+
+@router.get("/api/journal/replay/{entry_id}")
+def api_journal_replay(entry_id: str):
+    """Decision replay series + window events for one journal row."""
+    from live import journal as jmod
+    from live import journal_analytics as ja
+
+    data = jmod.load(JOURNAL_PATH)
+    entry = next((e for e in (data.get("entries") or [])
+                  if e.get("id") == entry_id), None)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="ردیفی با این شناسه نیست")
+    return JSONResponse(ja.replay_entry(entry, bars_dir=BARS_DIR))
 
 
 @router.delete("/api/journal/{entry_id}")
@@ -637,8 +681,64 @@ def _today_jalali() -> str:
 
 
 def _studio_snapshots(symbols: list[str]) -> tuple[dict[str, dict], list[dict]]:
+    from live import codal as codal_mod
+    from live import fundamentals as fund_mod
+    from live import journal as jmod
+
     rows, failures = screener_mod.build(sorted(set(symbols)))
-    return {r["symbol"]: r for r in rows if r.get("symbol")}, failures
+    snaps = {r["symbol"]: dict(r) for r in rows if r.get("symbol")}
+
+    # Enrich offline with cached Codal letter age and open journal exit status
+    today = date.today()
+    codal_age: dict[str, int] = {}
+    try:
+        disk = codal_mod._load_disk_cache()
+        for entry in (disk.values() if isinstance(disk, dict) else []):
+            for item in (entry.get("items") or []):
+                sym = item.get("symbol")
+                pub = str(item.get("published_at") or "")[:10]
+                if sym and pub:
+                    try:
+                        age = (today - date.fromisoformat(pub)).days
+                        if age >= 0:
+                            codal_age[sym] = min(codal_age.get(sym, 9999), age)
+                    except ValueError:
+                        pass
+    except Exception:
+        pass
+    try:
+        fcache = fund_mod._load_cache()
+        for sym, entry in (fcache.items() if isinstance(fcache, dict) else []):
+            pub = str((entry.get("letter") or {}).get("published_at") or "")[:10]
+            if sym and pub:
+                try:
+                    age = (today - date.fromisoformat(pub)).days
+                    if age >= 0:
+                        codal_age[sym] = min(codal_age.get(sym, 9999), age)
+                except ValueError:
+                    pass
+    except Exception:
+        pass
+
+    broken_syms: set[str] = set()
+    try:
+        jdata = jmod.load(JOURNAL_PATH)
+        for e in (jdata.get("entries") or []):
+            if e.get("action") != "buy_paper" or e.get("exit_condition") is None:
+                continue
+            sym = e.get("symbol")
+            snap = snaps.get(sym)
+            if e.get("status") == "open" and snap and snap.get("close") is not None:
+                if float(snap["close"]) <= float(e["exit_condition"]):
+                    broken_syms.add(sym)
+    except Exception:
+        pass
+
+    for sym, snap in snaps.items():
+        if sym in codal_age:
+            snap["codal_recent_days"] = codal_age[sym]
+        snap["journal_broken"] = sym in broken_syms
+    return snaps, failures
 
 
 @router.post("/api/alert-studio/compile")
@@ -727,7 +827,7 @@ def api_studio_evaluate():
         return JSONResponse({"ok": True, "fired": [], "count": 0,
                              "failures": [], "summary": studio.summary(data, user)})
     symbols = sorted({c.get("symbol") for r in mine for c in
-                      (r.get("when") or {}).get("all") or [] if c.get("symbol")})
+                      studio.rule_conditions(r)[1] if c.get("symbol")})
     snaps, failures = _studio_snapshots(symbols) if symbols else ({}, [])
     data, fired = studio.evaluate_rules(
         data, snaps, user_id=user, today_jalali=_today_jalali(), persist=True)
@@ -749,7 +849,7 @@ def api_studio_rule_test(rule_id: str):
     if rule is None:
         raise HTTPException(status_code=404, detail="قاعده‌ای با این شناسه نیست")
     symbols = sorted({c.get("symbol") for c in
-                      (rule.get("when") or {}).get("all") or [] if c.get("symbol")})
+                      studio.rule_conditions(rule)[1] if c.get("symbol")})
     snaps, failures = _studio_snapshots(symbols) if symbols else ({}, [])
     ok, observed = studio.evaluate_rule(rule, snaps, today_jalali=_today_jalali())
     return JSONResponse({"ok": True, "would_fire": ok, "observed": observed,
@@ -1186,3 +1286,31 @@ def api_market_composite(sessions: int = 250, band: float = 0.05):
             con, sessions=max(2, min(int(sessions), 1200)), band=band))
     finally:
         con.close()
+
+
+@router.get("/api/market/cross-asset")
+def api_market_cross_asset(sessions: int = 120):
+    """Normalized base=100 comparison: stock composite, gold ETF, gold 18K, USD."""
+    from live import market_insights as mi
+
+    con = _breadth_conn()
+    try:
+        return JSONResponse(mi.cross_asset(sessions=sessions, con=con))
+    finally:
+        con.close()
+
+
+@router.get("/api/market/snapshot/{symbol}")
+def api_market_snapshot(symbol: str):
+    """Transparent 5-axis descriptive snapshot for one symbol."""
+    from live import market_insights as mi
+
+    sym = _require_symbol(symbol)
+    con = _breadth_conn()
+    try:
+        out = mi.symbol_snapshot(sym, con=con, bars_dir=BARS_DIR)
+    finally:
+        con.close()
+    if not out.get("ok"):
+        raise HTTPException(status_code=404, detail=out.get("error") or "داده ای نیست")
+    return JSONResponse(out)

@@ -536,7 +536,7 @@ def test_print_button_prepares_every_tab():
     assert "function printAll()" in js
     assert "function makePrintCanvasImages()" in js
     assert "$('print-btn').addEventListener('click', printAll);" in js
-    for view in ("charts", "features", "market", "sandbox", "journal",
+    for view in ("charts", "features", "market", "notify", "sandbox", "journal",
                  "notes", "analysis", "news", "calendar", "breadth"):
         assert f"'{view}'" in js[js.index("const PRINT_VIEWS"):js.index("function printDelay")]
     assert "@media print" in css
@@ -583,3 +583,23 @@ def test_alert_studio_lives_in_its_own_notify_tab():
     assert 'id="alert-studio"' not in features and 'id="alert-count"' not in features
     assert "if (name === 'notify') loadNotifyView();" in js
     assert "async function loadNotifyView()" in js
+
+
+def test_journal_analytics_and_market_insights_ui_wiring():
+    html = HTML.read_text(encoding="utf-8")
+    js = JS.read_text(encoding="utf-8")
+    for ident in (
+        "journal-tag", "journal-analytics-box", "journal-replay-box",
+        "journal-qa-input", "journal-qa-ask", "journal-qa-answer",
+        "snapshot-panel", "cross-asset-sessions", "cross-asset-load",
+        "cross-asset-chart", "cross-asset-stats",
+    ):
+        assert f'id="{ident}"' in html
+    for fn in ("journalAnalyticsLoad", "journalReplay", "journalQaAsk",
+               "loadSnapshot", "loadCrossAsset"):
+        assert fn in js
+    for route in ("/api/journal/analytics", "/api/journal/qa",
+                  "/api/journal/replay/", "/api/market/cross-asset",
+                  "/api/market/snapshot/"):
+        assert route in js
+

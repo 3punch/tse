@@ -1533,6 +1533,65 @@ async function loadArbitrage() {
   }
 }
 
+const FUND_REASON = {
+  no_forecast: 'اطلاعیه پیش بینی یافت نشد',
+  no_eps: 'عدد EPS در متن اطلاعیه یافت نشد',
+  loss_making: 'زیان ده',
+  no_price: 'قیمت روز در دسترس نیست',
+  unavailable: 'داده در دسترس نیست',
+};
+
+async function loadFundamentals() {
+  const panel = $('fund-table');
+  if (!panel) return;
+  $('fund-note').textContent = 'در حال خواندن کدال…';
+  $('fund-asof').textContent = '';
+  panel.innerHTML = '<p class="note">در حال بارگذاری…</p>';
+  try {
+    const d = await getJSON('/api/fundamentals');
+    const rows = d.items || [];
+    const withEps = rows.filter(x => x.eps != null).length;
+    $('fund-note').textContent = rows.length
+      ? withEps + ' از ' + rows.length + ' نماد EPS دارند'
+      : 'داده ای نیست';
+    $('fund-asof').textContent = (d.as_of ? 'تا ' + d.as_of : '') +
+      (d.stale ? ' · داده کهنه' : '') + (d.degraded ? ' · خطا در دریافت' : '');
+    if (!rows.length) {
+      panel.innerHTML = '<div class="empty">' + esc(d.empty_message || 'داده ای نیست.') + '</div>';
+      return;
+    }
+    panel.innerHTML = '<table><thead><tr>' +
+      '<th>نماد</th><th>EPS (ریال)</th><th>P/E پیش بینی</th><th>آخرین قیمت</th>' +
+      '<th>جلسه</th><th>اطلاعیه</th><th>وضعیت</th>' +
+      '</tr></thead><tbody>' + rows.map(x => {
+        const letter = x.letter || {};
+        const url = String(letter.url || '');
+        const href = url.startsWith('http') ? url : 'https://www.codal.ir' + url;
+        const link = url
+          ? '<a href="' + esc(href) + '" target="_blank" rel="noopener">' +
+            esc(letter.title || 'اطلاعیه') + '</a>'
+          : '—';
+        const status = x.reason ? (FUND_REASON[x.reason] || x.reason)
+          : (x.stale ? 'داده کهنه' : 'ثبت شده');
+        return '<tr><td>' + esc(x.symbol) +
+          '</td><td class="num" title="' + esc(x.eps_line || '') + '">' +
+          (x.eps == null ? '—' : fmt2(x.eps)) +
+          '</td><td class="num">' + (x.pe == null ? '—' : fmt2(x.pe)) +
+          '</td><td class="num">' + (x.close == null ? '—' : fmt(x.close)) +
+          '</td><td>' + esc(x.session || '—') +
+          '</td><td>' + link +
+          '</td><td>' + esc(status) + '</td></tr>';
+      }).join('') + '</tbody></table>' +
+      ((d.skipped && d.skipped.length)
+        ? '<p class="note">به علت محدودیت زمان، این نماد ها بررسی نشدند: ' +
+          esc(d.skipped.join('، ')) + '</p>' : '') +
+      (d.notice ? '<p class="note">' + esc(d.notice) + '</p>' : '');
+  } catch (e) {
+    $('fund-note').textContent = 'خطا';
+    panel.innerHTML = '<div class="err">' + esc(e.message) + '</div>';
+  }
+}
+
 async function loadScreener() {
   $('screener-msg').textContent = 'در حال محاسبه…';
   try {
@@ -1855,6 +1914,7 @@ function init() {
   $('overlay-bb').addEventListener('change', drawSymbolChart);
   $('market-load').addEventListener('click', loadMarketDetails);
   if ($('arb-refresh')) $('arb-refresh').addEventListener('click', loadArbitrage);
+  if ($('fund-refresh')) $('fund-refresh').addEventListener('click', loadFundamentals);
   $('market-symbol').addEventListener('change', loadMarketDetails);
   $('screener-run').addEventListener('click', loadScreener);
   $('watch-flow-run').addEventListener('click', loadWatchFlow);

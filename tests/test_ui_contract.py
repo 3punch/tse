@@ -478,7 +478,32 @@ def test_nav_order_matches_owner_request():
     html = HTML.read_text(encoding="utf-8")
     tabs = re.findall(r'<button data-view="([^"]+)"', html)
     assert tabs == ["charts", "features", "market", "sandbox", "journal", "notes",
-                    "analysis", "news", "calendar"]
+                    "analysis", "news", "calendar", "breadth"]
+
+
+def test_every_section_has_a_nav_button_and_vice_versa():
+    """A section without a button is a feature nobody can reach.
+
+    Regression net for the breadth view: `section-breadth` and
+    `loadBreadthView` stayed in place while the nav button was silently
+    dropped by a tab reorder, leaving a finished feature with no entrance.
+    The two sets must stay equal, in both directions.
+    """
+    html = HTML.read_text(encoding="utf-8")
+    buttons = set(re.findall(r'<button data-view="([^"]+)"', html))
+    sections = set(re.findall(r'<section class="dash-view[^"]*" id="section-([^"]+)"',
+                              html))
+    assert buttons == sections, (
+        f"sections without a button: {sorted(sections - buttons)}; "
+        f"buttons without a section: {sorted(buttons - sections)}")
+    # Each nav view must be wired inside openView, or the button only flips
+    # CSS. `sandbox` is the one static view (its editor ships in the HTML),
+    # so it is allowed to have no loader branch.
+    js = JS.read_text(encoding="utf-8")
+    body = js[js.index("function openView"):js.index("/* ---------------- analysis")]
+    for view in sorted(buttons - {"sandbox"}):
+        assert f"name === '{view}'" in body, (
+            f"openView does not handle the '{view}' view")
 
 
 def test_charts_is_the_default_view_and_loads_on_boot():
@@ -518,3 +543,18 @@ def test_print_button_prepares_every_tab():
     assert "#section-charts, #section-market" not in css
     assert ".print-chart-fig img" in css
     assert "canvas, #chart-tip { display: none !important; }" in css
+
+
+def test_fundamentals_card_is_wired_on_demand():
+    html = HTML.read_text(encoding="utf-8")
+    js = JS.read_text(encoding="utf-8")
+    for ident in ("fund-note", "fund-refresh", "fund-asof", "fund-table"):
+        assert f'id="{ident}"' in html
+    assert "async function loadFundamentals()" in js
+    assert "/api/fundamentals" in js
+    assert "FUND_REASON" in js
+    assert "$('fund-refresh').addEventListener('click', loadFundamentals)" in js
+    # Must stay on-demand (not auto-called from openView) to preserve fast first paint.
+    open_view = js[js.index("function openView"):js.index("/* ---------------- analysis")]
+    assert "loadFundamentals" not in open_view
+

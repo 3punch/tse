@@ -36,6 +36,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
+from statistics import median
 
 _FA = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
 
@@ -62,6 +63,24 @@ BAND_FLOOR = 0.10
 # admitting ordinary 6-10% moves. So the blind spot is reported as an
 # *unexplained candidate* for manual confirmation, never auto-adjusted.
 POSSIBLE_FLOOR = 0.06
+
+# Volume gate for the 6-10% "looks like a 12.5% increase" candidates.
+#
+# Measured on the store: 132 unexplained moves across 32 symbols, and most are
+# ordinary 6-10% down days that happen to sit on the 8/9 ratio. A restructuring
+# is announced and traded on abnormal volume; a routine slide is not. So the
+# candidate above is only raised when the session's volume is at least
+# VOL_MULT times the median of the VOL_REF_SESSIONS sessions before it.
+#
+# Three rules, stated so they can be argued with:
+#   * quiet volume  -> no candidate (the noise this gate exists to remove);
+#   * no volume data at all -> the candidate is KEPT, with vol_ratio = None.
+#     Hiding an unverifiable case is the failure mode this module exists to
+#     prevent, and a missing volume column must not silently mute a real raise;
+#   * splits are never gated. They are ratio-detected and volume is context.
+VOL_MULT = 2.0
+VOL_REF_SESSIONS = 20
+VOL_MIN_REF_SESSIONS = 5
 
 # The observed ratio is  close_t / close_{t-1}. That is NOT the split ratio on
 # its own: the price also moved inside its daily band on the adjustment day.
@@ -123,6 +142,9 @@ class Move:
     # The move left over after removing the split ratio. Always inside the
     # daily band, so it is context, not a second discovery.
     same_day_pct: float | None = None
+    # Session volume divided by the median of the sessions before it. None
+    # when no volume data was supplied — kept as "unverified", never as 0.
+    vol_ratio: float | None = None
 
     @property
     def is_split(self) -> bool:
@@ -155,6 +177,8 @@ class Move:
             "fraction": self.fraction,
             "implied_factor": self.implied_factor,
             "same_day_pct": self.same_day_pct,
+            "vol_ratio": (round(self.vol_ratio, 3)
+                          if self.vol_ratio is not None else None),
             "label_fa": self.label_fa,
         }
 
@@ -179,10 +203,20 @@ def _best_fraction(ratio: float) -> tuple[Fraction, float, float] | None:
     return best
 
 
-def classify(prev_close: float, close: float, session: str) -> Move | None:
-    """Read one close-to-close move. None when it cannot be a restructuring."""
+def classify(prev_close: float, close: float, session: str, *,
+             vol: float | None = None,
+             vol_ref: float | None = None) -> Move | None:
+    """Read one close-to-close move. None when it cannot be a restructuring.
+
+    `vol` / `vol_ref` gate only the 6-10% 8/9 candidates: a routine slide on
+    routine volume that happens to fit 8/9 is an ordinary down day, not a
+    raise candidate (see VOL_MULT). Splits are ratio-detected and never gated,
+    and a candidate with no volume data is kept and marked unverified.
+    """
     if not prev_close or not close or prev_close <= 0 or close <= 0:
         return None
+    vol_ratio = (float(vol) / float(vol_ref)
+                 if vol and vol_ref and vol_ref > 0 else None)
     ratio = close / prev_close
     change = abs(ratio - 1.0)
     if change < BAND_FLOOR:
@@ -190,12 +224,17 @@ def classify(prev_close: float, close: float, session: str) -> Move | None:
         if (change >= POSSIBLE_FLOOR and possible is not None
                 and possible[0] == Fraction(8, 9)
                 and abs(possible[2]) <= BAND + 1e-9):
+            if vol_ratio is not None and vol_ratio < VOL_MULT:
+                # An ordinary 6-10% down day on ordinary volume: the ratio
+                # fit is a coincidence, not a raise announcement.
+                return None
             # Surface it, but never divide by it: a 6.67% ordinary drop and a
             # 12.5% increase on a +5% day have the same two closes.
             return Move(
                 session=session, prev_close=prev_close, close=close,
                 ratio=ratio, kind="unexplained", fraction=None,
                 same_day_pct=round(possible[2] * 100, 2),
+                vol_ratio=vol_ratio,
                 label_fa="جهش ۶–۱۰٪ شبیه افزایش سرمایه ۱۲٫۵٪ — نیاز به تأیید اطلاعیه",
             )
         return None                     # inside the daily band: not a split
@@ -207,7 +246,7 @@ def classify(prev_close: float, close: float, session: str) -> Move | None:
         return Move(
             session=session, prev_close=prev_close, close=close, ratio=ratio,
             kind="split", fraction=f"{frac.numerator}/{frac.denominator}",
-            same_day_pct=round(implied_move * 100, 2),
+            same_day_pct=round(implied_move * 100, 2), vol_ratio=vol_ratio,
             label_fa=(f"افزایش سرمایه حدود {_fa(f'{PCT_BY_FRACTION[frac]:g}')}٪ "
                       f"({_fa(frac.numerator)} به {_fa(frac.denominator)} — "
                       f"حدود {_fa(f'{factor:g}')} برابر)"),
@@ -215,24 +254,41 @@ def classify(prev_close: float, close: float, session: str) -> Move | None:
 
     return Move(
         session=session, prev_close=prev_close, close=close, ratio=ratio,
-        kind="unexplained",
+        kind="unexplained", vol_ratio=vol_ratio,
         label_fa="جهش قیمت بدون نسبت ساده — نیاز به بررسی دستی",
     )
 
 
-def scan(closes: list[tuple[str, float]]) -> list[Move]:
+def scan(closes: list[tuple[str, float]],
+         vols: list[float | None] | None = None) -> list[Move]:
     """Every suspicious move in a (session, close) series, oldest first.
 
     `closes` must be in ascending session order. Returns both the splits and the
     unexplained moves: a caller that only renders splits is hiding the cases
     where this module could not decide, which is the failure mode it exists to
     avoid.
+
+    `vols`, when given, must be the same length as `closes` (parallel
+    sessions): it gates only the 6-10% 8/9 candidates, using the median of the
+    up-to-VOL_REF_SESSIONS sessions before each move as the reference. A
+    mismatched list is a programming error and raises.
     """
+    if vols is not None and len(vols) != len(closes):
+        raise ValueError(
+            f"vols ({len(vols)}) must align with closes ({len(closes)})")
     out: list[Move] = []
-    for (prev_s, prev_c), (s, c) in zip(closes, closes[1:]):
+    for i, ((prev_s, prev_c), (s, c)) in enumerate(
+            zip(closes, closes[1:]), start=1):
         if not prev_s or not s:
             continue
-        move = classify(prev_c, c, s)
+        vol = vol_ref = None
+        if vols is not None:
+            vol = vols[i]
+            prior = [v for v in vols[max(0, i - VOL_REF_SESSIONS):i]
+                     if v is not None and v > 0]
+            if len(prior) >= VOL_MIN_REF_SESSIONS:
+                vol_ref = median(prior)
+        move = classify(prev_c, c, s, vol=vol, vol_ref=vol_ref)
         if move is not None:
             out.append(move)
     return out

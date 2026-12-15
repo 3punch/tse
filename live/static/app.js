@@ -1132,6 +1132,15 @@ async function analyzeThisHeadline(btn, after) {
     if (!d.ok) throw new Error(d.error || 'تحلیل ممکن نشد');
     if (after) await after();
     else await loadGlobalNews();
+    // An analysis with no impact is still a completed analysis. After the
+    // refresh the old button is gone, so find the new one by its headline id.
+    if (!(d.impacts || []).length) {
+      const refreshed = [...document.querySelectorAll('.impact-one')].find(
+        x => x.dataset.channel === channel && x.dataset.messageId === messageId);
+      const target = refreshed || btn;
+      target.textContent = 'تحلیل شد · بی اثر';
+      target.title = 'این خبر بررسی شد و اثر قابل نمایشی برای نماد ها نداشت';
+    }
   } catch (e) {
     btn.disabled = false; btn.textContent = 'خطا: ' + e.message;
   }

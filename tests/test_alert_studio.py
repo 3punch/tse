@@ -139,3 +139,56 @@ def test_api_compile_add_test_evaluate_and_notifications(client):
     assert client.get("/api/alert-studio/notifications").json()["summary"]["unread"] == 0
     assert client.delete(f"/api/alert-studio/rules/{rid}").status_code == 200
     assert client.delete(f"/api/alert-studio/rules/{rid}").status_code == 404
+
+
+def test_persian_separators_and_day_count_do_not_corrupt_price():
+    r1 = S.fallback_parse("اگر قیمت فولاد بالای ۵٬۰۰۰ رفت خبرم کن", UNI)
+    assert r1["status"] == "ok"
+    assert r1["rule"]["when"]["all"][0]["value"] == 5000.0
+
+    r2 = S.fallback_parse("اگر وبملت ۵٫۵ درصد افت کرد خبرم کن", UNI)
+    assert r2["status"] == "ok"
+    assert r2["rule"]["when"]["all"][0]["value"] == -5.5
+
+    r3 = S.fallback_parse("فولاد در ۵ روز اخیر قیمتش بالای ۶۰۰۰ بود خبرم کن", UNI)
+    assert r3["status"] == "ok"
+    assert r3["rule"]["when"]["all"][0]["value"] == 6000.0
+
+
+def test_multi_condition_and_or_and_new_triggers():
+    r_or = S.fallback_parse(
+        "اگر قیمت فولاد بالای ۵۰۰۰ رفت یا RSI فولاد زیر ۳۰ شد خبرم کن", UNI)
+    assert r_or["status"] == "ok"
+    mode, conds = S.rule_conditions(r_or["rule"])
+    assert mode == "any" and len(conds) == 2
+
+    # Only RSI matches -> OR should still fire
+    snaps = {"فولاد": {"close": 4200, "rsi14": 25.0}}
+    assert S.evaluate_rule(r_or["rule"], snapshots=snaps, today_jalali="1405-09-20")[0] is True
+
+    # AND rule with codal_recent + volume_ratio (indicator)
+    r_and = S.fallback_parse(
+        "اگر اطلاعیه کدال جدید برای فولاد آمد و حجم ۲ برابر شد خبرم کن", UNI)
+    assert r_and["status"] == "ok"
+    mode2, conds2 = S.rule_conditions(r_and["rule"])
+    assert mode2 == "all"
+    assert {c["type"] for c in conds2} == {"codal_recent", "indicator"}
+    assert any(c.get("name") == "volume_ratio20" and c.get("value") == 2.0 for c in conds2)
+    assert S.evaluate_rule(
+        r_and["rule"], snapshots={"فولاد": {"codal_recent_days": 1, "volume_ratio20": 2.4}},
+        today_jalali="1405-09-20",
+    )[0] is True
+    assert S.evaluate_rule(
+        r_and["rule"], snapshots={"فولاد": {"codal_recent_days": 10, "volume_ratio20": 2.4}},
+        today_jalali="1405-09-20",
+    )[0] is False
+
+    # journal_broken trigger
+    r_jb = S.fallback_parse("اگر شرط خروج ژورنال فولاد نقض شد خبرم کن", UNI)
+    assert r_jb["status"] == "ok"
+    assert r_jb["rule"]["when"]["all"][0]["type"] == "journal_broken"
+    assert S.evaluate_rule(
+        r_jb["rule"], snapshots={"فولاد": {"journal_broken": 1}},
+        today_jalali="1405-09-20",
+    )[0] is True
+

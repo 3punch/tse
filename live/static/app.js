@@ -148,7 +148,7 @@ function openView(name, preferSymbol) {
   if (name === 'charts') { loadSymbolsList(); loadOverview(); }
   if (name === 'market') {
     loadMarketSymbols(preferSymbol); loadMarketStatus(); loadScreener(); loadHeatmap();
-    loadArbitrage(); loadIndex();
+    loadArbitrage(); loadIndex(); loadCrossAsset();
   }
   if (name === 'analysis') loadVisual();
   if (name === 'news') loadGlobalNews();
@@ -1271,6 +1271,7 @@ async function loadMarketDetails() {
     get('/api/symbols/' + encodeURIComponent(sym) + '?candles=5')
       .then(detail => renderSymbolNews(detail, $('market-news'), $('market-news-note')))
       .catch(e => { if ($('market-news-note')) $('market-news-note').textContent = e.message; });
+    loadSnapshot(sym);
     const [flow, book, holders] = await Promise.all([
       get('/api/bourse/flow?symbol=' + encodeURIComponent(sym) + '&days=5'),
       get('/api/bourse/book?symbol=' + encodeURIComponent(sym)),
@@ -1534,6 +1535,110 @@ async function loadArbitrage() {
   }
 }
 
+async function loadSnapshot(sym) {
+  const panel = $('snapshot-panel');
+  const note = $('snapshot-note');
+  if (!panel || !sym) return;
+  if (note) note.textContent = 'در حال محاسبه…';
+  try {
+    const d = await getJSON('/api/market/snapshot/' + encodeURIComponent(sym));
+    if (note) note.textContent = (d.sector ? d.sector + ' · ' : '') + 'تا ' + (d.as_of || '—');
+    const axes = d.axes || [];
+    // Simple SVG pentagon radar + transparent numeric axis bars
+    const cx = 110, cy = 105, rMax = 76;
+    const pts = axes.map((a, i) => {
+      const ang = (-Math.PI / 2) + (2 * Math.PI * i / Math.max(1, axes.length));
+      const val = a.score == null ? 0 : Math.max(5, Math.min(100, a.score));
+      const rr = rMax * (val / 100);
+      return [cx + rr * Math.cos(ang), cy + rr * Math.sin(ang),
+              cx + (rMax + 16) * Math.cos(ang), cy + (rMax + 14) * Math.sin(ang), a];
+    });
+    const grid = [0.33, 0.66, 1.0].map(f => {
+      const ring = axes.map((_, i) => {
+        const ang = (-Math.PI / 2) + (2 * Math.PI * i / Math.max(1, axes.length));
+        return (cx + rMax * f * Math.cos(ang)).toFixed(1) + ',' + (cy + rMax * f * Math.sin(ang)).toFixed(1);
+      }).join(' ');
+      return '<polygon points="' + ring + '" fill="none" stroke="rgba(148,163,184,.22)" stroke-width="1"/>';
+    }).join('');
+    const poly = pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+    const svg = '<svg viewBox="0 0 220 210" style="width:210px;max-width:100%;height:auto;display:block;margin:0 auto">' +
+      grid + '<polygon points="' + poly + '" fill="rgba(111,146,245,.25)" stroke="#6f92f5" stroke-width="2"/>' +
+      pts.map(p => '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3" fill="#42c6b0"/>').join('') +
+      '</svg>';
+    const bars = axes.map(a =>
+      '<div style="margin-bottom:8px">' +
+        '<div style="display:flex;justify-content:space-between;font-size:12px"><b>' + esc(a.label) + '</b>' +
+        '<span>' + (a.score == null ? 'نامشخص' : fmt2(a.score) + ' / ۱۰۰') + '</span></div>' +
+        '<div style="height:6px;background:rgba(148,163,184,.18);border-radius:4px;overflow:hidden;margin:3px 0">' +
+          '<div style="height:100%;width:' + (a.score == null ? 0 : a.score) + '%;background:#6f92f5"></div></div>' +
+        '<div class="note">' + esc(a.detail || '') + '</div>' +
+      '</div>'
+    ).join('');
+    panel.innerHTML = '<div class="dash-grid" style="align-items:center">' +
+      '<div>' + svg + '</div><div>' + bars + '</div></div>' +
+      '<p class="note">' + esc(d.notice || '') + '</p>';
+  } catch (e) {
+    if (note) note.textContent = 'داده نیست';
+    panel.innerHTML = '<p class="note">' + esc(e.message) + '</p>';
+  }
+}
+
+async function loadCrossAsset() {
+  const chart = $('cross-asset-chart');
+  const stats = $('cross-asset-stats');
+  if (!chart) return;
+  const sess = ($('cross-asset-sessions') || {}).value || '120';
+  if ($('cross-asset-note')) $('cross-asset-note').textContent = 'در حال محاسبه…';
+  try {
+    const d = await getJSON('/api/market/cross-asset?sessions=' + encodeURIComponent(sess));
+    const series = d.series || [];
+    if ($('cross-asset-coin')) {
+      const cp = d.coin_premium;
+      $('cross-asset-coin').textContent = cp
+        ? 'حباب سکه (' + cp.date + '): ' + fmt2(cp.premium_pct) + '٪'
+        : '';
+    }
+    if (!series.length || !(d.dates || []).length) {
+      chart.innerHTML = '<div class="empty">' + esc(d.notice || 'داده ای نیست') + '</div>';
+      if (stats) stats.innerHTML = '';
+      return;
+    }
+    if ($('cross-asset-note')) $('cross-asset-note').textContent = (d.from || '') + ' تا ' + (d.to || '');
+    const allVals = series.flatMap(s => (s.values || []).filter(v => v != null));
+    let lo = Math.min.apply(null, allVals), hi = Math.max.apply(null, allVals);
+    if (lo === hi) { lo -= 5; hi += 5; }
+    const W = 680, H = 210, pad = 22, n = d.dates.length;
+    const xAt = i => pad + (i / Math.max(1, n - 1)) * (W - 2 * pad);
+    const yAt = v => H - pad - ((v - lo) / (hi - lo)) * (H - 2 * pad);
+    const paths = series.map(s => {
+      let path = '';
+      (s.values || []).forEach((v, i) => {
+        if (v == null) return;
+        path += (path ? ' L' : 'M') + xAt(i).toFixed(1) + ',' + yAt(v).toFixed(1);
+      });
+      return '<path d="' + path + '" fill="none" stroke="' + esc(s.color || '#6f92f5') + '" stroke-width="2"/>';
+    }).join('');
+    const baseLine = yAt(100).toFixed(1);
+    chart.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto">' +
+      '<line x1="' + pad + '" y1="' + baseLine + '" x2="' + (W - pad) + '" y2="' + baseLine + '" stroke="rgba(148,163,184,.3)" stroke-dasharray="4 4"/>' +
+      paths + '</svg>';
+    if (stats) {
+      stats.innerHTML = '<table><thead><tr><th>دارایی</th><th>بازده بازه</th><th>بیشترین افت</th><th>مقدار نرمال</th></tr></thead><tbody>' +
+        series.map(s =>
+          '<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px;background:' +
+          esc(s.color || '#6f92f5') + '"></span>' + esc(s.label) +
+          '</td><td class="num ' + (s.return_pct > 0 ? 'up' : s.return_pct < 0 ? 'down' : '') + '">' +
+          (s.return_pct >= 0 ? '+' : '') + fmt2(s.return_pct) + '٪' +
+          '</td><td class="num">' + (s.max_drawdown_pct == null ? '—' : fmt2(s.max_drawdown_pct) + '٪') +
+          '</td><td class="num">' + fmt2(s.last_norm) + '</td></tr>'
+        ).join('') + '</tbody></table><p class="note">' + esc(d.notice || '') + '</p>';
+    }
+  } catch (e) {
+    if ($('cross-asset-note')) $('cross-asset-note').textContent = 'خطا';
+    chart.innerHTML = '<div class="err">' + esc(e.message) + '</div>';
+  }
+}
+
 const FUND_REASON = {
   no_forecast: 'اطلاعیه پیش بینی یافت نشد',
   no_eps: 'عدد EPS در متن اطلاعیه یافت نشد',
@@ -1562,8 +1667,8 @@ async function loadFundamentals() {
       return;
     }
     panel.innerHTML = '<table><thead><tr>' +
-      '<th>نماد</th><th>EPS (ریال)</th><th>P/E پیش بینی</th><th>آخرین قیمت</th>' +
-      '<th>جلسه</th><th>اطلاعیه</th><th>وضعیت</th>' +
+      '<th>نماد</th><th>صنعت</th><th>EPS (ریال)</th><th>P/E پیش بینی</th><th>نسبت به صنعت</th>' +
+      '<th>رتبه ۱ ساله P/E</th><th>آخرین قیمت</th><th>جلسه</th><th>اطلاعیه</th><th>وضعیت</th>' +
       '</tr></thead><tbody>' + rows.map(x => {
         const letter = x.letter || {};
         const url = String(letter.url || '');
@@ -1574,10 +1679,20 @@ async function loadFundamentals() {
           : '—';
         const status = x.reason ? (FUND_REASON[x.reason] || x.reason)
           : (x.stale ? 'داده کهنه' : 'ثبت شده');
+        const peerTxt = x.sector_median_pe != null
+          ? 'میانه ' + fmt2(x.sector_median_pe) +
+            (x.vs_sector_pe_pct != null ? ' (' + (x.vs_sector_pe_pct >= 0 ? '+' : '') + fmt2(x.vs_sector_pe_pct) + '٪)' : '')
+          : '—';
+        const histTxt = x.pe_hist_rank_pct != null
+          ? fmt2(x.pe_hist_rank_pct) + '٪ (' + fmt2(x.pe_hist_min) + ' تا ' + fmt2(x.pe_hist_max) + ')'
+          : '—';
         return '<tr><td>' + esc(x.symbol) +
+          '</td><td>' + esc(x.sector || '—') +
           '</td><td class="num" title="' + esc(x.eps_line || '') + '">' +
           (x.eps == null ? '—' : fmt2(x.eps)) +
           '</td><td class="num">' + (x.pe == null ? '—' : fmt2(x.pe)) +
+          '</td><td class="num">' + esc(peerTxt) +
+          '</td><td class="num">' + esc(histTxt) +
           '</td><td class="num">' + (x.close == null ? '—' : fmt(x.close)) +
           '</td><td>' + esc(x.session || '—') +
           '</td><td>' + link +
@@ -1916,6 +2031,9 @@ function init() {
   $('market-load').addEventListener('click', loadMarketDetails);
   if ($('arb-refresh')) $('arb-refresh').addEventListener('click', loadArbitrage);
   if ($('fund-refresh')) $('fund-refresh').addEventListener('click', loadFundamentals);
+  if ($('cross-asset-load')) $('cross-asset-load').addEventListener('click', loadCrossAsset);
+  if ($('cross-asset-sessions')) $('cross-asset-sessions').addEventListener('change', loadCrossAsset);
+  if ($('journal-qa-ask')) $('journal-qa-ask').addEventListener('click', journalQaAsk);
   $('market-symbol').addEventListener('change', loadMarketDetails);
   $('screener-run').addEventListener('click', loadScreener);
   $('watch-flow-run').addEventListener('click', loadWatchFlow);
@@ -2552,7 +2670,7 @@ async function studioPoll() {
     if (item) notifMarkOne(item.dataset.notifRead);
   });
   notifLoad();
-  studioPoll();
+  setTimeout(studioPoll, 3500);
   setInterval(studioPoll, 45000);
 })();
 
@@ -2561,7 +2679,7 @@ async function studioPoll() {
    Paper only. Nothing here calls a broker or writes an order.
    ====================================================================== */
 
-const JRN = { actions: {}, loaded: false };
+const JRN = { actions: {}, tags: {}, loaded: false };
 
 function journalEsc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g,
@@ -2635,17 +2753,23 @@ function journalRenderItems(items) {
     return;
   }
   const statusFa = { open: 'باز', resolved: 'حل شده', unresolvable: 'قابل حل نیست' };
-  box.innerHTML = '<table><thead><tr><th>تاریخ</th><th>نماد</th><th>نوع</th>' +
-    '<th>دلیل</th><th>ورود</th><th>خروج</th><th>بازده</th><th>نسبت به طلا</th>' +
+  box.innerHTML = '<table><thead><tr><th>تاریخ</th><th>نماد</th><th>نوع</th><th>انضباط</th>' +
+    '<th>دلیل</th><th>ورود</th><th>خروج</th><th>بازده</th><th>MAE / MFE</th><th>نسبت به طلا</th>' +
     '<th>وضعیت</th><th></th></tr></thead><tbody>' +
-    items.map(it => '<tr>' +
+    items.map(it => {
+      const tag = it.discipline_tag || 'planned';
+      const maeTxt = it.mae_pct == null ? '—' : journalPct(it.mae_pct, 1);
+      const mfeTxt = it.mfe_pct == null ? '—' : journalPct(it.mfe_pct, 1);
+      return '<tr>' +
       '<td>' + journalEsc((it.decided_at || '').slice(0, 10)) + '</td>' +
       '<td>' + journalEsc(it.symbol) + '</td>' +
       '<td>' + journalEsc(JRN.actions[it.action] || it.action) + '</td>' +
+      '<td>' + journalEsc(JRN.tags[tag] || tag) + '</td>' +
       '<td class="reason">' + journalEsc(it.reason) + '</td>' +
       '<td class="num">' + (it.entry_price == null ? '—' : fmt(it.entry_price)) + '</td>' +
       '<td class="num">' + (it.exit_price == null ? '—' : fmt(it.exit_price)) + '</td>' +
       '<td class="num">' + journalPct(it.return_pct) + '</td>' +
+      '<td class="num">' + maeTxt + ' / ' + mfeTxt + '</td>' +
       '<td class="num ' + (it.excess_pct == null ? '' : (it.excess_pct > 0 ? 'pos' : 'neg')) + '">' +
         journalPct(it.excess_pct) +
         // A capital increase inside the window changes the share count. The
@@ -2659,9 +2783,17 @@ function journalRenderItems(items) {
         '</td>' +
       '<td>' + journalEsc(statusFa[it.status] || it.status) +
         (it.condition_broken ? '<br><span class="note">شرط خروج نقض شد</span>' : '') + '</td>' +
-      '<td><button class="btn btn-sm" data-del-journal="' + journalEsc(it.id) + '">حذف</button></td>' +
-      '</tr>').join('') + '</tbody></table>' +
+      '<td>' +
+        (it.status === 'resolved'
+          ? '<button class="btn btn-sm" data-replay-journal="' + journalEsc(it.id) + '">بازپخش</button> '
+          : '') +
+        '<button class="btn btn-sm" data-del-journal="' + journalEsc(it.id) + '">حذف</button></td>' +
+      '</tr>';
+    }).join('') + '</tbody></table>' +
     '<p class="note">بازده نسبت به طلا سنجیده می شود. سودی که از طلا عقب بماند اینجا باخت است.</p>';
+  box.querySelectorAll('[data-replay-journal]').forEach(b => {
+    b.onclick = () => journalReplay(b.dataset.replayJournal);
+  });
   box.querySelectorAll('[data-del-journal]').forEach(b => {
     b.onclick = async () => {
       try {
@@ -2673,10 +2805,110 @@ function journalRenderItems(items) {
   });
 }
 
+async function journalAnalyticsLoad() {
+  const box = $('journal-analytics-box');
+  if (!box) return;
+  try {
+    const d = await getJSON('/api/journal/analytics');
+    const tilt = d.tiltmeter || {};
+    const wi = d.what_if || {};
+    const cf = d.coin_flip || {};
+    const ex = d.excursion || {};
+    if ($('journal-tilt-badge')) {
+      $('journal-tilt-badge').textContent = (tilt.label || '') +
+        (tilt.score != null ? ' · ' + fmt2(tilt.score) + '٪' : '');
+    }
+    const rows = [
+      ['امتیاز انضباط', tilt.score != null ? fmt2(tilt.score) + '٪ (' + (tilt.label || '') + ')' : '—'],
+      ['میانگین MAE / MFE', (ex.mean_mae_pct != null ? journalPct(ex.mean_mae_pct) : '—') + ' / ' + (ex.mean_mfe_pct != null ? journalPct(ex.mean_mfe_pct) : '—')],
+      ['What-If (حذف تصمیم های خارج از برنامه)', wi.delta_excess_pct != null ? journalPct(wi.disciplined_mean_excess_pct) + ' (تفاوت: ' + journalPct(wi.delta_excess_pct) + ')' : 'داده کافی نیست'],
+      ['آزمون شانس (ورود تصادفی)', cf.ready ? ('میانگین تصادفی ' + journalPct(cf.random_mean_excess_pct) + ' · صدک شما: ' + fmt2(cf.percentile) + '٪') : (cf.message || 'داده کافی نیست')],
+    ];
+    const tagRows = (tilt.by_tag || []).map(t =>
+      '<tr><td>' + journalEsc(t.label) + '</td><td class="num">' + t.count + '</td>' +
+      '<td class="num">' + journalPct(t.mean_return_pct) + '</td>' +
+      '<td class="num">' + journalPct(t.mean_excess_pct) + '</td></tr>'
+    ).join('');
+    box.innerHTML = '<table class="kv"><tbody>' +
+      rows.map(r => '<tr><th>' + journalEsc(r[0]) + '</th><td class="num">' + journalEsc(r[1]) + '</td></tr>').join('') +
+      '</tbody></table>' +
+      (tagRows ? '<table style="margin-top:10px"><thead><tr><th>برچسب</th><th>تعداد</th><th>بازده</th><th>نسبت به طلا</th></tr></thead><tbody>' + tagRows + '</tbody></table>' : '') +
+      '<p class="note">' + journalEsc(cf.message || d.notice || '') + '</p>';
+  } catch (e) {
+    box.innerHTML = '<p class="note">تحلیل انضباط خوانده نشد.</p>';
+  }
+}
+
+async function journalReplay(id) {
+  const box = $('journal-replay-box');
+  if (!box || !id) return;
+  box.innerHTML = '<p class="note">در حال بارگذاری بازپخش…</p>';
+  try {
+    const d = await getJSON('/api/journal/replay/' + encodeURIComponent(id));
+    if (!d.ok || !(d.bars || []).length) {
+      box.innerHTML = '<p class="note">' + journalEsc(d.error || 'داده ای نیست') + '</p>';
+      return;
+    }
+    const en = d.entry || {};
+    const bars = d.bars || [];
+    if ($('journal-replay-note')) {
+      $('journal-replay-note').textContent = (en.symbol || '') + ' · ' + (en.entry_session || '') + ' تا ' + (en.exit_session || '');
+    }
+    const vals = bars.map(b => b.close);
+    if (en.exit_condition != null) vals.push(Number(en.exit_condition));
+    let lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    if (lo === hi) { lo -= 1; hi += 1; }
+    const W = 680, H = 200, pad = 22, n = bars.length;
+    const xAt = i => pad + (i / Math.max(1, n - 1)) * (W - 2 * pad);
+    const yAt = v => H - pad - ((v - lo) / (hi - lo)) * (H - 2 * pad);
+    const line = bars.map((b, i) => (i === 0 ? 'M' : 'L') + xAt(i).toFixed(1) + ',' + yAt(b.close).toFixed(1)).join(' ');
+    const iEntry = bars.findIndex(b => b.session === en.entry_session);
+    const iExit = bars.findIndex(b => b.session === en.exit_session);
+    const condLine = en.exit_condition != null
+      ? '<line x1="' + pad + '" y1="' + yAt(en.exit_condition).toFixed(1) + '" x2="' + (W - pad) + '" y2="' + yAt(en.exit_condition).toFixed(1) + '" stroke="#e05252" stroke-dasharray="4 4"/>'
+      : '';
+    const dot = (idx, color) => idx >= 0
+      ? '<circle cx="' + xAt(idx).toFixed(1) + '" cy="' + yAt(bars[idx].close).toFixed(1) + '" r="5" fill="' + color + '"/>'
+      : '';
+    const evs = (d.events || []).map(ev =>
+      '<li><b>' + journalEsc(ev.date) + '</b> — ' + journalEsc(ev.title) + '</li>'
+    ).join('');
+    box.innerHTML =
+      '<div class="note"><b>دلیل:</b> ' + journalEsc(en.reason || '') +
+      ' · <b>تگ:</b> ' + journalEsc(en.discipline_label || '') +
+      ' · <b>MAE:</b> ' + journalPct(en.mae_pct) +
+      ' · <b>MFE:</b> ' + journalPct(en.mfe_pct) + '</div>' +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;margin-top:8px">' +
+      condLine + '<path d="' + line + '" fill="none" stroke="#6f92f5" stroke-width="2"/>' +
+      dot(iEntry, '#42c6b0') + dot(iExit, '#e0a91b') + '</svg>' +
+      (evs ? '<ul class="note" style="margin-top:6px">' + evs + '</ul>' : '<p class="note">رویداد خبری هم زمانی ثبت نشده است.</p>');
+  } catch (e) {
+    box.innerHTML = '<p class="note">' + journalEsc(e.message) + '</p>';
+  }
+}
+
+async function journalQaAsk() {
+  const input = $('journal-qa-input');
+  const box = $('journal-qa-answer');
+  const eng = $('journal-qa-engine');
+  if (!input || !box) return;
+  const q = input.value.trim();
+  if (!q) { box.innerHTML = '<p class="note">سؤال را بنویس.</p>'; return; }
+  box.innerHTML = '<p class="note">در حال بررسی ژورنال…</p>';
+  try {
+    const d = await postJson('/api/journal/qa', { question: q });
+    if (eng) eng.textContent = d.engine === 'llm' ? 'مدل محلی' : 'تحلیل قطعی';
+    box.innerHTML = '<div style="white-space:pre-line">' + journalEsc(d.answer || '') + '</div>';
+  } catch (e) {
+    box.innerHTML = '<p class="note">' + journalEsc(e.message) + '</p>';
+  }
+}
+
 async function journalLoad() {
   try {
     const d = await getJSON('/api/journal');
     JRN.actions = d.actions || {};
+    JRN.tags = d.discipline_tags || {};
     JRN.loaded = true;
     journalRenderSummary(d.summary);
     journalRenderItems(d.items);
@@ -2688,6 +2920,7 @@ async function journalLoad() {
     }
     const nt = $('journal-notice-text');
     if (nt && d.notice) nt.textContent = d.notice;
+    journalAnalyticsLoad();
   } catch (e) {
     const box = $('journal-items');
     if (box) box.innerHTML = '<p class="note">ژورنال خوانده نشد.</p>';
@@ -2701,7 +2934,8 @@ async function journalSave() {
     symbol: $('journal-symbol').value,
     action: action,
     reason: $('journal-reason').value,
-    horizon_sessions: Number($('journal-horizon').value)
+    horizon_sessions: Number($('journal-horizon').value),
+    discipline_tag: ($('journal-tag') || {}).value || 'planned'
   };
   if (action === 'buy_paper') {
     const v = parseFloat($('journal-exit').value);

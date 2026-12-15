@@ -185,18 +185,34 @@ def validate_condition(raw: dict, universe: Iterable[str]) -> dict:
             raise AlertStudioError("آستانهٔ الگو باید بین ۰ و ۱ باشد")
         return {"type": "pattern", "symbol": symbol, "name": name,
                 "op": _op(raw.get("op") or p["op"]), "value": value}
+    if ctype == "codal_recent":
+        days = int(_finite(raw.get("days", 7), "تعداد روز کدال"))
+        if not 1 <= days <= 30:
+            raise AlertStudioError("بازهٔ کدال باید بین ۱ تا ۳۰ روز باشد")
+        return {"type": "codal_recent", "symbol": symbol, "days": days}
+    if ctype == "journal_broken":
+        return {"type": "journal_broken", "symbol": symbol}
     raise AlertStudioError("نوع شرط پشتیبانی نمی‌شود")
+
+
+def _extract_when(when: Any) -> tuple[str, list[Any] | None]:
+    if isinstance(when, dict):
+        if "any" in when and isinstance(when.get("any"), list):
+            return "any", when.get("any")
+        return "all", when.get("all")
+    return "all", when if isinstance(when, list) else None
+
+
+def rule_conditions(rule: dict) -> tuple[str, list[dict]]:
+    mode, conds = _extract_when(rule.get("when"))
+    return mode, list(conds or [])
 
 
 def validate_rule(raw: dict, universe: Iterable[str], *,
                   user_id: str = "local") -> dict:
     if not isinstance(raw, dict):
         raise AlertStudioError("قاعده باید یک شیء باشد")
-    when = raw.get("when")
-    if isinstance(when, dict):
-        conds = when.get("all")
-    else:
-        conds = when
+    mode, conds = _extract_when(raw.get("when"))
     if not isinstance(conds, list) or not conds:
         raise AlertStudioError("قاعده باید حداقل یک شرط داشته باشد")
     if len(conds) > MAX_CONDITIONS:
@@ -216,7 +232,7 @@ def validate_rule(raw: dict, universe: Iterable[str], *,
         "name": str(raw.get("name") or "هشدار هوشمند").strip()[:120],
         "text": str(raw.get("text") or "").strip()[:1000],
         "enabled": bool(raw.get("enabled", True)),
-        "when": {"all": clean},
+        "when": {mode: clean},
         "cooldown_h": cooldown,
         "created_at": str(raw.get("created_at") or now),
         "updated_at": now,
@@ -247,12 +263,17 @@ def describe_condition(cond: dict) -> str:
     if ctype == "pattern":
         return (f"{PATTERNS[cond['name']]['label']} برای {sym} "
                 f"برقرار باشد ({OPS[cond['op']]} {_n(cond['value'])})")
+    if ctype == "codal_recent":
+        return f"اطلاعیه کدال جدید برای {sym} در {cond['days']} روز اخیر آمده باشد"
+    if ctype == "journal_broken":
+        return f"شرط خروج ژورنال برای {sym} نقض شده باشد"
     return str(cond)
 
 
 def describe_rule(rule: dict) -> str:
-    conds = (rule.get("when") or {}).get("all") or []
-    return " و ".join(describe_condition(c) for c in conds)
+    mode, conds = rule_conditions(rule)
+    joiner = " یا " if mode == "any" else " و "
+    return joiner.join(describe_condition(c) for c in conds)
 
 
 def summarize_rule(rule: dict) -> str:
@@ -269,6 +290,7 @@ _FA_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567
 def normalize_text(text: str) -> str:
     s = str(text or "").translate(_FA_DIGITS)
     s = s.replace("ي", "ی").replace("ك", "ک").replace("\u200c", " ")
+    s = s.replace("\u066c", "").replace("\u066b", ".")
     return re.sub(r"\s+", " ", s).strip()
 
 
@@ -302,6 +324,123 @@ def _today_jalali_default() -> str:
         return date.today().isoformat()
 
 
+def _parse_clause(clause: str, fallback_symbol: str | None,
+                  universe: Iterable[str], today_jalali: str) -> list[dict]:
+    """Extract all recognized conditions inside one clause."""
+    s = clause
+    symbol = _find_symbol(s, universe) or fallback_symbol
+    conds: list[dict] = []
+    # Mask matched spans so later checks (especially price) never grab an
+    # RSI threshold, day count, or percentage number by mistake.
+    rest = s
+
+    # calendar date: 1405-09-24 or 1405/09/24
+    m = re.search(r"(1[34]\d{2})[\/\-](\d{1,2})[\/\-](\d{1,2})", rest)
+    if m:
+        conds.append({"type": "calendar",
+                      "date": f"{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"})
+        rest = rest[:m.start()] + " " + rest[m.end():]
+    elif "امروز" in rest and ("تاریخ" in rest or "روز" in rest):
+        conds.append({"type": "calendar", "date": today_jalali})
+
+    # Codal recent notice
+    if symbol and "کدال" in rest:
+        dm = re.search(r"(\d+)\s*روز", rest)
+        days = int(dm.group(1)) if dm else 7
+        days = max(1, min(days, 30))
+        conds.append({"type": "codal_recent", "symbol": symbol, "days": days})
+        if dm:
+            rest = rest[:dm.start()] + " " + rest[dm.end():]
+
+    # Journal exit condition broken
+    if symbol and "شرط خروج" in rest:
+        conds.append({"type": "journal_broken", "symbol": symbol})
+
+    # RSI
+    if symbol and re.search(r"\brsi\b|آر\s*اس\s*آی", rest, re.I):
+        m = re.search(r"(?:rsi|آر\s*اس\s*آی)[^\d]{0,20}(\d+(?:[.,]\d+)?)", rest, re.I)
+        if m:
+            val = _number(m.group(1))
+            window = rest[max(0, m.start() - 10):m.end() + 20]
+            below = bool(re.search(r"زیر|کمتر|پایین|<=|≤", window))
+            op = "<=" if below else ">="
+            if val is not None:
+                conds.append({"type": "indicator", "symbol": symbol,
+                              "name": "rsi14", "op": op, "value": val})
+                rest = rest[:m.start()] + " " + rest[m.end():]
+
+    # drawdown from high
+    if symbol and "افت" in rest and ("سقف" in rest or "بالاترین" in rest):
+        m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:درصد|٪|%)", rest)
+        if m:
+            val = _number(m.group(1))
+            if val is not None:
+                conds.append({"type": "indicator", "symbol": symbol,
+                              "name": "drawdown", "op": ">=", "value": val})
+                rest = rest[:m.start()] + " " + rest[m.end():]
+
+    # volume ratio
+    if symbol and "حجم" in rest and "برابر" in rest:
+        m = re.search(r"(\d+(?:[.,]\d+)?)\s*برابر", rest)
+        if m:
+            val = _number(m.group(1))
+            if val is not None:
+                conds.append({"type": "indicator", "symbol": symbol,
+                              "name": "volume_ratio20", "op": ">=", "value": val})
+                rest = rest[:m.start()] + " " + rest[m.end():]
+
+    # percent change
+    if symbol and re.search(r"درصد|٪|%", rest):
+        m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:درصد|٪|%)", rest)
+        if m:
+            val = _number(m.group(1))
+            if val is not None:
+                period = "1d"
+                pm = re.search(r"(5|20)\s*روز|(پنج|بیست)\s*روز", rest)
+                if pm:
+                    period = "5d" if (pm.group(1) == "5" or pm.group(2) == "پنج") else "20d"
+                    rest = rest[:pm.start()] + " " + rest[pm.end():]
+                if re.search(r"افت|کاهش|پایین|منفی", rest):
+                    conds.append({"type": "change_pct", "symbol": symbol,
+                                  "period": period, "op": "<=", "value": -abs(val)})
+                    rest = rest[:m.start()] + " " + rest[m.end():]
+                elif re.search(r"رشد|افزایش|بالا|مثبت", rest):
+                    conds.append({"type": "change_pct", "symbol": symbol,
+                                  "period": period, "op": ">=", "value": abs(val)})
+                    rest = rest[:m.start()] + " " + rest[m.end():]
+
+    # chart pattern (20-day high/low)
+    if symbol and ("شکست" in rest or "نزدیک سقف" in rest or "نزدیک کف" in rest
+                   or (("سقف" in rest or "کف" in rest) and "۲۰ روز" in rest)
+                   or (("سقف" in rest or "کف" in rest) and "20 روز" in rest)):
+        if "سقف" in rest or "بالا" in rest:
+            conds.append({"type": "pattern", "symbol": symbol,
+                          "name": "near_high_20", "op": ">=", "value": 0.98})
+        elif "کف" in rest or "پایین" in rest:
+            conds.append({"type": "pattern", "symbol": symbol,
+                          "name": "near_low_20", "op": "<=", "value": 0.02})
+
+    # price threshold — avoid day counts like "5 روز"
+    if symbol and ("قیمت" in rest or "سهم" in rest or "رسید" in rest
+                   or "تومان" in rest or "ریال" in rest or not conds):
+        cleaned = re.sub(r"\d+\s*روز(?:ه)?", " ", rest)
+        m = re.search(
+            r"(?:قیمت(?:\s+سهم)?|سهم|بالای|زیر|بیشتر از|کمتر از|رسید(?: به)?|>=|<=|>|<)"
+            r"[^\d]{0,20}(\d[\d,\.]*)\s*(هزار|میلیون|میلیارد)?",
+            cleaned)
+        if not m and ("قیمت" in cleaned or "سهم" in cleaned or "رسید" in cleaned):
+            m = re.search(r"(\d[\d,\.]*)\s*(هزار|میلیون|میلیارد)?", cleaned)
+        if m:
+            val = _number(m.group(1), m.group(2) or "")
+            if val is not None and val > 0:
+                window = cleaned[max(0, m.start() - 12):m.end() + 12]
+                below = bool(re.search(r"زیر|کمتر|پایین|<=|≤", window))
+                op = "<=" if below else ">="
+                conds.append({"type": "price", "symbol": symbol,
+                              "op": op, "value": val})
+    return conds
+
+
 def fallback_parse(text: str, universe: Iterable[str], *,
                    today_jalali: str | None = None) -> dict:
     """Deterministic parser for common Persian phrasings.
@@ -313,83 +452,18 @@ def fallback_parse(text: str, universe: Iterable[str], *,
     if not s:
         return {"status": "needs_clarification",
                 "question": "متن هشدار را بنویس؛ مثلاً «اگر قیمت فولاد بالای ۵۰۰۰ رفت خبرم کن»."}
+    today = today_jalali or _today_jalali_default()
     symbol = _find_symbol(s, universe)
+    # Split on explicit connectors (" یا " / " و ") when parsing multi-condition rules
+    parts = [p.strip() for p in re.split(r"\s+(?:یا|و)\s+", s) if p.strip()]
+    use_or = bool(re.search(r"\s+یا\s+", s))
     conds: list[dict] = []
-    # calendar date: 1405-09-24 or 1405/09/24
-    m = re.search(r"(1[34]\d{2})[\/\-](\d{1,2})[\/\-](\d{1,2})", s)
-    if m:
-        conds.append({"type": "calendar",
-                      "date": f"{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"})
-    elif "امروز" in s and ("تاریخ" in s or "روز" in s):
-        conds.append({"type": "calendar",
-                      "date": today_jalali or _today_jalali_default()})
-
-    # RSI
-    if symbol and re.search(r"\brsi\b|آر\s*اس\s*آی", s, re.I):
-        m = re.search(r"(?:rsi|آر\s*اس\s*آی)[^\d]{0,20}(\d+(?:[.,]\d+)?)", s, re.I)
-        if m:
-            val = _number(m.group(1))
-            below = bool(re.search(r"زیر|کمتر|پایین|<=|≤", s))
-            op = "<=" if below else ">="
-            if val is not None:
-                conds.append({"type": "indicator", "symbol": symbol,
-                              "name": "rsi14", "op": op, "value": val})
-
-    # drawdown from high
-    if symbol and "افت" in s and ("سقف" in s or "بالاترین" in s):
-        m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:درصد|٪|%)", s)
-        if m:
-            val = _number(m.group(1))
-            if val is not None:
-                conds.append({"type": "indicator", "symbol": symbol,
-                              "name": "drawdown", "op": ">=", "value": val})
-
-    # volume ratio
-    if symbol and "حجم" in s and "برابر" in s:
-        m = re.search(r"(\d+(?:[.,]\d+)?)\s*برابر", s)
-        if m:
-            val = _number(m.group(1))
-            if val is not None:
-                conds.append({"type": "indicator", "symbol": symbol,
-                              "name": "volume_ratio20", "op": ">=", "value": val})
-
-    # percent change
-    if symbol and not conds and re.search(r"درصد|٪|%", s):
-        m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:درصد|٪|%)", s)
-        if m:
-            val = _number(m.group(1))
-            if val is not None:
-                period = "1d"
-                if "۵ روز" in s or "5 روز" in s or "پنج روز" in s:
-                    period = "5d"
-                elif "۲۰ روز" in s or "20 روز" in s or "بیست روز" in s:
-                    period = "20d"
-                if re.search(r"افت|کاهش|پایین|منفی", s):
-                    conds.append({"type": "change_pct", "symbol": symbol,
-                                  "period": period, "op": "<=", "value": -abs(val)})
-                elif re.search(r"رشد|افزایش|بالا|مثبت", s):
-                    conds.append({"type": "change_pct", "symbol": symbol,
-                                  "period": period, "op": ">=", "value": abs(val)})
-
-    # chart pattern
-    if symbol and not conds and ("شکست" in s or "سقف" in s or "کف" in s):
-        if "سقف" in s or "بالا" in s:
-            conds.append({"type": "pattern", "symbol": symbol,
-                          "name": "near_high_20", "op": ">=", "value": 0.98})
-        elif "کف" in s or "پایین" in s:
-            conds.append({"type": "pattern", "symbol": symbol,
-                          "name": "near_low_20", "op": "<=", "value": 0.02})
-
-    # price threshold
-    if symbol and not conds and ("قیمت" in s or "سهم" in s or "رسید" in s):
-        m = re.search(r"(\d[\d,\.]*)\s*(هزار|میلیون|میلیارد)?", s)
-        if m:
-            val = _number(m.group(1), m.group(2) or "")
-            if val is not None and val > 0:
-                below = bool(re.search(r"زیر|کمتر|پایین|<=|≤", s))
-                op = "<=" if below else ">="
-                conds.append({"type": "price", "symbol": symbol,
-                              "op": op, "value": val})
+    if len(parts) > 1:
+        for part in parts:
+            conds.extend(_parse_clause(part, symbol, universe, today))
+    if not conds:
+        conds = _parse_clause(s, symbol, universe, today)
+        use_or = False
 
     if not conds:
         if not symbol:
@@ -397,8 +471,9 @@ def fallback_parse(text: str, universe: Iterable[str], *,
                     "question": "نماد را مشخص کن (مثلاً فولاد) و بگو چه شرطی باید برقرار شود."}
         return {"status": "needs_clarification",
                 "question": f"برای {symbol} شرط را دقیق‌تر بنویس؛ مثلاً «قیمت بالای ۵۰۰۰» یا «RSI زیر ۳۰»."}
+    mode = "any" if (use_or and len(conds) > 1) else "all"
     rule = {"name": f"هشدار {symbol or 'تقویمی'}",
-            "text": str(text), "when": {"all": conds}}
+            "text": str(text), "when": {mode: conds}}
     try:
         clean = validate_rule(rule, universe)
     except AlertStudioError as exc:
@@ -420,7 +495,8 @@ def _llm_schema() -> dict:
                     "name": {"type": "string"},
                     "cooldown_h": {"type": "number"},
                     "when": {"type": "object", "properties": {
-                        "all": {"type": "array", "items": {"type": "object"}}
+                        "all": {"type": "array", "items": {"type": "object"}},
+                        "any": {"type": "array", "items": {"type": "object"}},
                     }},
                 },
             },
@@ -440,7 +516,9 @@ def _llm_prompt(text: str, universe: Iterable[str], today_jalali: str) -> str:
         "- indicator: {type:'indicator',symbol,name:'rsi14'|'adx14'|'dist_sma20'|'dist_sma50'|'drawdown'|'volume_ratio20'|'atr_pct'|'bb_width_ratio'|'flat_share20',op,value}\n"
         "- pattern: {type:'pattern',symbol,name:'near_high_20'|'near_low_20',op,value}\n"
         "- calendar: {type:'calendar',date:'YYYY-MM-DD'}\n"
-        "قاعده: {name, cooldown_h, when:{all:[...]}}.\n"
+        "- codal_recent: {type:'codal_recent',symbol,days}\n"
+        "- journal_broken: {type:'journal_broken',symbol}\n"
+        "قاعده: {name, cooldown_h, when:{all:[...]}} یا برای شرط‌های «یا» از {any:[...]} استفاده کن.\n"
         "اگر نماد یا شرط یا واحد مبهم است، status را needs_clarification بگذار و "
         "سؤال کوتاه فارسی بپرس. اگر ممکن است چند شرط را با all ترکیب کن. "
         "فقط JSON برگردان.\n\nمتن کاربر:\n" + text
@@ -544,26 +622,58 @@ def _cmp(value: float, op: str, target: float) -> bool:
     return False
 
 
+def _eval_one(cond: dict, snapshots: dict[str, dict], *,
+              today_jalali: str) -> tuple[bool, dict | None]:
+    ctype = cond.get("type")
+    if ctype == "calendar":
+        if str(cond.get("date")) != str(today_jalali):
+            return False, None
+        return True, {"type": "calendar", "date": today_jalali}
+    sym = cond.get("symbol")
+    snap = snapshots.get(sym)
+    if not snap:
+        return False, None
+    if ctype == "codal_recent":
+        age = snap.get("codal_recent_days")
+        if age is None or float(age) > float(cond.get("days", 7)):
+            return False, None
+        return True, {"type": "codal_recent", "symbol": sym,
+                      "age_days": age, "target_days": cond.get("days", 7)}
+    if ctype == "journal_broken":
+        if not snap.get("journal_broken"):
+            return False, None
+        return True, {"type": "journal_broken", "symbol": sym, "broken": True}
+    value = _snap_value(cond, snap)
+    if value is None:
+        return False, None
+    if not _cmp(value, cond.get("op", ">="), float(cond.get("value", 0))):
+        return False, None
+    return True, {"type": ctype, "symbol": sym,
+                  "value": round(value, 4), "op": cond["op"],
+                  "target": cond["value"]}
+
+
 def evaluate_rule(rule: dict, snapshots: dict[str, dict], *,
                   today_jalali: str) -> tuple[bool, list[dict]]:
+    mode, conds = rule_conditions(rule)
     observed: list[dict] = []
-    for cond in (rule.get("when") or {}).get("all") or []:
-        if cond.get("type") == "calendar":
-            if str(cond.get("date")) != str(today_jalali):
-                return False, observed
-            observed.append({"type": "calendar", "date": today_jalali})
-            continue
-        snap = snapshots.get(cond.get("symbol"))
-        if not snap:
+    if not conds:
+        return False, observed
+    if mode == "any":
+        matched = False
+        for cond in conds:
+            ok, obs = _eval_one(cond, snapshots, today_jalali=today_jalali)
+            if ok:
+                matched = True
+                if obs:
+                    observed.append(obs)
+        return matched, observed
+    for cond in conds:
+        ok, obs = _eval_one(cond, snapshots, today_jalali=today_jalali)
+        if not ok:
             return False, observed
-        value = _snap_value(cond, snap)
-        if value is None:
-            return False, observed
-        if not _cmp(value, cond.get("op", ">="), float(cond.get("value", 0))):
-            return False, observed
-        observed.append({"type": cond["type"], "symbol": cond["symbol"],
-                         "value": round(value, 4), "op": cond["op"],
-                         "target": cond["value"]})
+        if obs:
+            observed.append(obs)
     return True, observed
 
 
@@ -594,13 +704,13 @@ def evaluate_rules(data: dict, snapshots: dict[str, dict], *,
         if not ok or not _cooldown_ok(rule, now):
             continue
         stamp = now.isoformat(timespec="seconds")
+        _, conds = rule_conditions(rule)
         note = {
             "id": uuid.uuid4().hex[:12],
             "user_id": user_id,
             "rule_id": rule["id"],
             "rule_name": rule.get("name") or "هشدار هوشمند",
-            "symbol": next((c.get("symbol") for c in
-                            (rule.get("when") or {}).get("all") or []
+            "symbol": next((c.get("symbol") for c in conds
                             if c.get("symbol")), None),
             "title": f"هشدار: {rule.get('name') or 'شرط تو'}",
             "body": summarize_rule(rule),

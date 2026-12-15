@@ -425,6 +425,11 @@ _GUARD = _SafetyGuard()
 
 
 def pytest_configure(config):
+    import tempfile
+    os.environ.setdefault(
+        "TSE_SESSION_SECRET_PATH",
+        str(Path(tempfile.gettempdir()) / "tse_pytest_session_secret"),
+    )
     _GUARD.install()
 
 

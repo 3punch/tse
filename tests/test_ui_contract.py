@@ -596,3 +596,22 @@ def test_notify_tab_contains_alerts_and_lab_subtabs():
     assert 'id="alert-studio"' in notify and 'id="lab-editor"' in notify
     assert "function notifyShowSub(name)" in js
     assert "if (NOTIFY_SUB === 'lab') loadLab();" in js
+
+
+def test_journal_analytics_and_market_insights_ui_wiring():
+    html = HTML.read_text(encoding="utf-8")
+    js = JS.read_text(encoding="utf-8")
+    for ident in (
+        "journal-tag", "journal-analytics-box", "journal-replay-box",
+        "journal-qa-input", "journal-qa-ask", "journal-qa-answer",
+        "snapshot-panel", "cross-asset-sessions", "cross-asset-load",
+        "cross-asset-chart", "cross-asset-stats",
+    ):
+        assert f'id="{ident}"' in html
+    for fn in ("journalAnalyticsLoad", "journalReplay", "journalQaAsk",
+               "loadSnapshot", "loadCrossAsset"):
+        assert fn in js
+    for route in ("/api/journal/analytics", "/api/journal/qa",
+                  "/api/journal/replay/", "/api/market/cross-asset",
+                  "/api/market/snapshot/"):
+        assert route in js

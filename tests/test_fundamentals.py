@@ -12,6 +12,11 @@ from live import api
 from live import fundamentals as F
 
 
+@pytest.fixture(autouse=True)
+def _no_prod_db_history(monkeypatch):
+    monkeypatch.setattr(F, "_history_closes", lambda symbol, limit=250: [])
+
+
 LETTER = {
     "Symbol": "فولاد",
     "Title": "گزارش پیش\u200cبینی درآمد هر سهم سال مالی منتهی به ۱۴۰۵/۱۲/۲۹",

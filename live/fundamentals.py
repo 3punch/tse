@@ -35,6 +35,7 @@ import json
 import re
 import time
 from datetime import datetime, timedelta, timezone
+from statistics import median
 
 import jdatetime
 
@@ -225,6 +226,63 @@ def _latest_close(symbol: str) -> tuple[float | None, str | None]:
     return float(row["close"]), f"{stamp[:4]}-{stamp[4:6]}-{stamp[6:8]}"
 
 
+PROFILES_FILE = ROOT / "configs" / "symbol_profiles.json"
+
+
+def _sector_map() -> dict[str, str]:
+    """TSETMC sector per symbol from configs/symbol_profiles.json (read-only)."""
+    try:
+        raw = json.loads(PROFILES_FILE.read_text(encoding="utf-8"))
+        syms = raw.get("symbols") if isinstance(raw, dict) else None
+        if not isinstance(syms, dict):
+            return {}
+        return {
+            str(sym): str(info.get("sector") or "").strip()
+            for sym, info in syms.items()
+            if isinstance(info, dict) and info.get("sector")
+        }
+    except (OSError, ValueError):
+        return {}
+
+
+def _history_closes(symbol: str, limit: int = 250) -> list[float]:
+    """Up to 250 recent daily closes for 1-year price-implied P/E ranking."""
+    from live import db as db_mod
+
+    con = db_mod.connect()
+    try:
+        rows = con.execute(
+            "SELECT b.close FROM bars_daily b"
+            " JOIN instruments i ON i.ins_code = b.ins_code"
+            " WHERE i.symbol = ? AND b.close IS NOT NULL"
+            " ORDER BY b.d_even DESC LIMIT ?",
+            (symbol, int(limit))).fetchall()
+    except Exception:
+        return []
+    finally:
+        con.close()
+    return [float(r["close"]) for r in rows if r["close"] is not None]
+
+
+def _pe_history_stats(symbol: str, eps: float | None,
+                      current_pe: float | None) -> dict:
+    """Where today's forward P/E sits against 1-year price history / current EPS."""
+    if not current_pe or not eps or eps <= 0:
+        return {"pe_hist_rank_pct": None, "pe_hist_min": None, "pe_hist_max": None}
+    closes = _history_closes(symbol, limit=250)
+    if len(closes) < 20:
+        return {"pe_hist_rank_pct": None, "pe_hist_min": None, "pe_hist_max": None}
+    hist_pes = [c / eps for c in closes if c > 0]
+    if not hist_pes:
+        return {"pe_hist_rank_pct": None, "pe_hist_min": None, "pe_hist_max": None}
+    below = sum(1 for v in hist_pes if v <= current_pe)
+    return {
+        "pe_hist_rank_pct": round(100.0 * below / len(hist_pes), 1),
+        "pe_hist_min": round(min(hist_pes), 1),
+        "pe_hist_max": round(max(hist_pes), 1),
+    }
+
+
 def _symbols(wanted) -> list[str]:
     """Requested symbols in UNIVERSE order, capped; None means the default card."""
     if wanted is None:
@@ -389,6 +447,52 @@ def fetch(symbols=None, days: int = DAYS_DEFAULT) -> dict:
     if changed:
         _save_cache(cache)
 
+    sectors = _sector_map()
+    # Collect peer P/E values from current response items plus any positive-EPS
+    # cached peers in the same sector so peer comparison works even when only
+    # a single symbol or a subset is queried.
+    peer_pes: dict[str, dict[str, float]] = {}
+    for row in items:
+        sec = sectors.get(row["symbol"], "")
+        if sec and row.get("pe") and row["pe"] > 0:
+            peer_pes.setdefault(sec, {})[row["symbol"]] = float(row["pe"])
+    for sym, centry in cache.items():
+        sec = sectors.get(sym, "")
+        if not sec or sym in peer_pes.get(sec, {}):
+            continue
+        ceps = centry.get("eps") if isinstance(centry, dict) else None
+        if ceps is not None and ceps > 0:
+            cclose, _ = _latest_close(sym)
+            if cclose and cclose > 0:
+                peer_pes.setdefault(sec, {})[sym] = round(cclose / ceps, 1)
+
+    sector_peers: dict[str, dict] = {}
+    for sec, sym_pes in peer_pes.items():
+        vals = sorted(sym_pes.values())
+        if vals:
+            sector_peers[sec] = {
+                "sector": sec,
+                "peer_count": len(vals),
+                "median_pe": round(median(vals), 1),
+                "mean_pe": round(sum(vals) / len(vals), 1),
+                "symbols": sorted(sym_pes.keys()),
+            }
+
+    for row in items:
+        sec = sectors.get(row["symbol"], "")
+        row["sector"] = sec or None
+        sp = sector_peers.get(sec)
+        if sp and row.get("pe") and row["pe"] > 0 and sp["median_pe"] > 0:
+            row["sector_median_pe"] = sp["median_pe"]
+            row["sector_peer_count"] = sp["peer_count"]
+            row["vs_sector_pe_pct"] = round(
+                (row["pe"] / sp["median_pe"] - 1.0) * 100.0, 1)
+        else:
+            row["sector_median_pe"] = sp["median_pe"] if sp else None
+            row["sector_peer_count"] = sp["peer_count"] if sp else 0
+            row["vs_sector_pe_pct"] = None
+        row.update(_pe_history_stats(row["symbol"], row.get("eps"), row.get("pe")))
+
     fresh_eps = any(row["eps"] is not None and not row["stale"] for row in items)
     degraded = bool(errors) and not fresh_eps
     return {
@@ -396,6 +500,7 @@ def fetch(symbols=None, days: int = DAYS_DEFAULT) -> dict:
         "view": "fundamentals",
         "symbols": wanted,
         "items": items,
+        "sector_peers": list(sector_peers.values()),
         "skipped": skipped,
         "as_of": datetime.now(timezone.utc).date().isoformat(),
         "empty_message": _EMPTY,

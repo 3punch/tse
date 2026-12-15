@@ -615,3 +615,9 @@ def test_journal_analytics_and_market_insights_ui_wiring():
                   "/api/journal/replay/", "/api/market/cross-asset",
                   "/api/market/snapshot/"):
         assert route in js
+
+
+def test_news_analysis_shows_explicit_no_impact_feedback():
+    js = JS.read_text(encoding="utf-8")
+    assert "تحلیل شد · بی اثر" in js
+    assert "x.dataset.channel === channel && x.dataset.messageId === messageId" in js

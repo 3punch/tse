@@ -271,7 +271,7 @@ def headlines_for(con: sqlite3.Connection, symbol: str, limit: int = 40,
         "   AND e.message_id = n.message_id AND e.rn = 1"
         + (" LEFT JOIN news_impact ni ON ni.channel = n.channel"
            "   AND ni.message_id = n.message_id AND ni.symbol = ?"
-           "   AND ni.source = 'model'" if has_impact
+           "   AND ni.source IN ('model','lexicon')" if has_impact
            else " LEFT JOIN (SELECT NULL AS channel, NULL AS message_id,"
                 " NULL AS symbol, NULL AS direction, NULL AS magnitude,"
                 " NULL AS confidence, NULL AS reason, NULL AS analysis,"

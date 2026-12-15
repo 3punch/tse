@@ -479,3 +479,30 @@ def test_lexicon_fallback_finds_direct_symbol_mention(tmp_path, monkeypatch):
     out = NI.lexicon_impacts("افزایش نرخ فروش فولاد اعلام شد", ["فولاد", "وبملت"])
     assert len(out) == 1 and out[0]["symbol"] == "فولاد"
     assert out[0]["direction"] == "positive"
+
+
+def test_symbol_feed_shows_lexicon_source_impact(tmp_path):
+    """Manual fallback analysis must be visible on the per-symbol news card."""
+    from live import symbols
+
+    path = tmp_path / "paper.db"
+    db.init(path)
+    con = db.connect(path)
+    NI.init(con)
+    con.execute("INSERT INTO news_raw (channel,message_id,text,posted_at) "
+                "VALUES (?,?,?,?)",
+                ("irna", "m11", "افزایش نرخ فولاد", "2026-12-15T10:00:00+03:30"))
+    con.execute(
+        "INSERT INTO news_impact (channel,message_id,symbol,source,direction,"
+        "magnitude,confidence,reason,analysis,model) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        ("irna", "m11", "فولاد", "lexicon", "positive", 0.3, 0.45,
+         "واژهٔ افزایش دیده شد", "تحلیل واژگانی خبر", NI.FALLBACK_MODEL))
+    con.commit()
+    rows = symbols.headlines_for(con, "فولاد", model_only=True,
+                                 min_confidence=0.0)
+    assert len(rows) == 1
+    assert rows[0]["impact_reason"] == "واژهٔ افزایش دیده شد"
+    assert rows[0]["impact_model"] == NI.FALLBACK_MODEL
+    con.close()
+
+

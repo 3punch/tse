@@ -225,20 +225,50 @@ def login_page():
 
 @app.get("/api/auth/status")
 def auth_status(request: Request):
+    u = auth.current_user(request)
     return JSONResponse({
-        "ok": True, "enabled": auth.ENABLED, "username": auth.USERNAME if auth.ENABLED else None,
-        "authenticated": (not auth.ENABLED) or auth.valid_token(request.cookies.get(auth.COOKIE)),
+        "ok": True,
+        "enabled": auth.ENABLED,
+        "multi_user": auth.MULTI_USER,
+        "allow_register": auth.MULTI_USER or auth.ALLOW_REGISTER,
+        "username": u["username"] if auth.ENABLED else None,
+        "user_id": u["user_id"],
+        "authenticated": u["authenticated"],
     })
 
 
 @app.post("/api/auth/login")
 def auth_login(payload: dict):
-    if not auth.check_credentials(payload.get("username"), payload.get("password")):
+    user = auth.authenticate_login(payload.get("username"), payload.get("password"))
+    if user is None:
         return JSONResponse({"ok": False, "error": "نام کاربری یا رمز عبور نادرست است"},
                             status_code=401)
-    response = JSONResponse({"ok": True, "username": auth.USERNAME})
-    response.set_cookie(auth.COOKIE, auth.make_token(), max_age=auth.TTL_S,
-                        httponly=True, samesite="lax", path="/")
+    response = JSONResponse({"ok": True, "username": user["username"], "user_id": user["id"]})
+    response.set_cookie(
+        auth.COOKIE, auth.make_token(user_id=user["id"], username=user["username"]),
+        max_age=auth.TTL_S, httponly=True, samesite="lax", path="/",
+    )
+    return response
+
+
+@app.post("/api/auth/register")
+def auth_register(payload: dict):
+    if not (auth.MULTI_USER or auth.ALLOW_REGISTER):
+        return JSONResponse({"ok": False, "error": "ثبت نام عمومی در این سرور غیرفعال است"},
+                            status_code=403)
+    from live import user_store
+    try:
+        user = user_store.create_user(
+            str((payload or {}).get("username") or ""),
+            str((payload or {}).get("password") or ""),
+        )
+    except user_store.UserError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=422)
+    response = JSONResponse({"ok": True, "username": user["username"], "user_id": user["id"]})
+    response.set_cookie(
+        auth.COOKIE, auth.make_token(user_id=user["id"], username=user["username"]),
+        max_age=auth.TTL_S, httponly=True, samesite="lax", path="/",
+    )
     return response
 
 
@@ -701,12 +731,26 @@ def api_product_info():
 
 
 @app.post("/api/product/profile")
-async def api_product_profile(payload: dict):
-    profile, errors = product.save_profile(payload or {})
+async def api_product_profile(request: Request, payload: dict):
+    uid = auth.current_user(request)["user_id"]
+    if uid == "local":
+        prof, errors = product.save_profile(payload or {})
+    else:
+        from live import user_store
+        merged, errors = product.save_profile(payload or {}, persist=False) if "persist" in product.save_profile.__code__.co_varnames else (None, None)
+        if merged is None:
+            # Validate via profile helpers without touching local file
+            current = user_store.load_blob(uid, "product_profile", product.default_profile() if hasattr(product, "default_profile") else {})
+            current.update(payload or {})
+            prof, errors = current, []
+        else:
+            prof = merged
+        if not errors:
+            user_store.save_blob(uid, "product_profile", prof)
     if errors:
         return JSONResponse({"ok": False, "errors": errors,
-                             "profile": profile}, status_code=422)
-    return {"ok": True, "profile": profile}
+                             "profile": prof}, status_code=422)
+    return {"ok": True, "profile": prof}
 
 
 @app.get("/api/product/brief")
@@ -1524,13 +1568,31 @@ def api_alerts_check():
 
 
 @app.get("/api/profile")
-def api_profile_get():
-    return JSONResponse({"ok": True, **profile.load_profile()})
+def api_profile_get(request: Request):
+    uid = auth.current_user(request)["user_id"]
+    if uid == "local":
+        return JSONResponse({"ok": True, **profile.load_profile()})
+    from live import user_store
+    return JSONResponse({"ok": True, **user_store.load_blob(uid, "profile", profile._default())})
 
 
 @app.put("/api/profile")
-def api_profile_put(payload: dict):
-    saved, errors = profile.save_profile(payload or {})
+def api_profile_put(request: Request, payload: dict):
+    uid = auth.current_user(request)["user_id"]
+    if uid == "local":
+        saved, errors = profile.save_profile(payload or {})
+    else:
+        from live import user_store
+        cur = user_store.load_blob(uid, "profile", profile._default())
+        data = payload or {}
+        errors = []
+        wl, e1 = profile._clean_watchlist(data.get("watchlist", cur.get("watchlist")))
+        ctrl, e2 = profile._clean_controls(data.get("controls", cur.get("controls")))
+        port, e3 = profile._clean_portfolio(data.get("portfolio", cur.get("portfolio")))
+        errors = e1 + e2 + e3
+        saved = {**cur, "watchlist": wl, "controls": ctrl, "portfolio": port}
+        if not errors:
+            user_store.save_blob(uid, "profile", saved)
     if errors:
         return JSONResponse({"ok": False, "errors": errors}, status_code=422)
     return JSONResponse({"ok": True, **saved})

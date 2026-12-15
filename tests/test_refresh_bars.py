@@ -401,8 +401,8 @@ def test_cdn_fetcher_groups_pdrcotval_payload(monkeypatch):
     from live.sources import tsetmc
 
     rows = [
-        {"dEven": 20261215, "hEven": 93000, "pDrCotVal": 1000, "qTotTran5J": 10},
-        {"dEven": 20261215, "hEven": 93300, "pDrCotVal": 1010, "qTotTran5J": 20},
+        {"dEven": 0, "hEven": 93000, "pDrCotVal": 1000, "qTotTran5J": 10},
+        {"dEven": 0, "hEven": 93300, "pDrCotVal": 1010, "qTotTran5J": 20},
     ]
 
     def fake_get(path, **kwargs):
@@ -415,3 +415,4 @@ def test_cdn_fetcher_groups_pdrcotval_payload(monkeypatch):
     assert not out.empty
     assert float(out["Open"].iloc[0]) == 1000
     assert float(out["Close"].iloc[-1]) == 1010
+    assert str(out["DateTime"].iloc[0])[:10] == "2026-12-15"

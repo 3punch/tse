@@ -131,7 +131,15 @@ def cdn_fetcher(*, timeout: float = 15.0) -> Fetcher:
             rows = payload.get("tradeHistory") or payload.get("trades") or []
             if not rows:
                 continue
-            frames.append(pd.DataFrame(rows))
+            frame = pd.DataFrame(rows)
+            # TSETMC trade rows carry dEven=0; the requested URL date is the
+            # real session date. Without this every row is dropped as NaT.
+            if "dEven" not in frame.columns:
+                frame["dEven"] = d_even
+            else:
+                frame["dEven"] = (pd.to_numeric(frame["dEven"], errors="coerce")
+                                  .replace(0, d_even).fillna(d_even).astype("int64"))
+            frames.append(frame)
         if not frames:
             return pd.DataFrame(columns=COLS)
 

@@ -621,3 +621,26 @@ def test_news_analysis_shows_explicit_no_impact_feedback():
     js = JS.read_text(encoding="utf-8")
     assert "تحلیل شد · بی اثر" in js
     assert "x.dataset.channel === channel && x.dataset.messageId === messageId" in js
+
+
+def test_short_intraday_chart_ranges_are_wired():
+    html = HTML.read_text(encoding="utf-8")
+    js = JS.read_text(encoding="utf-8")
+    for rng in ("1h", "1d", "1w"):
+        assert f'data-range="{rng}"' in html
+    assert "function isIntradayRange()" in js
+    assert "function loadIntraday(window)" in js
+    assert "/api/intraday/" in js
+    assert "timeVisible: !!short" in js
+    assert 'id="chart-range-note"' in html
+
+
+def test_short_intraday_chart_ranges_are_wired():
+    html = HTML.read_text(encoding="utf-8")
+    js = JS.read_text(encoding="utf-8")
+    for rng in ("1h", "1d", "1w"):
+        assert f'data-range="{rng}"' in html
+    assert "function isIntradayRange()" in js
+    assert "function loadIntraday(window)" in js
+    assert "/api/intraday/" in js
+    assert "timeVisible: !!short" in js

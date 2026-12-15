@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#0b1017">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <script>(function(){try{var t=localStorage.getItem('tse-theme');if(t)document.documentElement.dataset.theme=t;var l=localStorage.getItem('tse-lang');if(l==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr';}}catch(e){}})();</script>
-<link rel="stylesheet" href="/static/app.css?v=20261215mvp85">
-<link rel="stylesheet" href="/static/dashboard.css?v=20261215mvp85">
-<link rel="stylesheet" href="/static/themes.css?v=20261215mvp85">
+<link rel="stylesheet" href="/static/app.css?v=20261215mvp86">
+<link rel="stylesheet" href="/static/dashboard.css?v=20261215mvp86">
+<link rel="stylesheet" href="/static/themes.css?v=20261215mvp86">
 </head>
 <body>
 <div class="shell dash-shell">
@@ -856,7 +856,11 @@
               <select id="chart-symbol"></select>
             </label>
             <button class="btn btn-sm" id="note-symbol" type="button" title="یادداشت برای این نماد">یادداشت</button>
+            <span class="note" id="chart-range-note"></span>
             <div class="chart-ranges" id="chart-ranges">
+              <button data-range="1h">۱ ساعت</button>
+              <button data-range="1d">۱ روز</button>
+              <button data-range="1w">۱ هفته</button>
               <button data-range="20">۱ ماه</button>
               <button data-range="60">۳ ماه</button>
               <button data-range="120" class="active">۶ ماه</button>
@@ -1147,8 +1151,8 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
   }
 </script>
-<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261215mvp85"></script>
-<script src="/static/i18n.js?v=20261215mvp85"></script>
-<script src="/static/app.js?v=20261215mvp85"></script>
+<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261215mvp86"></script>
+<script src="/static/i18n.js?v=20261215mvp86"></script>
+<script src="/static/app.js?v=20261215mvp86"></script>
 </body>
 </html>

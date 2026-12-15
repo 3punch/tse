@@ -60,7 +60,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 const S = {
-  view: 'charts', range: 120, symbols: [], selected: null, detail: null,
+  view: 'charts', range: 120, intraday: null, symbols: [], selected: null, detail: null,
   overview: null, league: null, sens: null, explain: null,
   lab: { items: null, audit: null }, leagueLog: false, lang: LANG,
 };
@@ -602,11 +602,34 @@ function renderSymbolNews(d, host, note) {
   };
 }
 
+function isIntradayRange() {
+  return S.range === '1h' || S.range === '1d' || S.range === '1w';
+}
+
+async function loadIntraday(window) {
+  const sym = S.selected || ($('chart-symbol') || {}).value ||
+    ((S.symbols || [])[0] && S.symbols[0].symbol);
+  const note = $('chart-range-note');
+  if (!sym) { S.intraday = { candles: [] }; return; }
+  try {
+    S.intraday = await getJSON('/api/intraday/' + encodeURIComponent(sym) +
+                               '?window=' + encodeURIComponent(window));
+  } catch (e) {
+    S.intraday = { candles: [] };
+  }
+  if (note) {
+    note.textContent = (S.intraday.candles || []).length
+      ? (S.intraday.notice || '')
+      : 'برای ' + sym + ' کندل ۵ دقیقه ای موجود نیست؛ یک نماد بورسی انتخاب کن.';
+  }
+}
+
 /* SVG fallback for environments where the vendor bundle is unavailable. */
 function drawSymbolChartSvg() {
   const d = S.detail, host = $('symbol-chart');
   if (!host || !d || !(d.candles || []).length) return;
-  const bars = d.candles.slice(-S.range);
+  const short = isIntradayRange() && S.intraday;
+  const bars = short ? d.candles : d.candles.slice(-S.range);
   const W = 980, H = 320, L = 12, R = 62, T = 12, PH = 226, VH = 44;
   const PW = W - R - L;
   const UP = css('--up', '#0f7b3f'), DN = css('--down', '#c02a2a');
@@ -673,7 +696,8 @@ function _lwcTheme() {
 
 function drawSymbolChart() {
   const host = $('symbol-chart');
-  const d = S.detail;
+  const short = isIntradayRange() && S.intraday;
+  const d = short ? S.intraday : S.detail;
   if (!host || !d || !(d.candles || []).length ||
       typeof window.LightweightCharts === 'undefined') {
     drawSymbolChartSvg();
@@ -682,6 +706,7 @@ function drawSymbolChart() {
   if (S.lwc) { try { S.lwc.remove(); } catch (e) {} S.lwc = null; }
 
   const chart = LightweightCharts.createChart(host, _lwcTheme());
+  chart.applyOptions({ timeScale: { timeVisible: !!short, secondsVisible: false } });
   const up = css('--up', '#0f7b3f'), down = css('--down', '#c02a2a');
   const candle = chart.addCandlestickSeries({
     upColor: up, downColor: down, borderUpColor: up, borderDownColor: down,
@@ -695,16 +720,18 @@ function drawSymbolChart() {
 
   const seen = new Set();
   const rows = d.candles.filter(b => {
-    if (!b.date || seen.has(b.date)) return false;
-    seen.add(b.date); return true;
+    const key = b.time != null ? b.time : b.date;
+    if (key == null || seen.has(key)) return false;
+    seen.add(key); return true;
   });
-  const slice = rows.slice(-S.range);
+  const slice = short ? rows : rows.slice(-S.range);
+  const btime = b => (b.time != null ? b.time : b.date);
   candle.setData(slice.map(b => ({
-    time: b.date, open: b.open ?? b.px, high: b.high ?? b.px,
+    time: btime(b), open: b.open ?? b.px, high: b.high ?? b.px,
     low: b.low ?? b.px, close: b.px ?? b.close,
   })));
   volume.setData(slice.map(b => ({
-    time: b.date, value: b.volume || 0,
+    time: btime(b), value: b.volume || 0,
     color: ((b.px ?? b.close) >= (b.open ?? b.px) ? up : down) + '55',
   })));
 

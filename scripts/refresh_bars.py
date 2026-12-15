@@ -147,6 +147,10 @@ def cdn_fetcher(*, timeout: float = 15.0) -> Fetcher:
 
         price = pd.to_numeric(pick("pDrCotVal", "price", "pTran"), errors="coerce")
         vol = pd.to_numeric(pick("qTotTran5J", "volume", "qTitTran"), errors="coerce")
+        # The payload uses pDrCotVal/qTotTran5J; the group-by below reads
+        # canonical columns. Without this the refresh dies with KeyError price.
+        t["price"] = price
+        t["vol"] = vol
         h = pick("hEven", "time", "hTran")
         # hEven arrives either as HHMMSS or as seconds-from-midnight.
         h = pd.to_numeric(h, errors="coerce").fillna(0).astype("int64")

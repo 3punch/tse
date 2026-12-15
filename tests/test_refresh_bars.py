@@ -394,3 +394,24 @@ def test_cdn_fetcher_rejects_a_non_numeric_ins_code():
     f = rb.cdn_fetcher()
     with pytest.raises(ValueError, match="invalid ins_code"):
         f("", "TEST", pd.Timestamp("2026-12-08"), pd.Timestamp("2026-12-09"))
+
+
+def test_cdn_fetcher_groups_pdrcotval_payload(monkeypatch):
+    """The live CDN uses pDrCotVal, not a literal 'price' column."""
+    from live.sources import tsetmc
+
+    rows = [
+        {"dEven": 20261215, "hEven": 93000, "pDrCotVal": 1000, "qTotTran5J": 10},
+        {"dEven": 20261215, "hEven": 93300, "pDrCotVal": 1010, "qTotTran5J": 20},
+    ]
+
+    def fake_get(path, **kwargs):
+        return {"tradeHistory": rows} if "GetTradeHistory" in path else {}
+
+    monkeypatch.setattr(tsetmc, "_get", fake_get)
+    f = rb.cdn_fetcher()
+    out = f("123456789", "TEST", pd.Timestamp("2026-12-15"),
+            pd.Timestamp("2026-12-15"))
+    assert not out.empty
+    assert float(out["Open"].iloc[0]) == 1000
+    assert float(out["Close"].iloc[-1]) == 1010

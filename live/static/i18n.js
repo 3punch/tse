@@ -14,6 +14,7 @@ window.TSE_I18N = {
     'ژورنال تصمیم': 'Decision journal',
     'یادداشت ها': 'Notes',
     'اعلان ها': 'Alerts',
+    'خبرم کن': 'Notify me',
     'اعلان های پنل': 'Panel alerts',
     'استودیو هشدار هوشمند': 'Smart alert studio',
     'تبدیل به قاعده': 'Compile rule',

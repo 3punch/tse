@@ -153,6 +153,7 @@ function openView(name, preferSymbol) {
   if (name === 'analysis') loadVisual();
   if (name === 'news') loadGlobalNews();
   if (name === 'features') loadFeatureView();
+  if (name === 'notify') loadNotifyView();
   if (name === 'journal') loadJournalView();
   if (name === 'notes') loadNotesView();
   if (name === 'calendar') loadCalendarView();
@@ -2267,6 +2268,11 @@ async function featEvaluate() {
   }
 }
 
+async function loadNotifyView() {
+  await fillSymbolSelect('alert-symbol');
+  await Promise.all([loadAlertKinds(), studioLoad()]);
+}
+
 async function loadFeatureView() {
   await featLoadSymbols();
   if ($('feat-symbol') && !$('feat-symbol').value && FEAT.symbols.length) {
@@ -2277,7 +2283,7 @@ async function loadFeatureView() {
   await loadScreenPresets();
   await Promise.all([
     loadFeatureChart(), loadFeatureSummary(),
-    loadFeatureScreener(), loadMarketSummary(), loadAlertKinds(), studioLoad()
+    loadFeatureScreener(), loadMarketSummary()
   ]);
 }
 

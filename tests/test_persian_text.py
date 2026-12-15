@@ -38,7 +38,7 @@ def test_missing_zwnj_is_restored(raw, expected):
 
 @pytest.mark.parametrize("word", [
     "تنها", "بها", "رها", "میدان", "میلیون", "میلیارد", "میانگین", "میدکو",
-    "خدایی", "آشنایی", "تنهایی",
+    "خدایی", "آشنایی", "تنهایی", "گرانبها",
 ])
 def test_real_words_are_left_alone(word):
     assert fix_zwnj(word) == word
@@ -69,3 +69,41 @@ def test_other_characters_are_preserved():
 def test_empty_and_none_are_safe():
     assert fix_zwnj("") == ""
     assert fix_zwnj(None) is None
+
+
+def test_static_ui_has_no_glued_plural_or_progressive_tokens():
+    """Source UI copy must not ship tokens like «نمیشود» or «نمادها»."""
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    pat = re.compile(r"[\u0600-\u06FF]+")
+    allowed = {"انتهای", "منهای"}  # keys of the explicit JS rule table
+    bad = []
+    for path in list((root / "live/static").glob("*.html")) + list((root / "live/static").glob("*.js")):
+        for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for m in pat.finditer(line):
+                w = m.group(0)
+                if w in allowed:
+                    continue
+                if fix_zwnj(w) != w:
+                    bad.append(f"{path.name}:{i}:{w}")
+    assert not bad, "glued Persian tokens: " + ", ".join(bad[:20])
+
+
+def test_static_ui_has_no_glued_plural_or_progressive_tokens():
+    """Source UI copy must not ship tokens like «نمیشود» or «نمادها»."""
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    pat = re.compile(r"[\u0600-\u06FF]+")
+    allowed = {"انتهای", "منهای"}  # keys of the explicit JS rule table
+    bad = []
+    for path in list((root / "live/static").glob("*.html")) + list((root / "live/static").glob("*.js")):
+        for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for m in pat.finditer(line):
+                w = m.group(0)
+                if w in allowed:
+                    continue
+                if fix_zwnj(w) != w:
+                    bad.append(f"{path.name}:{i}:{w}")
+    assert not bad, "glued Persian tokens: " + ", ".join(bad[:20])

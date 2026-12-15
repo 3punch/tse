@@ -390,3 +390,92 @@ def test_analyze_one_retries_a_locked_write(tmp_path, monkeypatch):
     out = NI.analyze_one(channel="irna", message_id="m1", force=True,
                          db_path=path, client=client)
     assert out["ok"] is True and calls["n"] >= 3
+
+
+def test_analyze_one_falls_back_when_model_is_unavailable(tmp_path):
+    path = _db(tmp_path)
+
+    def broken(prompt, schema):
+        raise RuntimeError("ollama down")
+
+    out = NI.analyze_one(channel="irna", message_id="m1", client=broken,
+                         force=True, db_path=path)
+    assert out["ok"] is True and out["source"] == NI.SOURCE_LEXICON
+    assert out["model"] == NI.FALLBACK_MODEL
+    assert out["impacts"] and out["impacts"][0]["symbol"] == "فولاد"
+    con = sqlite3.connect(path)
+    src = con.execute("SELECT source FROM news_impact_run").fetchone()[0]
+    assert src == NI.SOURCE_LEXICON
+    con.close()
+
+
+def test_analyze_one_falls_back_on_invalid_model_response(tmp_path):
+    path = _db(tmp_path)
+
+    def invalid(prompt, schema):
+        return {"unexpected": True}
+
+    out = NI.analyze_one(channel="irna", message_id="m1", client=invalid,
+                         force=True, db_path=path)
+    assert out["ok"] is True and out["fallback_reason"] == "invalid model response"
+    assert out["impacts"][0]["direction"] == "positive"
+
+
+def test_batch_analysis_uses_lexicon_without_ollama(tmp_path, monkeypatch):
+    from live import events as E
+
+    path = _db(tmp_path)
+    monkeypatch.setattr(E, "ollama_available", lambda *a, **k: False)
+    out = NI.analyze(client=None, only_linked=False, db_path=path)
+    assert out["ok"] is True and out["fallback"] is True
+    assert out["analyzed"] == 2
+    con = sqlite3.connect(path)
+    sources = {r[0] for r in con.execute("SELECT source FROM news_impact_run")}
+    assert sources == {NI.SOURCE_LEXICON}
+    con.close()
+
+
+def test_single_headline_call_has_a_short_timeout(tmp_path, monkeypatch):
+    import requests
+
+    captured = []
+
+    class Resp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"message": {"content": '{"results": []}'}}
+
+    def fake_post(url, json, timeout):
+        captured.append(timeout)
+        return Resp()
+
+    monkeypatch.setattr(requests, "post", fake_post)
+    NI._ollama_client("prompt", NI.IMPACT_SCHEMA,
+                      num_predict=4096, timeout=30)
+    assert captured == [30]
+
+
+def test_analyze_one_records_honest_silence_when_no_lexicon_signal(tmp_path):
+    path = _db(tmp_path)  # m2 has no direction/symbol signal
+
+    def broken(prompt, schema):
+        raise RuntimeError("offline")
+
+    out = NI.analyze_one(channel="irna", message_id="m2", client=broken,
+                         force=True, db_path=path)
+    assert out["ok"] is True and out["impacts"] == []
+    assert out["source"] == NI.SOURCE_LEXICON
+    con = sqlite3.connect(path)
+    assert con.execute("SELECT n_impacts FROM news_impact_run").fetchone()[0] == 0
+    con.close()
+
+
+def test_lexicon_fallback_finds_direct_symbol_mention(tmp_path, monkeypatch):
+    from live import events as E
+
+    monkeypatch.setattr(E, "match_symbols", lambda text: [])
+    out = NI.lexicon_impacts("افزایش نرخ فروش فولاد اعلام شد", ["فولاد", "وبملت"])
+    assert len(out) == 1 and out[0]["symbol"] == "فولاد"
+    assert out[0]["direction"] == "positive"

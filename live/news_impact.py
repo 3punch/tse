@@ -24,6 +24,9 @@ from pathlib import Path
 from live import db
 
 RUN_SOURCE = "model"
+SOURCE_LEXICON = "lexicon"
+FALLBACK_MODEL = "lexicon-fallback"
+SOURCES = (RUN_SOURCE, SOURCE_LEXICON)
 ALLOWED_DIRECTIONS = {"positive", "negative"}
 
 DDL = (
@@ -170,7 +173,61 @@ def _clean(rows, allowed: set[str]) -> list[dict]:
     return list(out.values())
 
 
-def _ollama_client(prompt: str, schema: dict, *, num_predict: int = 1600) -> dict:
+_POSITIVE_WORDS = ("رشد", "افزایش", "سود", "حمایت", "تصویب", "گشایش",
+                   "قرارداد", "صادرات", "بهبود", "رونق", "تقاضا", "آزادسازی")
+_NEGATIVE_WORDS = ("کاهش", "زیان", "افت", "تعلیق", "توقف", "تحریم", "نگرانی",
+                   "خسارت", "رکود", "ممنوع", )
+
+
+def lexicon_impacts(text: str, allowed: Iterable[str]) -> list[dict]:
+    """Deterministic, modest-confidence fallback when the model is unavailable.
+
+    This is not a disguised LLM: it only uses the event lexicon and explicit
+    positive/negative words, and it refuses to guess when a headline names
+    several symbols or has no direction. Silence is still a valid result, but
+    the headline is recorded so a later model run does not repeat it forever.
+    """
+    from live import events as E
+
+    uni = set(allowed)
+    raw = str(text or "")
+    matched = [s for s in (E.match_symbols(raw) or []) if s in uni]
+    direct = [s for s in uni if s and s in raw]
+    syms = list(dict.fromkeys(matched + direct))
+    trusted = [s for s in syms if E.trusted_symbol(raw, s)]
+    candidates = trusted if len(trusted) == 1 else (syms if len(syms) == 1 else [])
+    if not candidates:
+        return []
+    direction, magnitude, quote = "", 0.3, ""
+    for ev in (E.extract_lexicon(text) or []):
+        if ev.get("direction") in ALLOWED_DIRECTIONS:
+            direction = ev["direction"]
+            magnitude = _num(ev.get("magnitude"), 0.3) or 0.3
+            quote = str(ev.get("quote") or "")
+            break
+    if not direction:
+        low = raw
+        hit = next((w for w in _POSITIVE_WORDS if w in low), "")
+        if hit:
+            direction, quote = "positive", hit
+        else:
+            hit = next((w for w in _NEGATIVE_WORDS if w in low), "")
+            if hit:
+                direction, quote = "negative", hit
+    if not direction:
+        return []
+    word = quote or ("واژهٔ مثبت" if direction == "positive" else "واژهٔ منفی")
+    reason = (f"واژهٔ «{word}» در متن خبر دیده شد و جهت اثر "
+              f"{'مثبت' if direction == 'positive' else 'منفی'} ارزیابی شد.")
+    analysis = ("این ارزیابی از واژگان خبر است، نه از مدل زبانی؛ "
+                "فقط نشان میدهد متن در چه جهتی صحبت میکند و دلیلش کدام واژه است.")
+    return [{"symbol": candidates[0], "direction": direction,
+             "magnitude": round(max(0.1, min(0.6, magnitude)), 2),
+             "confidence": 0.45, "reason": reason, "analysis": analysis}]
+
+
+def _ollama_client(prompt: str, schema: dict, *, num_predict: int = 1600,
+                   timeout: float = 240) -> dict:
     import requests as _requests
     from live import events as E
 
@@ -185,7 +242,8 @@ def _ollama_client(prompt: str, schema: dict, *, num_predict: int = 1600) -> dic
                         "num_predict": budget},
             "messages": [{"role": "system", "content": prompt}],
         }
-        r = _requests.post(f"{E.OLLAMA_URL}/api/chat", json=payload, timeout=240)
+        r = _requests.post(f"{E.OLLAMA_URL}/api/chat", json=payload,
+                           timeout=timeout)
         r.raise_for_status()
         return (r.json().get("message") or {}).get("content") or ""
 
@@ -251,20 +309,18 @@ def analyze(*, client=None, limit: int | None = None, batch_size: int = 4,
     from live.config import BENCHMARKS, UNIVERSE
 
     model = E.OLLAMA_MODEL
+    fallback_mode = False
     if client is None:
-        available = False
-        for attempt in range(4):
-            available = E.ollama_available(force=True)
-            if available:
-                break
-            if verbose:
-                print(f"  ollama probe failed ({E._OLLAMA_STATE.get('reason', '')}), "
-                      f"retry {attempt + 1}/4", flush=True)
-            time.sleep(10 * (attempt + 1))
+        # One quick probe. Repeated backoff here made the auto worker look
+        # frozen for ~100 seconds when the model service was simply down.
+        available = bool(E.ollama_available())
         if not available:
-            return {"ok": False, "error": "ollama unavailable",
-                    "reason": E._OLLAMA_STATE.get("reason", "")}
-        client = _ollama_client
+            fallback_mode = True
+            if verbose:
+                print("  ollama unavailable; using deterministic lexicon fallback",
+                      flush=True)
+        else:
+            client = _ollama_client
 
     allowed = list(UNIVERSE) + list(BENCHMARKS)
     con = db.connect(db_path) if db_path else db.connect()
@@ -285,40 +341,47 @@ def analyze(*, client=None, limit: int | None = None, batch_size: int = 4,
             conditions.append(
                 "NOT EXISTS (SELECT 1 FROM news_impact_run r"
                 " WHERE r.channel=n.channel AND r.message_id=n.message_id"
-                " AND r.source=?)")
+                " AND r.source IN (?,?))")
         if conditions:
             parts.append(" WHERE " + " AND ".join(conditions))
         q = " ".join(parts) + " ORDER BY n.id DESC"
         if limit:
             q += " LIMIT ?"
-        args = ([RUN_SOURCE] if not force else []) + ([int(limit)] if limit else [])
+        args = (list(SOURCES) if not force else []) + ([int(limit)] if limit else [])
         rows = con.execute(q, tuple(args)).fetchall()
     finally:
         con.close()
 
     out = {"ok": True, "headlines": len(rows), "analyzed": 0,
-           "impacts": 0, "skipped_batches": 0, "model": model}
+           "impacts": 0, "skipped_batches": 0, "model": model,
+           "fallback": fallback_mode, "fallback_reason": ""}
     # Measured on qwen3.5:4b with num_predict=1600: four headlines fit the
     # response budget; eight produce a truncated answer and the whole batch is
     # silently skipped. Accepting a larger CLI value only creates lost work.
     size = max(1, min(int(batch_size), 4))
     for start in range(0, len(rows), size):
         chunk = rows[start:start + size]
-        try:
-            raw = client(_prompt(chunk, allowed), IMPACT_SCHEMA)
-            decisions = raw.get("results") if isinstance(raw, dict) else None
-        except Exception:                                    # noqa: BLE001
-            out["skipped_batches"] += 1
-            continue
-        if not isinstance(decisions, list):
-            out["skipped_batches"] += 1
-            continue
-        by_index = {}
-        for d in decisions:
-            if isinstance(d, dict) and str(d.get("i")).isdigit():
-                by_index[int(d["i"])] = d.get("impacts")
-        if by_index and max(by_index) == len(chunk) - 1 and 0 in by_index:
-            by_index = {k + 1: v for k, v in by_index.items()}
+        fallback_batch = fallback_mode
+        by_index: dict[int, Any] = {}
+        if not fallback_batch:
+            try:
+                raw = client(_prompt(chunk, allowed), IMPACT_SCHEMA)
+                decisions = raw.get("results") if isinstance(raw, dict) else None
+            except Exception as exc:                             # noqa: BLE001
+                fallback_batch = True
+                out["fallback_reason"] = f"{type(exc).__name__}: {exc}"
+            else:
+                if not isinstance(decisions, list):
+                    fallback_batch = True
+                    out["fallback_reason"] = "invalid model response"
+                else:
+                    for d in decisions:
+                        if isinstance(d, dict) and str(d.get("i")).isdigit():
+                            by_index[int(d["i"])] = d.get("impacts")
+                    if by_index and max(by_index) == len(chunk) - 1 and 0 in by_index:
+                        by_index = {k + 1: v for k, v in by_index.items()}
+        if fallback_batch:
+            out["fallback"] = True
 
         written = 0
         for attempt in range(3):
@@ -327,25 +390,30 @@ def analyze(*, client=None, limit: int | None = None, batch_size: int = 4,
                 try:
                     init(con)
                     for i, row in enumerate(chunk, 1):
-                        impacts = _clean(by_index.get(i), set(allowed))
-                        con.execute(
-                            "DELETE FROM news_impact WHERE channel=? AND message_id=? "
-                            "AND source=?",
-                            (row["channel"], row["message_id"], RUN_SOURCE))
+                        if fallback_batch:
+                            impacts = lexicon_impacts(str(row["text"] or ""), allowed)
+                            src, mdl = SOURCE_LEXICON, FALLBACK_MODEL
+                        else:
+                            impacts = _clean(by_index.get(i), set(allowed))
+                            src, mdl = RUN_SOURCE, model
+                        for old_src in SOURCES:
+                            con.execute(
+                                "DELETE FROM news_impact WHERE channel=? AND "
+                                "message_id=? AND source=?",
+                                (row["channel"], row["message_id"], old_src))
                         for item in impacts:
                             con.execute(
                                 "INSERT OR REPLACE INTO news_impact "
                                 "(channel,message_id,symbol,source,direction,magnitude,"
                                 " confidence,reason,analysis,model) VALUES (?,?,?,?,?,?,?,?,?,?)",
                                 (row["channel"], row["message_id"], item["symbol"],
-                                 RUN_SOURCE, item["direction"], item["magnitude"],
+                                 src, item["direction"], item["magnitude"],
                                  item["confidence"], item["reason"], item["analysis"],
-                                 model))
+                                 mdl))
                         con.execute(
                             "INSERT OR REPLACE INTO news_impact_run "
                             "(channel,message_id,source,n_impacts,model) VALUES (?,?,?,?,?)",
-                            (row["channel"], row["message_id"], RUN_SOURCE,
-                             len(impacts), model))
+                            (row["channel"], row["message_id"], src, len(impacts), mdl))
                         written += 1
                         out["impacts"] += len(impacts)
                     con.commit()
@@ -362,7 +430,6 @@ def analyze(*, client=None, limit: int | None = None, batch_size: int = 4,
             print(f"  analysed {out['analyzed']}/{len(rows)} headlines, "
                   f"{out['impacts']} impacts", flush=True)
     return out
-
 
 
 def analyze_one(*, channel: str, message_id: str, client=None,
@@ -389,7 +456,8 @@ def analyze_one(*, channel: str, message_id: str, client=None,
                     "channel": channel, "message_id": message_id}
         if not force and con.execute(
                 "SELECT 1 FROM news_impact_run WHERE channel=? AND message_id=?"
-                " AND source=?", (channel, message_id, RUN_SOURCE)).fetchone():
+                " AND source IN (?,?)",
+                (channel, message_id, *SOURCES)).fetchone():
             prior = [dict(r) for r in con.execute(
                 "SELECT symbol, direction, magnitude, confidence, reason,"
                 " analysis, model FROM news_impact"
@@ -407,24 +475,35 @@ def analyze_one(*, channel: str, message_id: str, client=None,
     prompt = (_prompt([dict(row)], allowed) +
               "\n\nبرای همین تک خبر، reason را یک جمله و analysis را حداکثر "
               "دو جملهٔ کوتاه نگه دار تا پاسخ JSON کامل بماند.")
-    fn = client or (lambda p, sc: _ollama_client(p, sc, num_predict=4096))
+    # A single headline must never hang the UI while a model is unreachable.
+    fn = client or (lambda p, sc: _ollama_client(
+        p, sc, num_predict=4096, timeout=30))
+    source, model, fallback_reason = RUN_SOURCE, E.OLLAMA_MODEL, ""
+
+    def use_fallback(reason: str) -> None:
+        """Record a modest judgement — or honest silence — when model is down."""
+        nonlocal source, model, fallback_reason, impacts
+        impacts = lexicon_impacts(str(row["text"] or ""), allowed)
+        source, model = SOURCE_LEXICON, FALLBACK_MODEL
+        fallback_reason = reason
+
+    impacts: list[dict] = []
     try:
         raw = fn(prompt, IMPACT_SCHEMA)
     except Exception as exc:                                      # noqa: BLE001
-        return {"ok": False, "error": f"{type(exc).__name__}: {exc}",
-                "channel": channel, "message_id": message_id}
-    decisions = raw.get("results") if isinstance(raw, dict) else None
-    if not isinstance(decisions, list):
-        return {"ok": False, "error": "invalid model response",
-                "channel": channel, "message_id": message_id}
-    by_index = {}
-    for d in decisions:
-        if isinstance(d, dict) and str(d.get("i")).isdigit():
-            by_index[int(d["i"])] = d.get("impacts")
-    if by_index and max(by_index) == 0 and 0 in by_index:
-        by_index = {k + 1: v for k, v in by_index.items()}
-    impacts = _clean(by_index.get(1), set(allowed))
-    model = E.OLLAMA_MODEL
+        use_fallback(f"{type(exc).__name__}: {exc}")
+    else:
+        decisions = raw.get("results") if isinstance(raw, dict) else None
+        if not isinstance(decisions, list):
+            use_fallback("invalid model response")
+        else:
+            by_index = {}
+            for d in decisions:
+                if isinstance(d, dict) and str(d.get("i")).isdigit():
+                    by_index[int(d["i"])] = d.get("impacts")
+            if by_index and max(by_index) == 0 and 0 in by_index:
+                by_index = {k + 1: v for k, v in by_index.items()}
+            impacts = _clean(by_index.get(1), set(allowed))
 
     for attempt in range(3):
         con = None
@@ -432,23 +511,25 @@ def analyze_one(*, channel: str, message_id: str, client=None,
             con = db.connect(db_path) if db_path else db.connect()
             init(con)
             con.execute("BEGIN IMMEDIATE")
-            con.execute("DELETE FROM news_impact WHERE channel=? AND message_id=?"
-                        " AND source=?", (channel, message_id, RUN_SOURCE))
+            for src in SOURCES:
+                con.execute("DELETE FROM news_impact WHERE channel=? AND message_id=?"
+                            " AND source=?", (channel, message_id, src))
             for item in impacts:
                 con.execute(
                     "INSERT OR REPLACE INTO news_impact (channel,message_id,symbol,"
                     "source,direction,magnitude,confidence,reason,analysis,model)"
                     " VALUES (?,?,?,?,?,?,?,?,?,?)",
-                    (channel, message_id, item["symbol"], RUN_SOURCE,
+                    (channel, message_id, item["symbol"], source,
                      item["direction"], item["magnitude"], item["confidence"],
                      item["reason"], item["analysis"], model))
             con.execute("INSERT OR REPLACE INTO news_impact_run (channel,message_id,"
                         "source,n_impacts,model) VALUES (?,?,?,?,?)",
-                        (channel, message_id, RUN_SOURCE, len(impacts), model))
+                        (channel, message_id, source, len(impacts), model))
             con.commit()
             return {"ok": True, "analyzed": 1, "already": False,
                     "channel": channel, "message_id": message_id,
-                    "impacts": impacts, "model": model}
+                    "impacts": impacts, "model": model, "source": source,
+                    "fallback_reason": fallback_reason}
         except sqlite3.OperationalError as exc:
             if con is not None:
                 try:

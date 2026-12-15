@@ -15,7 +15,7 @@ async function makePrintCanvasImages() {
   if (!host) {
     host = document.createElement('section');
     host.id = 'print-charts';
-    host.innerHTML = '<h1>نمودارها</h1>';
+    host.innerHTML = '<h1>نمودار ها</h1>';
     document.body.appendChild(host);
   }
   const jobs = [...document.querySelectorAll('canvas')]
@@ -164,7 +164,7 @@ function notesRenderSummary(s) {
   box.innerHTML = '<table class="kv"><tbody>' + rows.map(r =>
     '<tr><th>' + noteEsc(r[0]) + '</th><td>' + noteEsc(r[1]) + '</td></tr>').join('') +
     '</tbody></table>' + ((s && s.top_tags || []).length
-      ? '<p class="note">برچسبها: ' + s.top_tags.map(t =>
+      ? '<p class="note">برچسب ها: ' + s.top_tags.map(t =>
           noteEsc(t[0]) + ' (' + noteFa(t[1]) + ')').join(' · ') + '</p>' : '');
   const chip = $('notes-chip');
   if (chip) chip.textContent = s ? noteFa(s.total) + ' یادداشت' : '—';
@@ -192,7 +192,7 @@ function notesRenderItems(items) {
   const cnt = $('notes-list-count');
   if (cnt) cnt.textContent = noteFa(list.length) + ' مورد';
   if (!list.length) {
-    box.innerHTML = '<p class="note">یادداشتی با این فیلترها نیست. اولین مشاهدهات را بنویس.</p>';
+    box.innerHTML = '<p class="note">یادداشتی با این فیلتر ها نیست. اولین مشاهدهات را بنویس.</p>';
     return;
   }
   box.innerHTML = '<div class="note-list">' + list.map(n =>
@@ -667,7 +667,7 @@ function bRenderLatest(d) {
     bStatCard(LANG === 'en' ? 'Advance ratio' : 'نسبت صعود',
               t.advance_ratio === null || t.advance_ratio === undefined ? '—'
                 : bFa((t.advance_ratio * 100).toFixed(0)) + '٪',
-              LANG === 'en' ? 'of names that moved' : 'از نمادهایی که حرکت کردند') +
+              LANG === 'en' ? 'of names that moved' : 'از نماد هایی که حرکت کردند') +
     bStatCard(LANG === 'en' ? 'Median move' : 'میانهٔ حرکت',
               bPct(t.median_move_pct), LANG === 'en' ? 'not the mean' : 'نه میانگین') +
     bStatCard(LANG === 'en' ? 'At the band' : 'در سقف/کف',

@@ -221,8 +221,48 @@ function profileControls() {
   };
 }
 
+/* Restore missing Persian ZWNJ at render time. Mirrors live/text.py so words
+   glued in UI copy or external news text read correctly without storing
+   literal half-spaces in the static files (the UI test forbids them). */
+const ZWNJ = '\u200c';
+const _ZWNJ_HA_EXCEPTIONS = new Set(['تنها', 'بها', 'رها', 'گیاها', 'نیاها', 'گرانبها']);
+const _ZWNJ_HII_EXCEPTIONS = new Set(['تنهایی', 'خدایی', 'جدایی', 'آشنایی', 'روشنایی', 'زیبایی', 'توانایی', 'نمایی']);
+const _ZWNJ_HE_STEMS = ['خانه', 'مدرسه', 'نامه', 'بچه', 'دوره', 'معامله', 'نتیجه', 'قاعده',
+  'ساده', 'حرفه', 'جلسه', 'تازه', 'بازه', 'دقیقه', 'هفته', 'لحظه', 'نکته', 'سرمایه', 'شعبه', 'دانشکده'];
+const _ZWNJ_EXPLICIT = {};
+_ZWNJ_HE_STEMS.forEach(s => { _ZWNJ_EXPLICIT[s.slice(0, -1) + 'های'] = s + ZWNJ + 'ای'; });
+_ZWNJ_EXPLICIT['انتهای'] = 'انت ها' + ZWNJ + 'ی';
+_ZWNJ_EXPLICIT['منهای'] = 'من' + ZWNJ + 'های';
+const _ZWNJ_VERBS = ['شود', 'شوند', 'شد', 'شدم', 'شده', 'شه', 'کند', 'کنند', 'کنم', 'کنیم',
+  'کرد', 'کردم', 'کردند', 'دهد', 'دهند', 'دهی', 'دهیم', 'داد', 'دادم', 'گیرد', 'گیرند',
+  'گرفت', 'گویند', 'گوید', 'گفت', 'رود', 'روند', 'رفت', 'ماند', 'مانند', 'تواند', 'توانند',
+  'توانم', 'توانیم', 'توان', 'زند', 'آید', 'آمد', 'بازد', 'خورد', 'میرد', 'میرند', 'رسد',
+  'رسند', 'دانیم', 'دانم', 'دارد', 'دارند', 'نویسد', 'نوشت', 'بیند', 'خواهد', 'خواهند',
+  'باشد', 'باشند', 'برد', 'بردند'];
+const _ZWNJ_BE = ['عنوان', 'صورت', 'جای', 'اشتراک', 'همراه', 'دیر', 'این'];
+
+function fixZwnjPersian(text) {
+  let out = String(text || '');
+  out = out.replace(/(?<![\u0600-\u06FF])[\u0600-\u06FF]{2,}هایی(?![\u0600-\u06FF])/g, m => {
+    const stem = m.slice(0, -4);
+    return (_ZWNJ_HII_EXCEPTIONS.has(m) || stem.length < 3) ? m : stem + ZWNJ + 'هایی';
+  });
+  out = out.replace(/(?<![\u0600-\u06FF])[\u0600-\u06FF]{2,}ها(?![\u0600-\u06FF])/g, m =>
+    _ZWNJ_HA_EXCEPTIONS.has(m) ? m : m.slice(0, -2) + ZWNJ + 'ها');
+  out = out.replace(/(?<![\u0600-\u06FF])[\u0600-\u06FF]{2,}های(?![\u0600-\u06FF])/g, m => {
+    if (_ZWNJ_EXPLICIT[m]) return _ZWNJ_EXPLICIT[m];
+    const stem = m.slice(0, -3);
+    return stem.length < 2 ? m : stem + ZWNJ + 'های';
+  });
+  _ZWNJ_BE.forEach(w => { out = out.split('به' + w).join('به' + ZWNJ + w); });
+  const mi = new RegExp('(?<![\\u0600-\\u06FF])(ن?می)(' + _ZWNJ_VERBS.join('|') + ')(?![\\u0600-\\u06FF])', 'g');
+  out = out.replace(mi, (_, a, b) => a + ZWNJ + b);
+  out = out.replace(mi, (_, a, b) => a + ZWNJ + b);
+  return out;
+}
+
 function faTypography(text) {
-  return String(text || '')
+  const s = String(text || '')
     .replace(/ي/g, 'ی').replace(/ك/g, 'ک')
     .replace(/([؟!])\.+/g, '$1')
     .replace(/\.([؟!])/g, '$1')
@@ -230,7 +270,8 @@ function faTypography(text) {
     .replace(/,(?=\s*[\u0600-\u06EF\u06FA-\u06FF])/g, '، ')
     .replace(/([.!؟؛:])(?=[\u0600-\u06EF\u06FA-\u06FF])/g, '$1 ')
     .replace(/([\u06F0-\u06F9\d])(?=[\u0600-\u06EF\u06FA-\u06FF])/g, '$1 ')
-    .replace(/([\u0600-\u06EF\u06FA-\u06FF])(?=[\u06F0-\u06F9\d])/g, '$1 ')
+    .replace(/([\u0600-\u06EF\u06FA-\u06FF])(?=[\u06F0-\u06F9\d])/g, '$1 ');
+  return fixZwnjPersian(s);
 }
 
 let _faObserver = null;

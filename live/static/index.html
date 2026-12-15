@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#0b1017">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <script>(function(){try{var t=localStorage.getItem('tse-theme');if(t)document.documentElement.dataset.theme=t;var l=localStorage.getItem('tse-lang');if(l==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr';}}catch(e){}})();</script>
-<link rel="stylesheet" href="/static/app.css?v=20261214mvp76">
-<link rel="stylesheet" href="/static/dashboard.css?v=20261214mvp76">
-<link rel="stylesheet" href="/static/themes.css?v=20261214mvp76">
+<link rel="stylesheet" href="/static/app.css?v=20261215mvp77">
+<link rel="stylesheet" href="/static/dashboard.css?v=20261215mvp77">
+<link rel="stylesheet" href="/static/themes.css?v=20261215mvp77">
 </head>
 <body>
 <div class="shell dash-shell">
@@ -48,6 +48,7 @@
       </select>
     </div>
     <div class="topbar-spacer"></div>
+    <button class="btn btn-sm notif-bell" id="notif-bell" type="button" title="اعلان های پنل">اعلان ها <span class="notif-badge" id="notif-count" hidden>0</span></button>
     <button class="btn btn-sm" id="print-btn" title="چاپ یا ذخیرهٔ PDF">چاپ / PDF</button>
     <button class="btn btn-sm" id="logout-btn" style="display:none" title="خروج از حساب">خروج</button>
     <span class="badge observe" id="mode-badge">فقط رصد</span>
@@ -55,6 +56,13 @@
     <span class="badge neu" id="freshness-badge">داده: —</span>
     <span class="badge neu" id="conn">اتصال…</span>
   </header>
+  <div class="notif-panel" id="notif-panel" hidden>
+    <div class="notif-head">
+      <b>اعلان های پنل</b>
+      <button class="btn btn-sm" id="notif-read-all" type="button">خواندن همه</button>
+    </div>
+    <div id="notif-list"><p class="note">اعلانی نیست.</p></div>
+  </div>
 
   <main class="dash-main">
 
@@ -429,6 +437,31 @@
             </div>
             <div id="alert-rules"><p class="note">قاعده ای ثبت نشده.</p></div>
             <div id="alert-results"></div>
+          </div>
+        </div>
+
+        <div class="glass wide" id="alert-studio">
+          <div class="card-head">
+            <h2>استودیو هشدار هوشمند</h2>
+            <span class="note" id="studio-count"></span>
+          </div>
+          <div class="card-body">
+            <label>هشدارت را فارسی بنویس
+              <textarea id="studio-text" rows="3" maxlength="1000" placeholder="مثلاً: اگر قیمت فولاد بالای ۵۰۰۰ رفت یا RSI فولاد زیر ۳۰ شد، در پنل خبرم کن"></textarea>
+            </label>
+            <div class="row-actions">
+              <button class="btn primary" id="studio-compile" type="button">تبدیل به قاعده</button>
+              <button class="btn btn-sm" id="studio-clear" type="button">پاک کردن</button>
+              <span class="note" id="studio-msg"></span>
+            </div>
+            <div class="note-examples" id="studio-examples">
+              <button class="btn btn-sm" type="button" data-studio-example="اگر قیمت فولاد بالای ۵۰۰۰ رفت خبرم کن">قیمت فولاد بالای ۵۰۰۰</button>
+              <button class="btn btn-sm" type="button" data-studio-example="RSI فولاد زیر ۳۰ شد خبر بده">RSI فولاد زیر ۳۰</button>
+              <button class="btn btn-sm" type="button" data-studio-example="اگر وبملت ۵ درصد افت کرد خبرم کن">افت ۵٪ وبملت</button>
+              <button class="btn btn-sm" type="button" data-studio-example="تاریخ ۱۴۰۵-۰۹-۲۴ به من یادآوری کن">یادآوری یک تاریخ</button>
+            </div>
+            <div id="studio-preview"></div>
+            <div id="studio-rules"><p class="note">قاعده ای ثبت نشده. یک هشدار بنویس تا فقط وقتی شرطش برقرار شد در پنل خبردار شوی.</p></div>
           </div>
         </div>
 
@@ -1023,8 +1056,8 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
   }
 </script>
-<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261214mvp76"></script>
-<script src="/static/i18n.js?v=20261214mvp76"></script>
-<script src="/static/app.js?v=20261214mvp76"></script>
+<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261215mvp77"></script>
+<script src="/static/i18n.js?v=20261215mvp77"></script>
+<script src="/static/app.js?v=20261215mvp77"></script>
 </body>
 </html>

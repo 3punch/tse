@@ -558,3 +558,17 @@ def test_fundamentals_card_is_wired_on_demand():
     open_view = js[js.index("function openView"):js.index("/* ---------------- analysis")]
     assert "loadFundamentals" not in open_view
 
+
+
+def test_alert_studio_ui_is_wired():
+    html = HTML.read_text(encoding="utf-8")
+    js = JS.read_text(encoding="utf-8")
+    for ident in ("alert-studio", "studio-text", "studio-compile", "studio-preview",
+                  "studio-rules", "notif-bell", "notif-panel", "notif-list",
+                  "notif-count", "notif-read-all"):
+        assert f'id="{ident}"' in html
+    for fn in ("studioCompile", "studioSave", "studioTest", "studioPoll",
+               "studioRenderRules", "notifLoad", "notifReadAll"):
+        assert fn in js
+    assert "/api/alert-studio/compile" in js
+    assert "/api/alert-studio/evaluate" in js

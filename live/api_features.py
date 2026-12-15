@@ -55,6 +55,8 @@ JOURNAL_PATH = Path(os.environ.get(
     "TSE_JOURNAL_PATH", ROOT / "runtime_config" / "journal.json"))
 NOTES_PATH = Path(os.environ.get(
     "TSE_NOTES_PATH", ROOT / "runtime_config" / "notes.json"))
+ALERT_STUDIO_PATH = Path(os.environ.get(
+    "TSE_ALERT_STUDIO_PATH", ROOT / "runtime_config" / "alert_studio.json"))
 
 MAX_RULES = 200
 MAX_WATCHLIST = 200  # the grown universe is 150+; do not tie a cap to a constant
@@ -615,6 +617,175 @@ def api_notes_delete(note_id: str):
     nmod.save(data, NOTES_PATH)
     return JSONResponse({"ok": True, "deleted": note_id,
                          "summary": nmod.summary(data)})
+
+
+# --------------------------------------------------------------------------
+# Smart alert studio
+# --------------------------------------------------------------------------
+def _studio_user() -> str:
+    from live import auth
+
+    return auth.USERNAME if auth.ENABLED else "local"
+
+
+def _today_jalali() -> str:
+    try:
+        import jdatetime
+        return jdatetime.date.fromgregorian(date=date.today()).strftime("%Y-%m-%d")
+    except Exception:
+        return date.today().isoformat()
+
+
+def _studio_snapshots(symbols: list[str]) -> tuple[dict[str, dict], list[dict]]:
+    rows, failures = screener_mod.build(sorted(set(symbols)))
+    return {r["symbol"]: r for r in rows if r.get("symbol")}, failures
+
+
+@router.post("/api/alert-studio/compile")
+def api_studio_compile(payload: dict | None = None):
+    from live import alert_studio as studio
+
+    body = payload or {}
+    try:
+        out = studio.compile_text(
+            str(body.get("text") or ""), _universe(),
+            today_jalali=_today_jalali(),
+            use_llm=bool(body.get("use_llm", True)))
+    except studio.AlertStudioError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return JSONResponse({"ok": True, **out})
+
+
+@router.get("/api/alert-studio/rules")
+def api_studio_rules_get():
+    from live import alert_studio as studio
+
+    user = _studio_user()
+    data = studio.load(ALERT_STUDIO_PATH)
+    rules = [{**r, "summary": studio.summarize_rule(r)}
+             for r in studio.user_rules(data, user)]
+    return JSONResponse({
+        "ok": True, "rules": rules,
+        "summary": studio.summary(data, user),
+        "degraded": data.get("degraded", False),
+        "notice": "هشدارها فقط در پنل خودت نمایش داده می‌شوند و هیچ سفارشی ثبت نمی‌کنند.",
+    })
+
+
+@router.post("/api/alert-studio/rules")
+def api_studio_rules_add(payload: dict | None = None):
+    from live import alert_studio as studio
+
+    user = _studio_user()
+    data = studio.load(ALERT_STUDIO_PATH)
+    try:
+        data, rule = studio.add_rule(data, payload or {}, user_id=user,
+                                     universe=_universe())
+    except studio.AlertStudioError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    studio.save(data, ALERT_STUDIO_PATH)
+    return JSONResponse({"ok": True,
+                         "rule": {**rule, "summary": studio.summarize_rule(rule)},
+                         "summary": studio.summary(data, user)})
+
+
+@router.get("/api/alert-studio/notifications")
+def api_studio_notifications(unread_only: bool = False, limit: int = 100):
+    from live import alert_studio as studio
+
+    user = _studio_user()
+    data = studio.load(ALERT_STUDIO_PATH)
+    items = studio.user_notifications(data, user, unread_only=unread_only,
+                                      limit=limit)
+    return JSONResponse({"ok": True, "items": items,
+                         "summary": studio.summary(data, user)})
+
+
+@router.post("/api/alert-studio/notifications/read")
+def api_studio_notifications_read(payload: dict | None = None):
+    from live import alert_studio as studio
+
+    user = _studio_user()
+    body = payload or {}
+    data = studio.load(ALERT_STUDIO_PATH)
+    data, changed = studio.mark_notifications(
+        data, user_id=user, ids=list(body.get("ids") or []),
+        all_read=bool(body.get("all")))
+    studio.save(data, ALERT_STUDIO_PATH)
+    return JSONResponse({"ok": True, "changed": changed,
+                         "summary": studio.summary(data, user)})
+
+
+@router.post("/api/alert-studio/evaluate")
+def api_studio_evaluate():
+    from live import alert_studio as studio
+
+    user = _studio_user()
+    data = studio.load(ALERT_STUDIO_PATH)
+    mine = [r for r in studio.user_rules(data, user) if r.get("enabled", True)]
+    if not mine:
+        return JSONResponse({"ok": True, "fired": [], "count": 0,
+                             "failures": [], "summary": studio.summary(data, user)})
+    symbols = sorted({c.get("symbol") for r in mine for c in
+                      (r.get("when") or {}).get("all") or [] if c.get("symbol")})
+    snaps, failures = _studio_snapshots(symbols) if symbols else ({}, [])
+    data, fired = studio.evaluate_rules(
+        data, snaps, user_id=user, today_jalali=_today_jalali(), persist=True)
+    if fired:
+        studio.save(data, ALERT_STUDIO_PATH)
+    return JSONResponse({"ok": True, "fired": fired, "count": len(fired),
+                         "failures": failures,
+                         "summary": studio.summary(data, user)})
+
+
+@router.post("/api/alert-studio/rules/{rule_id}/test")
+def api_studio_rule_test(rule_id: str):
+    from live import alert_studio as studio
+
+    user = _studio_user()
+    data = studio.load(ALERT_STUDIO_PATH)
+    rule = next((r for r in studio.user_rules(data, user)
+                 if r.get("id") == rule_id), None)
+    if rule is None:
+        raise HTTPException(status_code=404, detail="قاعده‌ای با این شناسه نیست")
+    symbols = sorted({c.get("symbol") for c in
+                      (rule.get("when") or {}).get("all") or [] if c.get("symbol")})
+    snaps, failures = _studio_snapshots(symbols) if symbols else ({}, [])
+    ok, observed = studio.evaluate_rule(rule, snaps, today_jalali=_today_jalali())
+    return JSONResponse({"ok": True, "would_fire": ok, "observed": observed,
+                         "failures": failures,
+                         "summary": studio.summary(data, user)})
+
+
+@router.patch("/api/alert-studio/rules/{rule_id}")
+def api_studio_rule_update(rule_id: str, payload: dict | None = None):
+    from live import alert_studio as studio
+
+    user = _studio_user()
+    data = studio.load(ALERT_STUDIO_PATH)
+    try:
+        data, rule = studio.update_rule(data, rule_id, payload or {},
+                                        user_id=user, universe=_universe())
+    except studio.AlertStudioError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    studio.save(data, ALERT_STUDIO_PATH)
+    return JSONResponse({"ok": True,
+                         "rule": {**rule, "summary": studio.summarize_rule(rule)},
+                         "summary": studio.summary(data, user)})
+
+
+@router.delete("/api/alert-studio/rules/{rule_id}")
+def api_studio_rule_delete(rule_id: str):
+    from live import alert_studio as studio
+
+    user = _studio_user()
+    data = studio.load(ALERT_STUDIO_PATH)
+    data, removed = studio.delete_rule(data, rule_id, user_id=user)
+    if not removed:
+        raise HTTPException(status_code=404, detail="قاعده‌ای با این شناسه نیست")
+    studio.save(data, ALERT_STUDIO_PATH)
+    return JSONResponse({"ok": True, "deleted": rule_id,
+                         "summary": studio.summary(data, user)})
 
 
 def _greg_date(value: str, field: str) -> date:

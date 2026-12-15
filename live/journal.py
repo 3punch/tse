@@ -218,12 +218,14 @@ def add(data: dict, entry: dict, *, now: datetime | None = None) -> tuple[dict, 
 # --------------------------------------------------------------------------
 # Resolution — from stored bars, never from an estimate
 # --------------------------------------------------------------------------
-def _daily_closes(bars_dir: Path, symbol: str) -> list[tuple[str, float]]:
-    """(session, close) on the daily timeframe, oldest first.
+def _daily_bars(bars_dir: Path, symbol: str
+                ) -> tuple[list[tuple[str, float]], list[float | None]]:
+    """(session, close) pairs and the session volume beside them, oldest first.
 
-    Uses `live.bars` so the session window, the 06:10 reference stamp and the
-    week anchor are handled the same way the rest of the product handles them.
-    A second implementation of "what is a session" is how two tabs disagree.
+    The two lists are index-aligned by construction: a session whose close is
+    missing is dropped from both, so `vols[i]` always belongs to `closes[i]`.
+    Volume comes from `live.bars` for the same reason the closes do — one
+    implementation of "what is a session" is how two tabs disagree.
     """
     from live import bars as B
 
@@ -231,16 +233,30 @@ def _daily_closes(bars_dir: Path, symbol: str) -> list[tuple[str, float]]:
         df = B.load(symbol, bars_dir)
         daily = B.resample(df, "1d")
     except (FileNotFoundError, ValueError):
-        return []
+        return [], []
     if daily is None or daily.empty:
-        return []
-    out = []
+        return [], []
+    closes: list[tuple[str, float]] = []
+    vols: list[float | None] = []
     for idx, row in daily.iterrows():
         close = row.get("Close")
         if close != close or close is None:          # NaN
             continue
-        out.append((str(idx)[:10], float(close)))
-    return out
+        vol = row.get("Volume")
+        closes.append((str(idx)[:10], float(close)))
+        vols.append(None if vol is None or vol != vol else float(vol))
+    return closes, vols
+
+
+def _daily_closes(bars_dir: Path, symbol: str) -> list[tuple[str, float]]:
+    """(session, close) on the daily timeframe, oldest first.
+
+    Uses `_daily_bars`, which uses `live.bars`, so the session window, the
+    06:10 reference stamp and the week anchor are handled the same way the
+    rest of the product handles them. A second implementation of "what is a
+    session" is how two tabs disagree.
+    """
+    return _daily_bars(bars_dir, symbol)[0]
 
 
 def _adjusted_closes(bars_dir: Path, symbol: str
@@ -254,14 +270,15 @@ def _adjusted_closes(bars_dir: Path, symbol: str
 
     Only detected splits are adjusted. A move that does not snap to a realistic
     ratio is left alone and reported, because dividing by an unknown ratio
-    invents a number.
+    invents a number. Volumes ride along so `CA.scan` can drop the 6-10%
+    candidates that happen to fit 8/9 on ordinary volume (see `CA.VOL_MULT`).
     """
     from live import capital_actions as CA
 
-    closes = _daily_closes(bars_dir, symbol)
+    closes, vols = _daily_bars(bars_dir, symbol)
     if not closes:
         return [], []
-    moves = CA.scan(closes)
+    moves = CA.scan(closes, vols=vols)
     return CA.adjust(closes, moves), moves
 
 

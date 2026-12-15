@@ -20,7 +20,7 @@ def test_mvp_branding_and_four_tabs():
     # The owner asked for this exact order. Keep it pinned: a tab moving or
     # being renamed is a visible regression, not an acceptable variation.
     expected = ["charts", "features", "market", "sandbox", "journal", "notes",
-                "analysis", "news", "calendar"]
+                "analysis", "news", "calendar", "breadth"]
     assert tabs == expected, f"tab order changed: {tabs}"
     assert '<button data-view="features">نمودار های بیشتر</button>' in html
     for t in expected:
@@ -33,7 +33,7 @@ def test_mvp_branding_and_four_tabs():
     assert 'id="lab-editor"' in sandbox and 'id="lab-run"' in sandbox
     assert "همراه سرمایه" in html
     assert api.app.title.startswith("همراه سرمایه")
-    assert "v=20261213mvp75" in html
+    assert "v=20261214mvp76" in html
 
 
 def test_mvp_visual_controls_live_in_analysis():

@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#0b1017">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <script>(function(){try{var t=localStorage.getItem('tse-theme');if(t)document.documentElement.dataset.theme=t;var l=localStorage.getItem('tse-lang');if(l==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr';}}catch(e){}})();</script>
-<link rel="stylesheet" href="/static/app.css?v=20261213mvp75">
-<link rel="stylesheet" href="/static/dashboard.css?v=20261213mvp75">
-<link rel="stylesheet" href="/static/themes.css?v=20261213mvp75">
+<link rel="stylesheet" href="/static/app.css?v=20261214mvp76">
+<link rel="stylesheet" href="/static/dashboard.css?v=20261214mvp76">
+<link rel="stylesheet" href="/static/themes.css?v=20261214mvp76">
 </head>
 <body>
 <div class="shell dash-shell">
@@ -33,6 +33,7 @@
       <button data-view="analysis">تحلیل من</button>
       <button data-view="news">اخبار</button>
       <button data-view="calendar">تقویم بازار</button>
+      <button data-view="breadth">پهنای بازار</button>
     </nav>
     <div class="prefs">
       <select id="theme-select" aria-label="تم">
@@ -781,6 +782,21 @@
 
       <div class="glass screen-card">
         <div class="card-head">
+          <h2>بنیادی — EPS و P/E از کدال</h2>
+          <span class="note" id="fund-note">برای نمایش، دکمه را بزنید.</span>
+        </div>
+        <div class="card-body">
+          <div class="row-actions">
+            <button class="btn" id="fund-refresh" type="button">به روزرسانی</button>
+            <span class="note" id="fund-asof"></span>
+          </div>
+          <div id="fund-table"><p class="note">برای نمایش، دکمه را بزنید.</p></div>
+          <p class="note">EPS از اطلاعیه های پیش بینی درآمد هر سهم کدال خوانده می شود و P/E با آخرین قیمت روز محاسبه شده است؛ فقط نمایش داده است، بدون توصیهٔ خرید یا فروش.</p>
+        </div>
+      </div>
+
+      <div class="glass screen-card">
+        <div class="card-head">
           <h2>فرصت های آربیتراژ</h2>
           <span class="note" id="arb-status">در حال بررسی…</span>
         </div>
@@ -1007,8 +1023,8 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
   }
 </script>
-<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261213mvp75"></script>
-<script src="/static/i18n.js?v=20261213mvp75"></script>
-<script src="/static/app.js?v=20261213mvp75"></script>
+<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261214mvp76"></script>
+<script src="/static/i18n.js?v=20261214mvp76"></script>
+<script src="/static/app.js?v=20261214mvp76"></script>
 </body>
 </html>

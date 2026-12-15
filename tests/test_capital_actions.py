@@ -238,3 +238,75 @@ def test_twelve_and_half_percent_blind_spot_is_reported_not_adjusted():
 
 def test_ordinary_six_percent_drop_is_still_ignored():
     assert CA.classify(100.0, 94.0, "2024-01-02") is None
+
+
+# ---------------------------------------------------------------------------
+# The volume gate on 6-10% candidates
+# ---------------------------------------------------------------------------
+
+# The 8/9 candidate is a -6.67% day that fits "12.5% increase" exactly. On the
+# store, 68 of the 132 candidates were ordinary slides on ordinary volume; the
+# gate below removes those and keeps the rest, verified or honestly unverified.
+
+def _candidate_close(prev: float = 100.0) -> float:
+    """A close that reads as an 8/9 split on a +5% same-day move."""
+    return prev * (8 / 9) * 1.05
+
+
+def test_quiet_8_9_candidate_is_dropped_as_an_ordinary_slide():
+    move = CA.classify(100.0, _candidate_close(), "2024-01-02",
+                       vol=1_000_000.0, vol_ref=1_100_000.0)
+    assert move is None, "a routine down day on routine volume is not a raise"
+
+
+def test_loud_8_9_candidate_is_kept_with_its_volume_ratio():
+    move = CA.classify(100.0, _candidate_close(), "2024-01-02",
+                       vol=3_000_000.0, vol_ref=1_000_000.0)
+    assert move is not None and not move.is_split
+    assert move.vol_ratio == 3.0
+    assert "۱۲٫۵" in move.label_fa
+    assert move.as_dict()["vol_ratio"] == 3.0
+
+
+def test_candidate_without_volume_data_is_kept_and_marked_unverified():
+    move = CA.classify(100.0, _candidate_close(), "2024-01-02")
+    assert move is not None and not move.is_split
+    assert move.vol_ratio is None, "missing volume must not mute a real raise"
+    assert move.as_dict()["vol_ratio"] is None
+
+
+def test_a_split_is_never_gated_by_volume():
+    # فملی's 1/2 split detected even on a dead-volume session.
+    move = CA.classify(100.0, 50.0, "2024-01-02",
+                       vol=100.0, vol_ref=1_000_000.0)
+    assert move is not None and move.is_split
+    assert move.vol_ratio == 0.0001
+
+
+def test_scan_gates_candidates_with_parallel_volumes():
+    closes = [(f"2024-01-{i + 1:02d}", 100.0) for i in range(10)]
+    closes[-1] = ("2024-01-10", _candidate_close())
+    quiet = [1_000_000.0] * 9 + [1_000_000.0]
+    loud = [1_000_000.0] * 9 + [3_000_000.0]
+    assert CA.scan(closes, vols=quiet) == []
+    kept = CA.scan(closes, vols=loud)
+    assert len(kept) == 1
+    assert kept[0].vol_ratio == 3.0
+    # No volumes supplied: the candidate stays (the pre-gate behaviour).
+    assert len(CA.scan(closes)) == 1
+
+
+def test_scan_keeps_a_candidate_that_has_no_volume_history_yet():
+    # Fewer than VOL_MIN_REF_SESSIONS prior sessions: no reference exists, so
+    # the candidate is kept as unverified rather than silently dropped.
+    closes = [(f"2024-01-{i + 1:02d}", 100.0) for i in range(5)]
+    closes[-1] = ("2024-01-05", _candidate_close())
+    vols = [1_000_000.0] * 4 + [1_000_000.0]
+    kept = CA.scan(closes, vols=vols)
+    assert len(kept) == 1 and kept[0].vol_ratio is None
+
+
+def test_scan_rejects_a_volume_list_that_does_not_align():
+    closes = [("d1", 100.0), ("d2", 50.0)]
+    with pytest.raises(ValueError, match="align"):
+        CA.scan(closes, vols=[1.0])

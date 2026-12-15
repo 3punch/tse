@@ -873,9 +873,12 @@ def api_calendar_audit():
 # Capital increases
 # --------------------------------------------------------------------------
 # A capital increase is not a loss, but in an unadjusted series it reads as one.
-# Measured on the store: 132 detected across 32 of 33 symbols, and فملی's 12.5%
-# increase turns a genuine +1.33% into a reported -11.94% for a window that
-# spans it. The routes below expose what was detected and what could not be.
+# Measured on the store: 133 splits detected, plus 64 unexplained candidates
+# after the volume gate (of the raw 132, 68 were ordinary slides on ordinary
+# volume; 56 of the 64 survivors carry a volume ratio >= 2x their baseline).
+# فملی's 12.5% increase turns a genuine +1.33% into a reported -11.94% for a
+# window that spans it. The routes expose what was detected and what could not
+# be; every row carries `vol_ratio` (None = unverified, never 0).
 @router.get("/api/capital-actions")
 def api_capital_actions(symbol: str | None = None, limit: int = 200):
     """Detected capital increases, with the ones we could not read kept apart."""
@@ -935,6 +938,26 @@ def api_capital_actions_symbol(symbol: str, limit: int = 50):
             "هیچ افزایش سرمایه ای در این بازه تشخیص داده نشد؛ قیمت ها قابل مقایسه اند."
         ),
     })
+
+
+# --------------------------------------------------------------------------
+# Fundamentals: EPS and forward P/E from Codal forecast letters
+#
+# Display-only, like everything else here: the numbers are read from the
+# «پیش بینی درآمد هر سهم» letters and divided into the last close. A missing
+# or loss-making EPS yields `pe: null` with a reason, never an invented ratio.
+# `live/fundamentals.py` owns the fetch, the cache and the time budget.
+# --------------------------------------------------------------------------
+@router.get("/api/fundamentals")
+def api_fundamentals(symbols: str | None = None, days: int = 400):
+    """EPS/P-E for the requested symbols (default: the first 12 of UNIVERSE)."""
+    from live import fundamentals as fund
+
+    try:
+        payload = fund.fetch(symbols=symbols, days=days)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse(payload)
 
 
 # --------------------------------------------------------------------------

@@ -1,0 +1,216 @@
+"""Per-user accounts and isolated state blobs in SQLite (گام ۲ / multi-user).
+
+Kept separate from `paper.db` (the market and paper-trading book) so user
+accounts, credentials, journals, notes, alerts, and profiles never risk
+touching historical market data.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from live.config import ROOT
+
+
+def default_db_path() -> Path:
+    return Path(os.environ.get(
+        "TSE_USERS_DB_PATH", ROOT / "runtime_config" / "users.db"))
+
+
+USERS_DB_PATH = default_db_path()
+
+_USERNAME_RE = re.compile(r"^[a-zA-Z0-9_.-]{3,32}$")
+
+
+class UserError(ValueError):
+    """Validation or account error with a user-facing Persian message."""
+
+
+def _path(override: Path | str | None = None) -> Path:
+    return Path(override) if override else USERS_DB_PATH
+
+
+def _connect(path: Path | str | None = None) -> sqlite3.Connection:
+    p = _path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(p, timeout=30)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys = ON")
+    con.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id TEXT PRIMARY KEY,
+            username TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'user',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS user_blobs (
+            user_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            data_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, kind)
+        );
+        """
+    )
+    return con
+
+
+def hash_password(password: str) -> str:
+    raw = str(password or "")
+    if len(raw) < 6 or len(raw) > 128:
+        raise UserError("رمز عبور باید بین ۶ تا ۱۲۸ کاراکتر باشد")
+    salt = secrets.token_bytes(16)
+    digest = hashlib.scrypt(raw.encode("utf-8"), salt=salt, n=16384, r=8, p=1)
+    return f"scrypt${salt.hex()}${digest.hex()}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    parts = str(stored or "").split("$")
+    if len(parts) != 3 or parts[0] != "scrypt":
+        return False
+    try:
+        salt = bytes.fromhex(parts[1])
+        expected = bytes.fromhex(parts[2])
+    except ValueError:
+        return False
+    candidate = hashlib.scrypt(
+        str(password or "").encode("utf-8"), salt=salt, n=16384, r=8, p=1)
+    return hmac.compare_digest(candidate, expected)
+
+
+def normalize_username(username: Any) -> str:
+    u = str(username or "").strip().lower()
+    if not _USERNAME_RE.match(u):
+        raise UserError(
+            "نام کاربری باید ۳ تا ۳۲ کاراکتر انگلیسی، عدد، نقطه، خط تیره یا زیرخط باشد")
+    return u
+
+
+def create_user(username: str, password: str, *, role: str = "user",
+                path: Path | str | None = None) -> dict:
+    uname = normalize_username(username)
+    pw_hash = hash_password(password)
+    uid = f"u_{secrets.token_hex(8)}"
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    con = _connect(path)
+    try:
+        exists = con.execute(
+            "SELECT 1 FROM users WHERE username = ?", (uname,)).fetchone()
+        if exists:
+            raise UserError("این نام کاربری قبلاً ثبت شده است")
+        con.execute(
+            "INSERT INTO users(id, username, password_hash, role, created_at)"
+            " VALUES (?,?,?,?,?)",
+            (uid, uname, pw_hash, role, now),
+        )
+        con.commit()
+    finally:
+        con.close()
+    return {"id": uid, "username": uname, "role": role, "created_at": now}
+
+
+def authenticate(username: str, password: str, *,
+                 path: Path | str | None = None) -> dict | None:
+    uname = str(username or "").strip().lower()
+    if not uname or not password:
+        return None
+    p = _path(path)
+    if not p.exists():
+        return None
+    con = _connect(p)
+    try:
+        row = con.execute(
+            "SELECT id, username, password_hash, role, created_at FROM users"
+            " WHERE username = ?",
+            (uname,)).fetchone()
+    finally:
+        con.close()
+    if not row or not verify_password(password, row["password_hash"]):
+        return None
+    return {
+        "id": row["id"],
+        "username": row["username"],
+        "role": row["role"],
+        "created_at": row["created_at"],
+    }
+
+
+def get_user(user_id: str, *, path: Path | str | None = None) -> dict | None:
+    p = _path(path)
+    if not p.exists():
+        return None
+    con = _connect(p)
+    try:
+        row = con.execute(
+            "SELECT id, username, role, created_at FROM users WHERE id = ?",
+            (str(user_id),)).fetchone()
+    finally:
+        con.close()
+    return dict(row) if row else None
+
+
+def list_users(*, path: Path | str | None = None) -> list[dict]:
+    p = _path(path)
+    if not p.exists():
+        return []
+    con = _connect(p)
+    try:
+        rows = con.execute(
+            "SELECT id, username, role, created_at FROM users"
+            " ORDER BY created_at ASC").fetchall()
+    finally:
+        con.close()
+    return [dict(r) for r in rows]
+
+
+def load_blob(user_id: str, kind: str, default: dict,
+              *, path: Path | str | None = None) -> dict:
+    p = _path(path)
+    if not p.exists():
+        return json.loads(json.dumps(default))
+    con = _connect(p)
+    try:
+        row = con.execute(
+            "SELECT data_json FROM user_blobs WHERE user_id = ? AND kind = ?",
+            (str(user_id), str(kind))).fetchone()
+    finally:
+        con.close()
+    if not row:
+        return json.loads(json.dumps(default))
+    try:
+        parsed = json.loads(row["data_json"])
+        if isinstance(parsed, dict):
+            return parsed
+    except ValueError:
+        pass
+    return json.loads(json.dumps(default))
+
+
+def save_blob(user_id: str, kind: str, data: dict,
+              *, path: Path | str | None = None) -> None:
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    clean = {k: v for k, v in data.items() if k not in ("degraded", "path")}
+    payload = json.dumps(clean, ensure_ascii=False)
+    con = _connect(path)
+    try:
+        con.execute(
+            "INSERT INTO user_blobs(user_id, kind, data_json, updated_at)"
+            " VALUES (?,?,?,?)"
+            " ON CONFLICT(user_id, kind) DO UPDATE SET"
+            " data_json = excluded.data_json, updated_at = excluded.updated_at",
+            (str(user_id), str(kind), payload, now),
+        )
+        con.commit()
+    finally:
+        con.close()

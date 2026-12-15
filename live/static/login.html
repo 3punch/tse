@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#0b1017">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <script>(function(){try{var t=localStorage.getItem('tse-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}})();</script>
-<link rel="stylesheet" href="/static/app.css?v=20261215mvp80">
-<link rel="stylesheet" href="/static/dashboard.css?v=20261215mvp80">
-<link rel="stylesheet" href="/static/themes.css?v=20261215mvp80">
+<link rel="stylesheet" href="/static/app.css?v=20261215mvp81">
+<link rel="stylesheet" href="/static/dashboard.css?v=20261215mvp81">
+<link rel="stylesheet" href="/static/themes.css?v=20261215mvp81">
 <style>
   .login-shell {
     min-height: 100vh; display: grid; place-items: center; padding: 24px;
@@ -100,7 +100,7 @@
 
     <div class="glass login-card">
       <div class="card-head">
-        <h2>ورود به ابزار</h2>
+        <h2 id="auth-heading">ورود به ابزار</h2>
         <span class="note">دسترسی ایمن</span>
       </div>
       <div class="card-body">
@@ -114,8 +114,11 @@
             <span>رمز عبور</span>
             <input id="password" type="password" autocomplete="current-password" dir="ltr" required>
           </label>
-          <button class="btn primary" type="submit">ورود به داشبورد</button>
+          <button class="btn primary" id="auth-submit" type="submit">ورود به داشبورد</button>
         </form>
+        <div style="margin-top:10px;text-align:center" id="auth-mode-wrap" hidden>
+          <button type="button" class="btn btn-sm" id="auth-mode-toggle">ساخت حساب کاربری جدید</button>
+        </div>
         <div class="login-msg" id="login-msg" aria-live="polite"></div>
         <p class="login-foot">تمام داده ها و محاسبات این ابزار به صورت کاغذی و فقط برای رصداند.</p>
       </div>
@@ -131,6 +134,30 @@
       localStorage.setItem('tse-theme', e.target.value);
     });
   }
+  let authMode = 'login';
+  (async function checkAuthMeta() {
+    try {
+      const r = await fetch('/api/auth/status');
+      const d = await r.json();
+      if (d && d.allow_register) {
+        const w = document.getElementById('auth-mode-wrap');
+        if (w) w.hidden = false;
+      }
+    } catch (e) {}
+  })();
+  const toggleBtn = document.getElementById('auth-mode-toggle');
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      authMode = authMode === 'login' ? 'register' : 'login';
+      document.getElementById('auth-heading').textContent =
+        authMode === 'register' ? 'ساخت حساب کاربری' : 'ورود به ابزار';
+      document.getElementById('auth-submit').textContent =
+        authMode === 'register' ? 'ثبت نام و ورود' : 'ورود به داشبورد';
+      toggleBtn.textContent =
+        authMode === 'register' ? 'حساب دارم، ورود' : 'ساخت حساب کاربری جدید';
+      document.getElementById('login-msg').textContent = '';
+    });
+  }
   document.getElementById('login-form').addEventListener('submit', async e => {
     e.preventDefault();
     const msg = document.getElementById('login-msg');
@@ -138,8 +165,9 @@
     const button = form.querySelector('button[type="submit"]');
     msg.textContent = 'در حال بررسی…';
     button.disabled = true;
+    const endpoint = authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
     try {
-      const r = await fetch('/api/auth/login', {
+      const r = await fetch(endpoint, {
         method:'POST', headers:{'Content-Type':'application/json'},
         body:JSON.stringify({username:document.getElementById('username').value,
                              password:document.getElementById('password').value}),

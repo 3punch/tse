@@ -430,6 +430,10 @@ def pytest_configure(config):
         "TSE_SESSION_SECRET_PATH",
         str(Path(tempfile.gettempdir()) / "tse_pytest_session_secret"),
     )
+    os.environ.setdefault(
+        "TSE_USERS_DB_PATH",
+        str(Path(tempfile.gettempdir()) / "tse_pytest_users.db"),
+    )
     _GUARD.install()
 
 

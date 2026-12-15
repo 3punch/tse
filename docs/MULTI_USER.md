@@ -1,0 +1,20 @@
+# پشتیبانی چندکاربره (گام ۲ — Multi-User Isolation)
+
+معماری چندکاربره در `live/user_store.py` و `live/auth.py` پیاده‌سازی شده و از پایگاه دادهٔ بازار/کاغذی (`paper.db`) کاملاً جداست.
+
+## پیکربندی محیطی
+
+| متغیر | پیش‌فرض | توضیح |
+|---|---|---|
+| `TSE_AUTH_ENABLED` | `0` | فعال‌سازی لاگین (`1` در استقرار) |
+| `TSE_MULTI_USER` | `0` | فعال‌سازی ثبت‌نام و جداسازی دادهٔ هر کاربر |
+| `TSE_ALLOW_REGISTER` | `1` در صورت `TSE_MULTI_USER=1` | نمایش دکمهٔ ثبت‌نام در `/login` و فعال‌سازی `POST /api/auth/register` |
+| `TSE_USERS_DB_PATH` | `runtime_config/users.db` | مسیر پایگاه دادهٔ کاربران و داده‌های شخصی |
+| `TSE_SESSION_SECRET_PATH` | `runtime_config/session_secret` | کلید امضای کوکی نشست |
+
+## امنیت و جداسازی داده
+
+- رمز عبور با `hashlib.scrypt` (`n=16384, r=8, p=1`) و نمک تصادفی ۱۶ بایتی هش و با `hmac.compare_digest` بررسی می‌شود.
+- کوکی `tse_session` امضاشده (`HMAC-SHA256`)، `HttpOnly` و `SameSite=Lax` است و `user_id` و `username` را حمل می‌کند.
+- داده‌های شخصی هر کاربر ثبت‌نام‌شده (`journal`, `notes`, `alert_studio`, `alert_rules`, `alert_log`, `watchlist`, `profile`, `product_profile`) به صورت مجزا در جدول `user_blobs(user_id, kind)` ذخیره می‌شوند.
+- در حالت تک‌کاربره (`TSE_MULTI_USER=0`) رفتار قبلی (`user_id="local"` و فایل‌های JSON در `runtime_config/`) بدون هیچ تغییری حفظ شده است.

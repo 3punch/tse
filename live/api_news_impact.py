@@ -54,6 +54,56 @@ def api_news_impacts(symbol: str | None = None,
     })
 
 
+@router.get("/api/news/linked")
+def api_news_linked(limit: int = 80, min_confidence: float = 0.4):
+    """Headlines linked to a symbol but not necessarily extracted as events.
+
+    The main news tab used to read only the `events` table, while symbol pages
+    also show `news_symbols` and `news_impact` links. That made headlines
+    visible on a symbol card yet absent from the global feed. Expose the linked
+    set here; the UI deduplicates it against ordinary events.
+    """
+    cap = max(1, min(int(limit), 200))
+    floor = max(0.0, min(float(min_confidence), 1.0))
+    con = db.connect()
+    try:
+        NI.init(con)
+        rows = con.execute(
+            "WITH linked AS ("
+            " SELECT ni.channel, ni.message_id, ni.symbol, 'impact' AS source,"
+            " ni.confidence, ni.direction, ni.reason AS impact_reason,"
+            " ni.analysis AS impact_analysis, n.posted_at, n.text"
+            " FROM news_impact ni JOIN news_raw n"
+            " ON n.channel=ni.channel AND n.message_id=ni.message_id"
+            " UNION ALL"
+            " SELECT ns.channel, ns.message_id, ns.symbol, ns.source,"
+            " ns.confidence, ns.impact AS direction, NULL AS impact_reason,"
+            " NULL AS impact_analysis, n.posted_at, n.text"
+            " FROM news_symbols ns JOIN news_raw n"
+            " ON n.channel=ns.channel AND n.message_id=ns.message_id"
+            " WHERE ns.source IN ('model','impact') AND ns.confidence >= ?"
+            "), picked AS ("
+            " SELECT *, ROW_NUMBER() OVER (PARTITION BY channel, message_id"
+            " ORDER BY CASE WHEN source='impact' THEN 0 ELSE 1 END,"
+            " confidence DESC) AS rn FROM linked"
+            ") SELECT channel, message_id, symbol, source, confidence, direction,"
+            " impact_reason, impact_analysis, posted_at, text FROM picked"
+            " WHERE rn=1 AND confidence >= ?"
+            " ORDER BY posted_at DESC LIMIT ?",
+            (floor, floor, cap)).fetchall()
+    finally:
+        con.close()
+    items = []
+    for r in rows:
+        d = dict(r)
+        d["event_type"] = "news"
+        d["linked"] = True
+        d["text"] = (d.get("text") or "")[:500]
+        display_text.clean_fields(d, "text", "impact_reason", "impact_analysis")
+        items.append(d)
+    return JSONResponse({"ok": True, "items": items})
+
+
 @router.get("/api/news/impact-status")
 def api_news_impact_status():
     return JSONResponse(NI.status())

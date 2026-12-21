@@ -644,3 +644,9 @@ def test_short_intraday_chart_ranges_are_wired():
     assert "function loadIntraday(window)" in js
     assert "/api/intraday/" in js
     assert "timeVisible: !!short" in js
+
+
+def test_global_news_merges_linked_headlines():
+    js = JS.read_text(encoding="utf-8")
+    assert "/api/news/linked?limit=80" in js
+    assert "پیوند نماد</span>" in js

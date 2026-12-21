@@ -509,6 +509,7 @@ async function loadSymbolsList() {
 
 async function loadSymbol(sym) {
   if (!sym) return;
+  S.intraday = null;
   $('symbol-chart-note').textContent = 'در حال بارگذاری…';
   try {
     const d = await get('/api/symbols/' + encodeURIComponent(sym));
@@ -542,6 +543,7 @@ async function loadSymbol(sym) {
     $('symbol-kpis').innerHTML = kpis.map(([l, v, s]) => '<div class="kpi"><div class="l">' + l +
       '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>').join('');
     $('symbol-chart-note').textContent = fa((d.candles || []).length) + ' کندل' + (bench ? ' · خط مبنا' : '');
+    if (isIntradayRange()) await loadIntraday(S.range);
     drawSymbolChart();
     renderTechnicalCharts(sym);
   } catch (e) { $('symbol-chart-note').textContent = e.message; }
@@ -626,9 +628,14 @@ async function loadIntraday(window) {
 
 /* SVG fallback for environments where the vendor bundle is unavailable. */
 function drawSymbolChartSvg() {
-  const d = S.detail, host = $('symbol-chart');
-  if (!host || !d || !(d.candles || []).length) return;
+  const host = $('symbol-chart');
   const short = isIntradayRange() && S.intraday;
+  const d = short ? S.intraday : S.detail;
+  if (!host || !d) return;
+  if (!(d.candles || []).length) {
+    if (short) host.innerHTML = '<div class="empty">کندل ۵ دقیقه ای موجود نیست</div>';
+    return;
+  }
   const bars = short ? d.candles : d.candles.slice(-S.range);
   const W = 980, H = 320, L = 12, R = 62, T = 12, PH = 226, VH = 44;
   const PW = W - R - L;
@@ -698,6 +705,11 @@ function drawSymbolChart() {
   const host = $('symbol-chart');
   const short = isIntradayRange() && S.intraday;
   const d = short ? S.intraday : S.detail;
+  if (short && host && !(d && (d.candles || []).length)) {
+    if (S.lwc) { try { S.lwc.remove(); } catch (e) {} S.lwc = null; }
+    host.innerHTML = '<div class="empty">کندل ۵ دقیقه ای موجود نیست</div>';
+    return;
+  }
   if (!host || !d || !(d.candles || []).length ||
       typeof window.LightweightCharts === 'undefined') {
     drawSymbolChartSvg();
@@ -726,6 +738,7 @@ function drawSymbolChart() {
   });
   const slice = short ? rows : rows.slice(-S.range);
   const btime = b => (b.time != null ? b.time : b.date);
+  const dateByTime = new Map(slice.map(b => [btime(b), b.date || String(btime(b))]));
   candle.setData(slice.map(b => ({
     time: btime(b), open: b.open ?? b.px, high: b.high ?? b.px,
     low: b.low ?? b.px, close: b.px ?? b.close,
@@ -774,7 +787,8 @@ function drawSymbolChart() {
     if (!param.time || !param.point || !tip) { if (tip) tip.style.display = 'none'; return; }
     const bar = param.seriesData.get(candle);
     if (!bar) { tip.style.display = 'none'; return; }
-    tip.innerHTML = '<b>' + esc(param.time) + '</b><br>باز ' + fmt(bar.open) +
+    const label = dateByTime.get(param.time) || param.time;
+    tip.innerHTML = '<b>' + esc(label) + '</b><br>باز ' + fmt(bar.open) +
       ' · بالا ' + fmt(bar.high) + ' · پایین ' + fmt(bar.low) + ' · پایانی ' + fmt(bar.close);
     tip.style.display = 'block';
     tip.style.left = Math.max(4, param.point.x + 14) + 'px';
@@ -2097,10 +2111,7 @@ function init() {
     $(id).addEventListener('change', loadAnalysis));
   $('chart-symbol').addEventListener('change', async e => {
     S.selected = e.target.value;
-    S.intraday = null;
     await loadSymbol(S.selected);
-    if (isIntradayRange()) await loadIntraday(S.range);
-    drawSymbolChart();
   });
   document.querySelectorAll('#chart-ranges button').forEach(b => {
     b.addEventListener('click', async () => {

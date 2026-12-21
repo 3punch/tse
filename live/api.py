@@ -1928,9 +1928,11 @@ def api_intraday(sym: str, window: str = "1d"):
                              "as_of": None})
     frame = frame.sort_values("DateTime")
     last = pd.Timestamp(frame["DateTime"].iloc[-1])
-    span = {"1h": timedelta(hours=1), "1d": timedelta(days=1),
-            "1w": timedelta(days=7)}[window]
-    sub = frame[frame["DateTime"] > last - span].tail(400)
+    if window == "1d":
+        sub = frame[frame["DateTime"] >= last.normalize()].tail(400)
+    else:
+        span = {"1h": timedelta(hours=1), "1w": timedelta(days=7)}[window]
+        sub = frame[frame["DateTime"] > last - span].tail(400)
     candles = []
     for _, r in sub.iterrows():
         ts = pd.Timestamp(r["DateTime"])
@@ -1940,7 +1942,7 @@ def api_intraday(sym: str, window: str = "1d"):
             "date": ts.strftime("%Y-%m-%d %H:%M"),
             "open": float(r["Open"]), "high": float(r["High"]),
             "low": float(r["Low"]), "px": close, "close": close,
-            "volume": int(r["Volume"]),
+            "volume": int(r["Volume"]) if pd.notna(r["Volume"]) else 0,
         })
     return JSONResponse({"ok": True, "window": window, "as_of": last.isoformat(),
                          "candles": candles,

@@ -101,6 +101,15 @@ def _normalize(df: pd.DataFrame | None, symbol: str) -> pd.DataFrame:
     return out.drop_duplicates(subset=["DateTime"], keep="last")
 
 
+# Tehran Stock Exchange trades Saturday (5) through Wednesday (2).
+_TSE_WEEKDAYS = frozenset((5, 6, 0, 1, 2))
+
+
+def _tse_days(start: pd.Timestamp, end: pd.Timestamp) -> list[pd.Timestamp]:
+    return [d for d in pd.date_range(start.normalize(), end.normalize(), freq="D")
+            if d.dayofweek in _TSE_WEEKDAYS]
+
+
 def cdn_fetcher(*, timeout: float = 15.0) -> Fetcher:
     """CDN-backed fetcher.
 
@@ -121,7 +130,7 @@ def cdn_fetcher(*, timeout: float = 15.0) -> Fetcher:
         stay on `algotik_tse` / `expand_universe.py`.
         """
         frames: list[pd.DataFrame] = []
-        for day in pd.bdate_range(start.normalize(), end.normalize()):
+        for day in _tse_days(start, end):
             d_even = int(day.strftime("%Y%m%d"))
             try:
                 payload = tsetmc._get(f"Trade/GetTradeHistory/{ins_code}/{d_even}/true",
@@ -160,12 +169,16 @@ def cdn_fetcher(*, timeout: float = 15.0) -> Fetcher:
         t["price"] = price
         t["vol"] = vol
         h = pick("hEven", "time", "hTran")
-        # hEven arrives either as HHMMSS or as seconds-from-midnight.
+        # hEven arrives either as HHMMSS (e.g. 93000) or as seconds-from-midnight
+        # (e.g. 34200). TSE trading hours are 06:00..16:39, so valid HHMMSS is
+        # >= 60000 with MM < 60 and SS < 60, whereas seconds-from-midnight is < 60000.
         h = pd.to_numeric(h, errors="coerce").fillna(0).astype("int64")
-        secs = ((h // 10000) * 3600 + ((h // 100) % 100) * 60 + (h % 100))
+        is_hhmmss = (h >= 60000) & (((h // 100) % 100) < 60) & ((h % 100) < 60)
+        hhmmss_secs = (h // 10000) * 3600 + ((h // 100) % 100) * 60 + (h % 100)
+        secs = hhmmss_secs.where(is_hhmmss, h)
         t["_date"] = pd.to_datetime(t.get("dEven"), format="%Y%m%d", errors="coerce")
         t["_dt"] = t["_date"] + pd.to_timedelta(secs, unit="s")
-        t = t.dropna(subset=["_dt", "price"])
+        t = t.dropna(subset=["_dt", "price"]).sort_values("_dt")
         t["_bucket"] = t["_dt"].dt.floor("5min")
 
         g = t.groupby("_bucket")

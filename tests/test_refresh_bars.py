@@ -416,3 +416,51 @@ def test_cdn_fetcher_groups_pdrcotval_payload(monkeypatch):
     assert float(out["Open"].iloc[0]) == 1000
     assert float(out["Close"].iloc[-1]) == 1010
     assert str(out["DateTime"].iloc[0])[:10] == "2026-12-15"
+
+
+def test_cdn_fetcher_queries_tehran_sat_wed_not_thu_fri(monkeypatch):
+    """TSE trades Saturday..Wednesday; Thu/Fri are the weekend."""
+    from live.sources import tsetmc
+
+    requested_dates: list[str] = []
+
+    def fake_get(path, **kwargs):
+        if "GetTradeHistory" in path:
+            requested_dates.append(path.split("/")[3])
+            return {"tradeHistory": [
+                {"dEven": 0, "hEven": 93000, "pDrCotVal": 1000, "qTotTran5J": 10},
+            ]}
+        return {}
+
+    monkeypatch.setattr(tsetmc, "_get", fake_get)
+    f = rb.cdn_fetcher()
+    # 2026-12-10 is Thursday, 11 Friday, 12 Saturday, 13 Sunday, 14 Monday
+    out = f("123456789", "TEST", pd.Timestamp("2026-12-10"),
+            pd.Timestamp("2026-12-14"))
+    assert requested_dates == ["20261212", "20261213", "20261214"]
+    assert len(out) == 3
+
+
+def test_cdn_fetcher_sorts_reverse_trades_and_accepts_seconds_heven(monkeypatch):
+    """Reverse-chronological tradeHistory must not invert Open/Close, and
+    seconds-from-midnight hEven (e.g. 34200 = 09:30) must bin identically."""
+    from live.sources import tsetmc
+
+    rows = [
+        {"dEven": 0, "hEven": 34320, "pDrCotVal": 1020, "qTotTran5J": 5},  # 09:32:00
+        {"dEven": 0, "hEven": 34200, "pDrCotVal": 1000, "qTotTran5J": 10},  # 09:30:00
+    ]
+
+    def fake_get(path, **kwargs):
+        return {"tradeHistory": rows} if "GetTradeHistory" in path else {}
+
+    monkeypatch.setattr(tsetmc, "_get", fake_get)
+    f = rb.cdn_fetcher()
+    out = f("123456789", "TEST", pd.Timestamp("2026-12-14"),
+            pd.Timestamp("2026-12-14"))
+    assert len(out) == 1
+    assert out["DateTime"].iloc[0] == pd.Timestamp("2026-12-14 09:30:00")
+    assert float(out["Open"].iloc[0]) == 1000
+    assert float(out["Close"].iloc[0]) == 1020
+    assert float(out["Volume"].iloc[0]) == 15
+

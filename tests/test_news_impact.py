@@ -506,3 +506,27 @@ def test_symbol_feed_shows_lexicon_source_impact(tmp_path):
     con.close()
 
 
+def test_status_and_analyze_one_cache_include_lexicon_source(tmp_path):
+    """status() and force=False cache hits must surface lexicon-source impacts."""
+    path = _db(tmp_path)
+
+    def broken(prompt, schema):
+        raise RuntimeError("offline")
+
+    first = NI.analyze_one(channel="irna", message_id="m1", client=broken,
+                           force=True, db_path=path)
+    assert first["ok"] and first["source"] == NI.SOURCE_LEXICON
+
+    st = NI.status(db_path=path)
+    assert st["analyzed_headlines"] == 1
+    assert st["impacts"] == 1
+    assert st["by_direction"] == {"positive": 1}
+
+    cached = NI.analyze_one(channel="irna", message_id="m1", client=broken,
+                            force=False, db_path=path)
+    assert cached["ok"] and cached["already"] is True
+    assert len(cached["impacts"]) == 1
+    assert cached["impacts"][0]["symbol"] == "فولاد"
+
+
+

@@ -991,10 +991,7 @@ function init() {
     $(id).addEventListener('change', loadAnalysis));
   $('chart-symbol').addEventListener('change', async e => {
     S.selected = e.target.value;
-    S.intraday = null;
     await loadSymbol(S.selected);
-    if (isIntradayRange()) await loadIntraday(S.range);
-    drawSymbolChart();
   });
   document.querySelectorAll('#chart-ranges button').forEach(b => {
     b.addEventListener('click', async () => {

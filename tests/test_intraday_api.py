@@ -45,3 +45,35 @@ def test_intraday_missing_file_is_honest(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "BARS_DIR", tmp_path)
     d = TestClient(api.app).get("/api/intraday/فولاد?window=1h").json()
     assert d["ok"] is True and d["candles"] == [] and d["as_of"] is None
+
+
+def test_intraday_1d_excludes_prior_session_closing_bar_and_handles_nan_vol(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(api, "BARS_DIR", tmp_path)
+    rows = [
+        {"DateTime": pd.Timestamp(2026, 12, 13, 12, 30),
+         "Open": 99, "High": 100, "Low": 98, "Close": 99,
+         "Volume": 100.0, "TradeCount": 1, "Symbol": "فولاد"},
+        {"DateTime": pd.Timestamp(2026, 12, 14, 9, 0),
+         "Open": 100, "High": 101, "Low": 99, "Close": 100,
+         "Volume": float("nan"), "TradeCount": 1, "Symbol": "فولاد"},
+        {"DateTime": pd.Timestamp(2026, 12, 14, 12, 25),
+         "Open": 101, "High": 102, "Low": 100, "Close": 102,
+         "Volume": 200.0, "TradeCount": 2, "Symbol": "فولاد"},
+    ]
+    pd.DataFrame(rows).to_parquet(tmp_path / "فولاد.parquet", index=False)
+    d = TestClient(api.app).get("/api/intraday/فولاد?window=1d").json()
+    assert [c["date"] for c in d["candles"]] == [
+        "2026-12-14 09:00", "2026-12-14 12:25"
+    ]
+    assert d["candles"][0]["volume"] == 0
+
+
+def test_intraday_chart_js_formats_tooltip_dates_and_svg_fallback():
+    from pathlib import Path
+    js = (Path(__file__).resolve().parent.parent /
+          "live" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "dateByTime" in js
+    assert "const d = short ? S.intraday : S.detail;" in js
+

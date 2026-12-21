@@ -287,14 +287,14 @@ def status(*, db_path: Path | str | None = None) -> dict:
     try:
         init(con)
         runs = con.execute(
-            "SELECT COUNT(*) FROM news_impact_run WHERE source=?",
-            (RUN_SOURCE,)).fetchone()[0]
+            "SELECT COUNT(*) FROM news_impact_run WHERE source IN (?,?)",
+            SOURCES).fetchone()[0]
         impacts = con.execute(
-            "SELECT COUNT(*) FROM news_impact WHERE source=?",
-            (RUN_SOURCE,)).fetchone()[0]
+            "SELECT COUNT(*) FROM news_impact WHERE source IN (?,?)",
+            SOURCES).fetchone()[0]
         by_direction = {r[0]: r[1] for r in con.execute(
-            "SELECT direction, COUNT(*) FROM news_impact WHERE source=? "
-            "GROUP BY direction", (RUN_SOURCE,))}
+            "SELECT direction, COUNT(*) FROM news_impact WHERE source IN (?,?) "
+            "GROUP BY direction", SOURCES)}
         return {"ok": True, "analyzed_headlines": runs, "impacts": impacts,
                 "by_direction": by_direction}
     finally:
@@ -461,8 +461,8 @@ def analyze_one(*, channel: str, message_id: str, client=None,
             prior = [dict(r) for r in con.execute(
                 "SELECT symbol, direction, magnitude, confidence, reason,"
                 " analysis, model FROM news_impact"
-                " WHERE channel=? AND message_id=? AND source=?",
-                (channel, message_id, RUN_SOURCE))]
+                " WHERE channel=? AND message_id=? AND source IN (?,?)",
+                (channel, message_id, *SOURCES))]
             return {"ok": True, "analyzed": 0, "already": True,
                     "channel": channel, "message_id": message_id,
                     "impacts": prior, "model": ""}

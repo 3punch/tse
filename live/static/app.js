@@ -1249,6 +1249,23 @@ async function loadGlobalNews() {
     $('news-count').textContent = fa((m.counts || {}).events || 0) + ' رویداد · ' +
       fa((m.counts || {}).news_symbols || 0) + ' پیوند خبر';
     S.newsEvents = (s.events || []).slice(0, 40);
+    // Symbol pages also show headlines linked through news_symbols/news_impact.
+    // Merge them into the global feed instead of leaving them invisible here.
+    try {
+      const linked = await getJSON('/api/news/linked?limit=80');
+      const seen = new Set(S.newsEvents.map(
+        x => (x.channel || '') + '|' + (x.message_id || '')));
+      for (const x of (linked.items || [])) {
+        const key = (x.channel || '') + '|' + (x.message_id || '');
+        if (seen.has(key)) continue;
+        seen.add(key);
+        S.newsEvents.push(Object.assign({}, x,
+          { event_type: 'news', linked: true }));
+      }
+      S.newsEvents.sort((a, b) => String(b.posted_at || '')
+        .localeCompare(String(a.posted_at || '')));
+      S.newsEvents = S.newsEvents.slice(0, 60);
+    } catch (e) { /* extracted events still work without linked headlines */ }
     S.newsImpacts = {};
     try {
       const impacts = await getJSON('/api/news/impacts?limit=500');
@@ -1285,6 +1302,7 @@ async function loadGlobalNews() {
           return '<div class="news-item" role="button" tabindex="0" data-idx="' + i + '">' +
             '<div class="news-meta">' +
             '<span class="badge neu">' + esc(eventLabel(e.event_type)) + '</span>' +
+            (e.linked ? '<span class="badge neu">پیوند نماد</span>' : '') +
             (e.symbol ? '<span class="badge observe">' + esc(symLabel(e.symbol)) + '</span>' : '') +
             '<span class="mut">' + esc(channelLabel(e.channel)) + ' · ' +
             esc(newsDate(e.posted_at)) + '</span>' +

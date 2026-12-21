@@ -529,4 +529,34 @@ def test_status_and_analyze_one_cache_include_lexicon_source(tmp_path):
     assert cached["impacts"][0]["symbol"] == "فولاد"
 
 
+def test_news_impact_routes_do_not_block_event_loop_and_auto_starts(
+    tmp_path, monkeypatch
+):
+    import inspect
+    import threading
+    from live import api_news_impact as API, events as E, news_impact_auto as AUTO
+
+    assert not inspect.iscoroutinefunction(API.api_news_impact_analyze)
+    assert not inspect.iscoroutinefunction(API.api_news_impact_auto_set)
+
+    monkeypatch.setattr(AUTO, "STATE_PATH", tmp_path / "auto.json")
+    monkeypatch.setattr(NI, "status", lambda: {"ok": True, "analyzed_headlines": 0, "impacts": 0})
+    E._OLLAMA_STATE["ok"] = False
+    AUTO._wake.clear()
+
+    ran = threading.Event()
+    stop = threading.Event()
+    monkeypatch.setattr(AUTO, "tick", lambda: (ran.set(), stop.set(), {"ok": True})[2])
+    t = threading.Thread(target=AUTO.loop, args=(stop,), daemon=True)
+    # Seed as disabled first so loop enters its wait, then toggle on.
+    AUTO.set_enabled(False)
+    t.start()
+    st = AUTO.set_enabled(True)
+    assert st["enabled"] is True
+    assert E._OLLAMA_STATE["ok"] is None
+    assert ran.wait(timeout=3.0)
+    t.join(timeout=2.0)
+
+
+
 

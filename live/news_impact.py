@@ -16,6 +16,7 @@ bounded direction/magnitude/confidence triple, with the model name recorded.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -475,9 +476,11 @@ def analyze_one(*, channel: str, message_id: str, client=None,
     prompt = (_prompt([dict(row)], allowed) +
               "\n\nبرای همین تک خبر، reason را یک جمله و analysis را حداکثر "
               "دو جملهٔ کوتاه نگه دار تا پاسخ JSON کامل بماند.")
-    # A single headline must never hang the UI while a model is unreachable.
+    # Run via FastAPI's threadpool; allow enough time for CPU-only model load
+    # (~52 s cold start) while still recovering cleanly if Ollama is offline.
+    single_timeout = float(os.environ.get("TSE_NEWS_ANALYZE_ONE_TIMEOUT_S", "90"))
     fn = client or (lambda p, sc: _ollama_client(
-        p, sc, num_predict=4096, timeout=30))
+        p, sc, num_predict=4096, timeout=single_timeout))
     source, model, fallback_reason = RUN_SOURCE, E.OLLAMA_MODEL, ""
 
     def use_fallback(reason: str) -> None:

@@ -72,8 +72,43 @@ def test_intraday_1d_excludes_prior_session_closing_bar_and_handles_nan_vol(
 
 def test_intraday_chart_js_formats_tooltip_dates_and_svg_fallback():
     from pathlib import Path
-    js = (Path(__file__).resolve().parent.parent /
-          "live" / "static" / "app.js").read_text(encoding="utf-8")
+    root = Path(__file__).resolve().parent.parent
+    js = (root / "live" / "static" / "app.js").read_text(encoding="utf-8")
     assert "dateByTime" in js
     assert "const d = short ? S.intraday : S.detail;" in js
+    assert "_intradaySeq" in js
+
+    html = (root / "live" / "static" / "index.html").read_text(encoding="utf-8")
+    assert 'class="chart-overlays"' in html
+
+    css = (root / "live" / "static" / "dashboard.css").read_text(encoding="utf-8")
+    assert ".controls label.chk" in css
+    assert "flex-direction: row" in css
+
+
+def test_intraday_1h_includes_prewarmed_sma_bb_and_handles_afterhours_bar(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(api, "BARS_DIR", tmp_path)
+    base = pd.Timestamp(2026, 12, 14, 9, 0)
+    rows = []
+    for i in range(25):
+        ts = base + pd.Timedelta(minutes=5 * i)
+        px = 1000.0 + i * 2
+        rows.append({"DateTime": ts, "Open": px, "High": px + 3,
+                     "Low": px - 3, "Close": px + 1, "Volume": 500.0,
+                     "TradeCount": 5, "Symbol": "فولاد"})
+    # Isolated after-hours negotiated trade 5 hours later
+    rows.append({"DateTime": pd.Timestamp(2026, 12, 14, 17, 0),
+                 "Open": 1060.0, "High": 1060.0, "Low": 1060.0, "Close": 1060.0,
+                 "Volume": 10.0, "TradeCount": 1, "Symbol": "فولاد"})
+    pd.DataFrame(rows).to_parquet(tmp_path / "فولاد.parquet", index=False)
+
+    d = TestClient(api.app).get("/api/intraday/فولاد?window=1h").json()
+    assert len(d["candles"]) == 12
+    assert "sma20" in d["candles"][-1]
+    assert "bb_upper" in d["candles"][-1]
+    assert "bb_lower" in d["candles"][-1]
+    assert d["candles"][-1]["bb_upper"] > d["candles"][-1]["sma20"] > d["candles"][-1]["bb_lower"]
+
 

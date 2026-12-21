@@ -1926,24 +1926,43 @@ def api_intraday(sym: str, window: str = "1d"):
     if frame.empty:
         return JSONResponse({"ok": True, "window": window, "candles": [],
                              "as_of": None})
-    frame = frame.sort_values("DateTime")
+    frame = frame.sort_values("DateTime").drop_duplicates(subset=["DateTime"], keep="last")
     last = pd.Timestamp(frame["DateTime"].iloc[-1])
+    # Compute 20-bar SMA and Bollinger Bands before slicing so short windows
+    # like 1h (12 bars) still receive warm-up history.
+    tail_frame = frame.tail(450).copy()
+    closes = tail_frame["Close"].astype(float)
+    tail_frame["_sma20"] = closes.rolling(20).mean()
+    std20 = closes.rolling(20).std()
+    tail_frame["_bb_up"] = tail_frame["_sma20"] + 2.0 * std20
+    tail_frame["_bb_lo"] = tail_frame["_sma20"] - 2.0 * std20
+
     if window == "1d":
-        sub = frame[frame["DateTime"] >= last.normalize()].tail(400)
+        sub = tail_frame[tail_frame["DateTime"] >= last.normalize()].tail(400)
     else:
         span = {"1h": timedelta(hours=1), "1w": timedelta(days=7)}[window]
-        sub = frame[frame["DateTime"] > last - span].tail(400)
+        sub = tail_frame[tail_frame["DateTime"] > last - span].tail(400)
+        if window == "1h" and len(sub) < 3:
+            same_day = tail_frame[tail_frame["DateTime"] >= last.normalize()]
+            if len(same_day) >= 3:
+                sub = same_day.tail(12)
     candles = []
     for _, r in sub.iterrows():
         ts = pd.Timestamp(r["DateTime"])
         close = float(r["Close"])
-        candles.append({
+        item = {
             "time": int(ts.value // 1_000_000_000),
             "date": ts.strftime("%Y-%m-%d %H:%M"),
             "open": float(r["Open"]), "high": float(r["High"]),
             "low": float(r["Low"]), "px": close, "close": close,
             "volume": int(r["Volume"]) if pd.notna(r["Volume"]) else 0,
-        })
+        }
+        if pd.notna(r["_sma20"]):
+            item["sma20"] = round(float(r["_sma20"]), 2)
+        if pd.notna(r["_bb_up"]) and pd.notna(r["_bb_lo"]):
+            item["bb_upper"] = round(float(r["_bb_up"]), 2)
+            item["bb_lower"] = round(float(r["_bb_lo"]), 2)
+        candles.append(item)
     return JSONResponse({"ok": True, "window": window, "as_of": last.isoformat(),
                          "candles": candles,
                          "notice": "کندل های ۵ دقیقه ای؛ آخرین جلسهٔ منتشرشده."})

@@ -29,6 +29,8 @@ async function showCodalDetail(item) {
   } catch (e) { $('news-modal-body').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
 
+let _impactPollTimer = null;
+
 function syncImpactToggle(d) {
   const b = $('news-impact-toggle'), note = $('news-impact-auto-note');
   if (!b) return;
@@ -36,15 +38,29 @@ function syncImpactToggle(d) {
   b.textContent = 'تحلیل خودکار: ' + (on ? 'روشن' : 'خاموش');
   b.setAttribute('aria-pressed', on ? 'true' : 'false');
   b.classList.toggle('primary', on);
-  if (note) note.textContent = on
-    ? 'هر ۳۰ ثانیه یک دسته تازه تحلیل می شود'
-    : (d.analysis ? fa(d.analysis.analyzed_headlines || 0) + ' خبر تحلیل شده' : '');
+  if (note) {
+    const cnt = d.analysis ? fa(d.analysis.analyzed_headlines || 0) + ' خبر تحلیل شده' : '';
+    if (on) {
+      const mode = d.last_fallback ? ' · حالت واژگانی (مدل در دسترس نیست)' : '';
+      const err = d.last_error && !d.last_fallback ? ' · خطا: ' + d.last_error : '';
+      note.textContent = 'فعال' + (cnt ? ' · ' + cnt : '') + mode + err;
+    } else {
+      note.textContent = cnt;
+    }
+  }
+  if (on && !_impactPollTimer) {
+    _impactPollTimer = setInterval(() => {
+      if (S.view === 'news') loadGlobalNews();
+    }, 15000);
+  } else if (!on && _impactPollTimer) {
+    clearInterval(_impactPollTimer);
+    _impactPollTimer = null;
+  }
 }
 
 async function analyzeThisHeadline(btn, after) {
   const channel = btn.dataset.channel, messageId = btn.dataset.messageId;
   if (!channel || !messageId) return;
-  const old = btn.textContent;
   btn.disabled = true; btn.textContent = 'در حال تحلیل…';
   try {
     const d = await postJson('/api/news/impact-analyze', {
@@ -53,14 +69,21 @@ async function analyzeThisHeadline(btn, after) {
     if (!d.ok) throw new Error(d.error || 'تحلیل ممکن نشد');
     if (after) await after();
     else await loadGlobalNews();
-    // An analysis with no impact is still a completed analysis. After the
-    // refresh the old button is gone, so find the new one by its headline id.
+    const refreshed = [...document.querySelectorAll('.impact-one')].find(
+      x => x.dataset.channel === channel && x.dataset.messageId === messageId);
+    const target = refreshed || btn;
+    const isLex = d.source === 'lexicon';
     if (!(d.impacts || []).length) {
-      const refreshed = [...document.querySelectorAll('.impact-one')].find(
-        x => x.dataset.channel === channel && x.dataset.messageId === messageId);
-      const target = refreshed || btn;
-      target.textContent = 'تحلیل شد · بی اثر';
-      target.title = 'این خبر بررسی شد و اثر قابل نمایشی برای نماد ها نداشت';
+      target.textContent = isLex ? 'مدل در دسترس نبود · بی اثر' : 'تحلیل شد · بی اثر';
+      target.title = isLex
+        ? ('مدل پاسخ نداد (' + (d.fallback_reason || 'offline') + ') و با تحلیل واژگانی اثری پیدا نشد')
+        : 'این خبر بررسی شد و اثر قابل نمایشی برای نماد ها نداشت';
+    } else if (refreshed && refreshed.textContent === 'تحلیل خبر') {
+      // On a per-symbol feed, the headline may have impacted a different symbol.
+      refreshed.textContent = isLex ? 'واژگانی · بی اثر برای این نماد' : 'تحلیل شد · بی اثر برای این نماد';
+      if (isLex && d.fallback_reason) refreshed.title = 'حالت واژگانی: ' + d.fallback_reason;
+    } else if (isLex && d.fallback_reason) {
+      target.title = 'حالت واژگانی (مدل در دسترس نبود: ' + d.fallback_reason + ')';
     }
   } catch (e) {
     btn.disabled = false; btn.textContent = 'خطا: ' + e.message;
@@ -993,13 +1016,19 @@ function init() {
     S.selected = e.target.value;
     await loadSymbol(S.selected);
   });
+  let _rangeSeq = 0;
   document.querySelectorAll('#chart-ranges button').forEach(b => {
     b.addEventListener('click', async () => {
+      const seq = ++_rangeSeq;
       const raw = b.dataset.range;
       S.range = /^\d+$/.test(raw) ? Number(raw) : raw;
       document.querySelectorAll('#chart-ranges button').forEach(x => x.classList.toggle('active', x === b));
-      if (isIntradayRange()) await loadIntraday(S.range);
-      else { const n = $('chart-range-note'); if (n) n.textContent = ''; }
+      if (isIntradayRange()) {
+        await loadIntraday(S.range);
+        if (seq !== _rangeSeq) return;
+      } else {
+        const n = $('chart-range-note'); if (n) n.textContent = '';
+      }
       drawSymbolChart();
     });
   });

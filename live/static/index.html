@@ -856,7 +856,6 @@
               <select id="chart-symbol"></select>
             </label>
             <button class="btn btn-sm" id="note-symbol" type="button" title="یادداشت برای این نماد">یادداشت</button>
-            <span class="note" id="chart-range-note"></span>
             <div class="chart-ranges" id="chart-ranges">
               <button data-range="1h">۱ ساعت</button>
               <button data-range="1d">۱ روز</button>
@@ -867,8 +866,11 @@
               <button data-range="240">۱ سال</button>
               <button data-range="1500">همه</button>
             </div>
-            <label class="chk"><input type="checkbox" id="overlay-sma" checked> میانگین ۲۰</label>
-            <label class="chk"><input type="checkbox" id="overlay-bb"> باند بولینگر</label>
+            <div class="chart-overlays">
+              <label class="chk"><input type="checkbox" id="overlay-sma" checked> میانگین ۲۰</label>
+              <label class="chk"><input type="checkbox" id="overlay-bb"> باند بولینگر</label>
+            </div>
+            <span class="note" id="chart-range-note"></span>
           </div>
           <div class="symbol-profile" id="symbol-profile"></div>
           <div class="dash-kpis" id="symbol-kpis"></div>

@@ -46,6 +46,7 @@ from live import (
     auth,
     analysis,
     audit,
+    bale,
     benchmark,
     benchmark_view,
     bourse,
@@ -170,6 +171,7 @@ async def lifespan(app: FastAPI):
     _forward_worker.start()
     threading.Thread(target=_warmup_scores, daemon=True).start()
     news_impact_auto.start(_stop)
+    bale.start(_stop)
     yield
     _stop.set()
 
@@ -182,10 +184,12 @@ app = FastAPI(title="همراه سرمایه — ابزار رصد بورس", li
 from live import display_text                                      # noqa: E402
 from live.api_features import router as features_router          # noqa: E402
 from live.api_arbitrage import router as arbitrage_router        # noqa: E402
+from live.api_bale import router as bale_router                  # noqa: E402
 from live.api_news_impact import router as news_impact_router    # noqa: E402
 
 app.include_router(features_router)
 app.include_router(arbitrage_router)
+app.include_router(bale_router)
 app.include_router(news_impact_router)
 
 

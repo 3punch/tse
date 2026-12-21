@@ -35,6 +35,8 @@ services:
       # writable runtime mount so h3 does not silently degrade to momentum.
       TSE_FEATURE_CACHE_DIR: /app/runtime/cache
       SANDBOX_TIMEOUT_S: "${SANDBOX_TIMEOUT_S:-10}"
+      BALE_BOT_TOKEN: "${BALE_BOT_TOKEN:-}"
+      BALE_BOT_USERNAME: "${BALE_BOT_USERNAME:-}"
       NO_PROXY: ollama,sandbox,localhost,127.0.0.1
       no_proxy: ollama,sandbox,localhost,127.0.0.1
     volumes:

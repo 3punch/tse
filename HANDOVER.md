@@ -1,7 +1,7 @@
 # سند تحویل — همراه سرمایه
 
 **تاریخ تحویل:** ۱۴۰۵/۰۹/۲۵  
-**نسخه:** 2026-12-15-mvp88  
+**نسخه:** 2026-12-15-mvp89  
 **دامنه:** ابزار رصد و انضباط تصمیم بورس تهران، ده تب، بدون سفارش واقعی
 
 ---
@@ -92,7 +92,7 @@ PY
 
 ## ۶. شمارهٔ نسخه و ماژولهای فرانتاند
 
-فایلهای ثابت با `?v=20261215mvp88` و service worker با `tse-shell-v104` منتشر می شوند.
+فایلهای ثابت با `?v=20261215mvp89` و service worker با `tse-shell-v105` منتشر می شوند.
 کد فرانتاند به ۶ ماژول در `live/static/modules/` تفکیک شده و با دستور زیر به `live/static/app.js` باندل می شود:
 
 ```bash
@@ -106,6 +106,15 @@ python scripts/build_frontend.py --check
 
 آخرین اجرای کامل (شامل تستهای چندکاربره، قرارداد UI و تست اجرایی Node DOM): **بیش از ۱۲۷۰ تست پاس‌شده** با `pytest`.
 پوشههای `reports/`، `docs/`، `scripts/` و فایلهای آزمایشی قدیمی جزو بستهٔ تحویل کارفرما نیستند.
+
+---
+
+## ۸. اتصال ربات بله و تلگرام (Polling)
+
+برای فعالسازی پیامرسان ها در تب **خبرم کن**، مقادیر زیر را در `.env` بگذارید و `docker compose restart web` بزنید:
+
+- **بله:** `BALE_BOT_TOKEN` و `BALE_BOT_USERNAME`
+- **تلگرام:** `TELEGRAM_BOT_TOKEN`، `TELEGRAM_BOT_USERNAME` و در صورت نیاز `TELEGRAM_PROXY` (مثلاً `socks5h://127.0.0.1:1080` یا HTTP proxy) یا `TELEGRAM_API_BASE` (پیشفرض `https://api.telegram.org`)
 
 ## Arbitrage detector
 

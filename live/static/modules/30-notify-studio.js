@@ -235,42 +235,57 @@ async function studioPoll() {
     const item = e.target.closest('[data-notif-read]');
     if (item) notifMarkOne(item.dataset.notifRead);
   });
-  on('bale-link-btn', 'click', baleCreateLink);
-  on('bale-test-btn', 'click', baleSendTest);
-  on('bale-disconnect-btn', 'click', baleDisconnect);
-  ['bale-pref-studio', 'bale-pref-simple', 'bale-pref-news'].forEach(id =>
-    on(id, 'change', baleSavePrefs));
+  _wireMessenger('bale');
+  _wireMessenger('tg');
   notifLoad();
   setTimeout(studioPoll, 3500);
   setInterval(studioPoll, 45000);
 })();
 
 /* ======================================================================
-   Bale Messenger bot connection & alert preferences
+   Bale & Telegram Messenger bot connections & alert preferences
    ====================================================================== */
-let _balePollTimer = null;
+const _MSG_CFG = {
+  bale: {
+    label: 'بله', tokenEnv: 'BALE_BOT_TOKEN', userField: 'bale_username',
+    ep: {
+      status: '/api/bale/status', link: '/api/bale/link', prefs: '/api/bale/prefs',
+      test: '/api/bale/test', disconnect: '/api/bale/disconnect',
+    },
+  },
+  tg: {
+    label: 'تلگرام', tokenEnv: 'TELEGRAM_BOT_TOKEN', userField: 'telegram_username',
+    ep: {
+      status: '/api/telegram/status', link: '/api/telegram/link', prefs: '/api/telegram/prefs',
+      test: '/api/telegram/test', disconnect: '/api/telegram/disconnect',
+    },
+  },
+};
+const _msgTimers = {};
 
-function _baleStopPoll() {
-  if (_balePollTimer) { clearInterval(_balePollTimer); _balePollTimer = null; }
+function _msgStopPoll(prefix) {
+  if (_msgTimers[prefix]) { clearInterval(_msgTimers[prefix]); _msgTimers[prefix] = null; }
 }
 
-function baleRender(d) {
-  const badge = $('bale-badge');
-  const msg = $('bale-msg');
-  const linkBtn = $('bale-link-btn');
-  const testBtn = $('bale-test-btn');
-  const discBtn = $('bale-disconnect-btn');
-  const box = $('bale-link-box');
+function _msgRender(prefix, d) {
+  const cfg = _MSG_CFG[prefix];
+  const badge = $(prefix + '-badge');
+  const msg = $(prefix + '-msg');
+  const linkBtn = $(prefix + '-link-btn');
+  const testBtn = $(prefix + '-test-btn');
+  const discBtn = $(prefix + '-disconnect-btn');
+  const box = $(prefix + '-link-box');
   if (!badge) return;
 
   const p = d.prefs || {};
-  if ($('bale-pref-studio')) $('bale-pref-studio').checked = p.studio_alerts !== false;
-  if ($('bale-pref-simple')) $('bale-pref-simple').checked = p.simple_alerts !== false;
-  if ($('bale-pref-news')) $('bale-pref-news').checked = p.watchlist_news !== false;
+  if ($(prefix + '-pref-studio')) $(prefix + '-pref-studio').checked = p.studio_alerts !== false;
+  if ($(prefix + '-pref-simple')) $(prefix + '-pref-simple').checked = p.simple_alerts !== false;
+  if ($(prefix + '-pref-news')) $(prefix + '-pref-news').checked = p.watchlist_news !== false;
 
   if (d.connected) {
-    _baleStopPoll();
-    const who = d.bale_username ? '@' + d.bale_username : (d.first_name || 'حساب بله');
+    _msgStopPoll(prefix);
+    const uname = d[cfg.userField] || d.username || '';
+    const who = uname ? '@' + uname : (d.first_name || ('حساب ' + cfg.label));
     badge.className = 'badge pos';
     badge.textContent = 'متصل (' + who + ')';
     if (linkBtn) linkBtn.textContent = 'تغییر یا اتصال مجدد';
@@ -278,20 +293,22 @@ function baleRender(d) {
     if (discBtn) discBtn.hidden = false;
     if (box) { box.hidden = true; box.innerHTML = ''; }
     if (msg && !msg.textContent) {
-      msg.textContent = d.last_error ? ('خطای اخیر بله: ' + d.last_error) : 'پیام ها به صورت خودکار به بله ارسال می شوند.';
+      msg.textContent = d.last_error
+        ? ('خطای اخیر ' + cfg.label + ': ' + d.last_error)
+        : ('پیام ها به صورت خودکار به ' + cfg.label + ' ارسال می شوند.');
     }
     return;
   }
 
   if (testBtn) testBtn.hidden = true;
   if (discBtn) discBtn.hidden = true;
-  if (linkBtn) linkBtn.textContent = 'اتصال به بله';
+  if (linkBtn) linkBtn.textContent = 'اتصال به ' + cfg.label;
 
   if (!d.configured) {
     badge.className = 'badge neu';
     badge.textContent = 'نیاز به توکن سرور';
     if (msg && !msg.textContent) {
-      msg.textContent = 'توکن BALE_BOT_TOKEN هنوز روی سرور تنظیم نشده است؛ لینک موقت را می توانید بسازید اما ارسال پس از ثبت توکن فعال می شود.';
+      msg.textContent = 'توکن ' + cfg.tokenEnv + ' هنوز روی سرور تنظیم نشده است؛ لینک موقت را می توانید بسازید اما ارسال پس از ثبت توکن فعال می شود.';
     }
   } else {
     badge.className = 'badge observe';
@@ -307,83 +324,95 @@ function baleRender(d) {
     box.innerHTML =
       '<div class="studio-preview">' +
         '<b>لینک یک بارمصرف اتصال آماده است</b>' +
-        '<p class="note">روی دکمهٔ زیر بزن و در ربات بله دکمهٔ Start را بزن (اعتبار: ' + noteFa(mins) + ' دقیقه):</p>' +
+        '<p class="note">روی دکمهٔ زیر بزن و در ربات ' + cfg.label + ' دکمهٔ Start را بزن (اعتبار: ' + noteFa(mins) + ' دقیقه):</p>' +
         '<div class="row-actions" style="flex-wrap:wrap">' +
           (d.deep_link
-            ? '<a class="btn primary" href="' + esc(d.deep_link) + '" target="_blank" rel="noopener noreferrer">باز کردن در بله</a>'
+            ? '<a class="btn primary" href="' + esc(d.deep_link) + '" target="_blank" rel="noopener noreferrer">باز کردن در ' + cfg.label + '</a>'
             : '') +
           '<code dir="ltr" style="padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.06)">' +
             esc(d.manual_command || ('/start ' + d.pending_code)) + '</code>' +
         '</div>' +
       '</div>';
-    if (d.configured && !_balePollTimer) {
-      _balePollTimer = setInterval(() => {
-        if (S.view === 'notify') baleLoad();
-        else _baleStopPoll();
+    if (d.configured && !_msgTimers[prefix]) {
+      _msgTimers[prefix] = setInterval(() => {
+        if (S.view === 'notify') _msgLoad(prefix);
+        else _msgStopPoll(prefix);
       }, 4000);
     }
   } else if (box) {
     box.hidden = true;
     box.innerHTML = '';
-    _baleStopPoll();
+    _msgStopPoll(prefix);
   }
 }
 
-async function baleLoad() {
+async function _msgLoad(prefix) {
+  const cfg = _MSG_CFG[prefix];
   try {
-    const d = await getJSON('/api/bale/status');
-    baleRender(d);
+    _msgRender(prefix, await getJSON(cfg.ep.status));
   } catch (e) {
-    if ($('bale-msg')) $('bale-msg').textContent = e.message || 'وضعیت بله خوانده نشد.';
+    if ($(prefix + '-msg')) $(prefix + '-msg').textContent = e.message || ('وضعیت ' + cfg.label + ' خوانده نشد.');
   }
 }
 
-async function baleCreateLink() {
-  const msg = $('bale-msg');
+async function _msgCreateLink(prefix) {
+  const cfg = _MSG_CFG[prefix], msg = $(prefix + '-msg');
   if (msg) msg.textContent = 'در حال ساخت لینک اختصاصی…';
   try {
-    await postJson('/api/bale/link', {});
+    await postJson(cfg.ep.link, {});
     if (msg) msg.textContent = '';
-    await baleLoad();
+    await _msgLoad(prefix);
   } catch (e) {
     if (msg) msg.textContent = e.message || 'ساخت لینک ممکن نشد.';
   }
 }
 
-async function baleSavePrefs() {
-  const msg = $('bale-msg');
+async function _msgSavePrefs(prefix) {
+  const cfg = _MSG_CFG[prefix], msg = $(prefix + '-msg');
   try {
-    const d = await postJson('/api/bale/prefs', {
-      studio_alerts: !!($('bale-pref-studio') && $('bale-pref-studio').checked),
-      simple_alerts: !!($('bale-pref-simple') && $('bale-pref-simple').checked),
-      watchlist_news: !!($('bale-pref-news') && $('bale-pref-news').checked),
+    const d = await postJson(cfg.ep.prefs, {
+      studio_alerts: !!($(prefix + '-pref-studio') && $(prefix + '-pref-studio').checked),
+      simple_alerts: !!($(prefix + '-pref-simple') && $(prefix + '-pref-simple').checked),
+      watchlist_news: !!($(prefix + '-pref-news') && $(prefix + '-pref-news').checked),
     });
-    if (msg) msg.textContent = 'تنظیمات ارسال بله ذخیره شد.';
-    baleRender(d);
+    if (msg) msg.textContent = 'تنظیمات ارسال ' + cfg.label + ' ذخیره شد.';
+    _msgRender(prefix, d);
   } catch (e) {
     if (msg) msg.textContent = e.message || 'ذخیره نشد.';
   }
 }
 
-async function baleSendTest() {
-  const msg = $('bale-msg');
+async function _msgSendTest(prefix) {
+  const cfg = _MSG_CFG[prefix], msg = $(prefix + '-msg');
   if (msg) msg.textContent = 'در حال ارسال پیام آزمایشی…';
   try {
-    await postJson('/api/bale/test', {});
-    if (msg) msg.textContent = 'پیام آزمایشی به بله ارسال شد.';
+    await postJson(cfg.ep.test, {});
+    if (msg) msg.textContent = 'پیام آزمایشی به ' + cfg.label + ' ارسال شد.';
   } catch (e) {
     if (msg) msg.textContent = 'خطا: ' + (e.message || 'ارسال نشد');
   }
 }
 
-async function baleDisconnect() {
-  const msg = $('bale-msg');
+async function _msgDisconnect(prefix) {
+  const cfg = _MSG_CFG[prefix], msg = $(prefix + '-msg');
   try {
-    const d = await postJson('/api/bale/disconnect', {});
-    if (msg) msg.textContent = 'اتصال بله قطع شد.';
-    baleRender(d);
+    const d = await postJson(cfg.ep.disconnect, {});
+    if (msg) msg.textContent = 'اتصال ' + cfg.label + ' قطع شد.';
+    _msgRender(prefix, d);
   } catch (e) {
     if (msg) msg.textContent = e.message || 'قطع اتصال انجام نشد.';
   }
 }
+
+function _wireMessenger(prefix) {
+  const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
+  on(prefix + '-link-btn', 'click', () => _msgCreateLink(prefix));
+  on(prefix + '-test-btn', 'click', () => _msgSendTest(prefix));
+  on(prefix + '-disconnect-btn', 'click', () => _msgDisconnect(prefix));
+  ['studio', 'simple', 'news'].forEach(k =>
+    on(prefix + '-pref-' + k, 'change', () => _msgSavePrefs(prefix)));
+}
+
+function baleLoad() { return _msgLoad('bale'); }
+function tgLoad() { return _msgLoad('tg'); }
 

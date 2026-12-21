@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#0b1017">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <script>(function(){try{var t=localStorage.getItem('tse-theme');if(t)document.documentElement.dataset.theme=t;var l=localStorage.getItem('tse-lang');if(l==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr';}}catch(e){}})();</script>
-<link rel="stylesheet" href="/static/app.css?v=20261215mvp87">
-<link rel="stylesheet" href="/static/dashboard.css?v=20261215mvp87">
-<link rel="stylesheet" href="/static/themes.css?v=20261215mvp87">
+<link rel="stylesheet" href="/static/app.css?v=20261215mvp88">
+<link rel="stylesheet" href="/static/dashboard.css?v=20261215mvp88">
+<link rel="stylesheet" href="/static/themes.css?v=20261215mvp88">
 </head>
 <body>
 <div class="shell dash-shell">
@@ -514,6 +514,28 @@
       <div class="notify-sub active" id="notify-sub-alerts" role="tabpanel">
         <p class="note">برای هشدار سریع با جملهٔ فارسی همین جا بمان؛ برای اسکریپت پیشرفته زیرتب «آزمایشگاه» را بزن.</p>
       <div class="dash-grid">
+        <div class="glass wide" id="bale-card">
+          <div class="card-head">
+            <h2>اتصال به ربات بله (Bale)</h2>
+            <span class="badge neu" id="bale-badge">در حال بررسی…</span>
+          </div>
+          <div class="card-body">
+            <p class="note" id="bale-desc">با اتصال اکانت بله، هشدار های هوشمند استودیو، هشدار های قیمتی و اخبار اثرگذار واچ لیست به صورت خودکار برایت ارسال می شوند.</p>
+            <div class="row-actions" style="flex-wrap:wrap">
+              <button class="btn primary" id="bale-link-btn" type="button">اتصال به بله</button>
+              <button class="btn btn-sm" id="bale-test-btn" type="button" hidden>ارسال پیام آزمایشی</button>
+              <button class="btn btn-sm" id="bale-disconnect-btn" type="button" hidden>قطع اتصال</button>
+              <span class="note" id="bale-msg"></span>
+            </div>
+            <div id="bale-link-box" hidden></div>
+            <div class="controls" style="margin-top:10px">
+              <label class="chk"><input type="checkbox" id="bale-pref-studio" checked> هشدار های هوشمند استودیو</label>
+              <label class="chk"><input type="checkbox" id="bale-pref-simple" checked> هشدار های قیمتی ساده</label>
+              <label class="chk"><input type="checkbox" id="bale-pref-news" checked> اخبار اثرگذار واچ لیست</label>
+            </div>
+          </div>
+        </div>
+
         <div class="glass wide">
           <div class="card-head">
             <h2>هشدار روی شرط خودم</h2>
@@ -1153,8 +1175,8 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
   }
 </script>
-<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261215mvp87"></script>
-<script src="/static/i18n.js?v=20261215mvp87"></script>
-<script src="/static/app.js?v=20261215mvp87"></script>
+<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261215mvp88"></script>
+<script src="/static/i18n.js?v=20261215mvp88"></script>
+<script src="/static/app.js?v=20261215mvp88"></script>
 </body>
 </html>

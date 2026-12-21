@@ -338,7 +338,7 @@ function notifyShowSub(name) {
 async function loadNotifyView() {
   await fillSymbolSelect('alert-symbol');
   notifyShowSub(NOTIFY_SUB);
-  await Promise.all([loadAlertKinds(), studioLoad()]);
+  await Promise.all([loadAlertKinds(), studioLoad(), baleLoad()]);
 }
 
 async function loadFeatureView() {

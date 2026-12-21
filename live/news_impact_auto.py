@@ -21,10 +21,11 @@ STATE_PATH = ROOT / "runtime_config" / "news_impact_auto.json"
 POLL_S = 30
 BATCH = 4
 DEFAULT = {"enabled": False, "updated_at": "", "last_run": "",
-           "last_error": "", "runs": 0, "headlines": 0}
+           "last_error": "", "last_fallback": False, "runs": 0, "headlines": 0}
 
 _lock = threading.RLock()
 _job_lock = threading.Lock()
+_wake = threading.Event()
 _thread: threading.Thread | None = None
 
 
@@ -38,6 +39,7 @@ def load() -> dict:
     out = dict(DEFAULT)
     out.update({k: v for k, v in data.items() if k in DEFAULT})
     out["enabled"] = bool(out["enabled"])
+    out["last_fallback"] = bool(out["last_fallback"])
     for k in ("runs", "headlines"):
         try:
             out[k] = int(out[k])
@@ -69,6 +71,11 @@ def set_enabled(enabled: bool) -> dict:
         state["enabled"] = bool(enabled)
         state["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
         save(state)
+    if enabled:
+        from live import events as E
+        if E._OLLAMA_STATE.get("ok") is False:
+            E._OLLAMA_STATE["ok"] = None
+        _wake.set()
     return status()
 
 
@@ -85,8 +92,12 @@ def tick() -> dict:
         with _lock:
             state = load()
             state["last_run"] = time.strftime("%Y-%m-%d %H:%M:%S")
-            state["last_error"] = "" if result.get("ok") else str(
-                result.get("error") or result.get("reason") or "unknown")
+            state["last_fallback"] = bool(result.get("fallback"))
+            state["last_error"] = (
+                "" if result.get("ok") and not result.get("fallback")
+                else str(result.get("error") or result.get("reason") or
+                         result.get("fallback_reason") or "")
+            )
             state["runs"] += 1
             state["headlines"] += int(result.get("analyzed") or 0)
             save(state)
@@ -107,9 +118,13 @@ def tick() -> dict:
 
 def loop(stop: threading.Event) -> None:
     while not stop.is_set():
+        _wake.clear()
         if load()["enabled"]:
             tick()
-        stop.wait(POLL_S)
+        for _ in range(POLL_S):
+            if stop.is_set() or _wake.is_set():
+                break
+            stop.wait(1.0)
 
 
 def start(stop: threading.Event) -> threading.Thread | None:

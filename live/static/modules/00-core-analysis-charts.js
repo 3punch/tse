@@ -509,6 +509,7 @@ async function loadSymbolsList() {
 
 async function loadSymbol(sym) {
   if (!sym) return;
+  S.intraday = null;
   $('symbol-chart-note').textContent = 'در حال بارگذاری…';
   try {
     const d = await get('/api/symbols/' + encodeURIComponent(sym));
@@ -542,6 +543,7 @@ async function loadSymbol(sym) {
     $('symbol-kpis').innerHTML = kpis.map(([l, v, s]) => '<div class="kpi"><div class="l">' + l +
       '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>').join('');
     $('symbol-chart-note').textContent = fa((d.candles || []).length) + ' کندل' + (bench ? ' · خط مبنا' : '');
+    if (isIntradayRange()) await loadIntraday(S.range);
     drawSymbolChart();
     renderTechnicalCharts(sym);
   } catch (e) { $('symbol-chart-note').textContent = e.message; }
@@ -606,17 +608,23 @@ function isIntradayRange() {
   return S.range === '1h' || S.range === '1d' || S.range === '1w';
 }
 
+let _intradaySeq = 0;
+
 async function loadIntraday(window) {
+  const seq = ++_intradaySeq;
   const sym = S.selected || ($('chart-symbol') || {}).value ||
     ((S.symbols || [])[0] && S.symbols[0].symbol);
   const note = $('chart-range-note');
   if (!sym) { S.intraday = { candles: [] }; return; }
+  let res = { candles: [] };
   try {
-    S.intraday = await getJSON('/api/intraday/' + encodeURIComponent(sym) +
-                               '?window=' + encodeURIComponent(window));
+    res = await getJSON('/api/intraday/' + encodeURIComponent(sym) +
+                        '?window=' + encodeURIComponent(window));
   } catch (e) {
-    S.intraday = { candles: [] };
+    res = { candles: [] };
   }
+  if (seq !== _intradaySeq) return;
+  S.intraday = res;
   if (note) {
     note.textContent = (S.intraday.candles || []).length
       ? (S.intraday.notice || '')
@@ -626,9 +634,15 @@ async function loadIntraday(window) {
 
 /* SVG fallback for environments where the vendor bundle is unavailable. */
 function drawSymbolChartSvg() {
-  const d = S.detail, host = $('symbol-chart');
-  if (!host || !d || !(d.candles || []).length) return;
+  const host = $('symbol-chart');
   const short = isIntradayRange() && S.intraday;
+  const d = short ? S.intraday : S.detail;
+  if (!host || !d) return;
+  _destroy('lwc');
+  if (!(d.candles || []).length) {
+    if (short) host.innerHTML = '<div class="empty">کندل ۵ دقیقه ای موجود نیست</div>';
+    return;
+  }
   const bars = short ? d.candles : d.candles.slice(-S.range);
   const W = 980, H = 320, L = 12, R = 62, T = 12, PH = 226, VH = 44;
   const PW = W - R - L;
@@ -671,7 +685,7 @@ function drawSymbolChartSvg() {
 }
 
 /* ---------------- TradingView Lightweight Charts ---------------- */
-function _lwcTheme() {
+function _lwcTheme(timeVisible) {
   const ink = css('--ink-3', '#778394');
   const grid = css('--line', '#2a3441');
   return {
@@ -684,7 +698,7 @@ function _lwcTheme() {
     },
     grid: { vertLines: { color: grid }, horzLines: { color: grid } },
     rightPriceScale: { borderColor: grid, scaleMargins: { top: 0.08, bottom: 0.24 } },
-    timeScale: { borderColor: grid, timeVisible: false, rightOffset: 3 },
+    timeScale: { borderColor: grid, timeVisible: !!timeVisible, secondsVisible: false, rightOffset: 3 },
     crosshair: {
       mode: 0,
       vertLine: { color: css('--accent', '#6f92f5'), width: 1, style: 3, labelBackgroundColor: '#2f5fd0' },
@@ -698,15 +712,28 @@ function drawSymbolChart() {
   const host = $('symbol-chart');
   const short = isIntradayRange() && S.intraday;
   const d = short ? S.intraday : S.detail;
+  if (short && host && !(d && (d.candles || []).length)) {
+    _destroy('lwc');
+    host.innerHTML = '<div class="empty">کندل ۵ دقیقه ای موجود نیست</div>';
+    return;
+  }
   if (!host || !d || !(d.candles || []).length ||
       typeof window.LightweightCharts === 'undefined') {
     drawSymbolChartSvg();
     return;
   }
-  if (S.lwc) { try { S.lwc.remove(); } catch (e) {} S.lwc = null; }
+  _destroy('lwc');
+  host.innerHTML = '';
 
-  const chart = LightweightCharts.createChart(host, _lwcTheme());
-  chart.applyOptions({ timeScale: { timeVisible: !!short, secondsVisible: false } });
+  let chart;
+  try {
+    const opts = _lwcTheme();
+    opts.timeScale = Object.assign({}, opts.timeScale, { timeVisible: !!short, secondsVisible: false });
+    chart = LightweightCharts.createChart(host, opts);
+  } catch (e) {
+    drawSymbolChartSvg();
+    return;
+  }
   const up = css('--up', '#0f7b3f'), down = css('--down', '#c02a2a');
   const candle = chart.addCandlestickSeries({
     upColor: up, downColor: down, borderUpColor: up, borderDownColor: down,
@@ -726,6 +753,7 @@ function drawSymbolChart() {
   });
   const slice = short ? rows : rows.slice(-S.range);
   const btime = b => (b.time != null ? b.time : b.date);
+  const dateByTime = new Map(slice.map(b => [btime(b), b.date || String(btime(b))]));
   candle.setData(slice.map(b => ({
     time: btime(b), open: b.open ?? b.px, high: b.high ?? b.px,
     low: b.low ?? b.px, close: b.px ?? b.close,
@@ -739,23 +767,34 @@ function drawSymbolChart() {
   // Indicators are computed from 180 days so SMA20/BB have warm-up history,
   // but they must only be plotted on the selected slice. Otherwise fitContent()
   // zooms to the union and a 1-month range silently shows 180 days.
+  // For 5-minute intraday slices, /api/intraday supplies pre-warmed sma20/bb.
   const barDates = new Set(slice.map(b => b.date));
   const indVisible = ind.filter(x => barDates.has(x.date));
-  if (indVisible.length && $('overlay-sma').checked) {
+  const smaPts = (short
+    ? slice.map(b => ({ time: btime(b), value: b.sma20 }))
+    : indVisible.map(x => ({ time: x.date, value: x.sma20 }))
+  ).filter(p => p.time != null && Number.isFinite(p.value));
+  const bbUpPts = (short
+    ? slice.map(b => ({ time: btime(b), value: b.bb_upper }))
+    : indVisible.map(x => ({ time: x.date, value: x.bb_upper }))
+  ).filter(p => p.time != null && Number.isFinite(p.value));
+  const bbLoPts = (short
+    ? slice.map(b => ({ time: btime(b), value: b.bb_lower }))
+    : indVisible.map(x => ({ time: x.date, value: x.bb_lower }))
+  ).filter(p => p.time != null && Number.isFinite(p.value));
+
+  if (smaPts.length && $('overlay-sma').checked) {
     chart.addLineSeries({ color: css('--warn', '#b45309'), lineWidth: 2,
       priceLineVisible: false, lastValueVisible: false, title: 'SMA20' })
-      .setData(indVisible.map(x => ({ time: x.date, value: x.sma20 }))
-        .filter(p => p.time && Number.isFinite(p.value)));
+      .setData(smaPts);
   }
-  if (indVisible.length && $('overlay-bb').checked) {
+  if (bbUpPts.length && bbLoPts.length && $('overlay-bb').checked) {
     chart.addLineSeries({ color: 'rgba(111,146,245,.55)', lineWidth: 1,
       priceLineVisible: false, lastValueVisible: false, title: 'BB+' })
-      .setData(indVisible.map(x => ({ time: x.date, value: x.bb_upper }))
-        .filter(p => p.time && Number.isFinite(p.value)));
+      .setData(bbUpPts);
     chart.addLineSeries({ color: 'rgba(111,146,245,.55)', lineWidth: 1,
       priceLineVisible: false, lastValueVisible: false, title: 'BB-' })
-      .setData(indVisible.map(x => ({ time: x.date, value: x.bb_lower }))
-        .filter(p => p.time && Number.isFinite(p.value)));
+      .setData(bbLoPts);
   }
 
   const marks = ((S.codal && S.codal.items) || [])
@@ -774,7 +813,8 @@ function drawSymbolChart() {
     if (!param.time || !param.point || !tip) { if (tip) tip.style.display = 'none'; return; }
     const bar = param.seriesData.get(candle);
     if (!bar) { tip.style.display = 'none'; return; }
-    tip.innerHTML = '<b>' + esc(param.time) + '</b><br>باز ' + fmt(bar.open) +
+    const label = dateByTime.get(param.time) || param.time;
+    tip.innerHTML = '<b>' + esc(label) + '</b><br>باز ' + fmt(bar.open) +
       ' · بالا ' + fmt(bar.high) + ' · پایین ' + fmt(bar.low) + ' · پایانی ' + fmt(bar.close);
     tip.style.display = 'block';
     tip.style.left = Math.max(4, param.point.x + 14) + 'px';

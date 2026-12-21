@@ -506,3 +506,57 @@ def test_symbol_feed_shows_lexicon_source_impact(tmp_path):
     con.close()
 
 
+def test_status_and_analyze_one_cache_include_lexicon_source(tmp_path):
+    """status() and force=False cache hits must surface lexicon-source impacts."""
+    path = _db(tmp_path)
+
+    def broken(prompt, schema):
+        raise RuntimeError("offline")
+
+    first = NI.analyze_one(channel="irna", message_id="m1", client=broken,
+                           force=True, db_path=path)
+    assert first["ok"] and first["source"] == NI.SOURCE_LEXICON
+
+    st = NI.status(db_path=path)
+    assert st["analyzed_headlines"] == 1
+    assert st["impacts"] == 1
+    assert st["by_direction"] == {"positive": 1}
+
+    cached = NI.analyze_one(channel="irna", message_id="m1", client=broken,
+                            force=False, db_path=path)
+    assert cached["ok"] and cached["already"] is True
+    assert len(cached["impacts"]) == 1
+    assert cached["impacts"][0]["symbol"] == "فولاد"
+
+
+def test_news_impact_routes_do_not_block_event_loop_and_auto_starts(
+    tmp_path, monkeypatch
+):
+    import inspect
+    import threading
+    from live import api_news_impact as API, events as E, news_impact_auto as AUTO
+
+    assert not inspect.iscoroutinefunction(API.api_news_impact_analyze)
+    assert not inspect.iscoroutinefunction(API.api_news_impact_auto_set)
+
+    monkeypatch.setattr(AUTO, "STATE_PATH", tmp_path / "auto.json")
+    monkeypatch.setattr(NI, "status", lambda: {"ok": True, "analyzed_headlines": 0, "impacts": 0})
+    E._OLLAMA_STATE["ok"] = False
+    AUTO._wake.clear()
+
+    ran = threading.Event()
+    stop = threading.Event()
+    monkeypatch.setattr(AUTO, "tick", lambda: (ran.set(), stop.set(), {"ok": True})[2])
+    t = threading.Thread(target=AUTO.loop, args=(stop,), daemon=True)
+    # Seed as disabled first so loop enters its wait, then toggle on.
+    AUTO.set_enabled(False)
+    t.start()
+    st = AUTO.set_enabled(True)
+    assert st["enabled"] is True
+    assert E._OLLAMA_STATE["ok"] is None
+    assert ran.wait(timeout=3.0)
+    t.join(timeout=2.0)
+
+
+
+

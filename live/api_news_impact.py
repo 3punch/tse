@@ -65,7 +65,7 @@ def api_news_impact_auto_status():
 
 
 @router.post("/api/news/impact-auto")
-async def api_news_impact_auto_set(payload: dict):
+def api_news_impact_auto_set(payload: dict):
     value = (payload or {}).get("enabled")
     if not isinstance(value, bool):
         return JSONResponse({"ok": False, "error": "enabled must be a boolean"},
@@ -74,7 +74,7 @@ async def api_news_impact_auto_set(payload: dict):
 
 
 @router.post("/api/news/impact-analyze")
-async def api_news_impact_analyze(payload: dict):
+def api_news_impact_analyze(payload: dict):
     data = payload or {}
     channel, message_id = data.get("channel"), data.get("message_id")
     if not isinstance(channel, str) or not isinstance(message_id, str) \

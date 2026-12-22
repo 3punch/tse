@@ -14,7 +14,7 @@ import os
 import re
 import secrets
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -52,6 +52,7 @@ def _connect(path: Path | str | None = None) -> sqlite3.Connection:
             username TEXT UNIQUE NOT NULL,
             password_hash TEXT NOT NULL,
             role TEXT NOT NULL DEFAULT 'user',
+            session_version INTEGER NOT NULL DEFAULT 1,
             created_at TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS user_blobs (
@@ -61,8 +62,17 @@ def _connect(path: Path | str | None = None) -> sqlite3.Connection:
             updated_at TEXT NOT NULL,
             PRIMARY KEY (user_id, kind)
         );
+        CREATE TABLE IF NOT EXISTS revoked_tokens (
+            token_hash TEXT PRIMARY KEY,
+            expires_at INTEGER NOT NULL
+        );
         """
     )
+    cols = {r["name"] for r in con.execute("PRAGMA table_info(users)").fetchall()}
+    if "session_version" not in cols:
+        con.execute(
+            "ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1")
+        con.commit()
     return con
 
 
@@ -102,7 +112,7 @@ def create_user(username: str, password: str, *, role: str = "user",
     uname = normalize_username(username)
     pw_hash = hash_password(password)
     uid = f"u_{secrets.token_hex(8)}"
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    now = datetime.now(UTC).isoformat(timespec="seconds")
     con = _connect(path)
     try:
         exists = con.execute(
@@ -131,8 +141,8 @@ def authenticate(username: str, password: str, *,
     con = _connect(p)
     try:
         row = con.execute(
-            "SELECT id, username, password_hash, role, created_at FROM users"
-            " WHERE username = ?",
+            "SELECT id, username, password_hash, role, session_version, created_at"
+            " FROM users WHERE username = ?",
             (uname,)).fetchone()
     finally:
         con.close()
@@ -142,8 +152,91 @@ def authenticate(username: str, password: str, *,
         "id": row["id"],
         "username": row["username"],
         "role": row["role"],
+        "session_version": int(row["session_version"] or 1),
         "created_at": row["created_at"],
     }
+
+
+def get_session_version(user_id: str, *, path: Path | str | None = None) -> int | None:
+    p = _path(path)
+    if not p.exists():
+        return None
+    con = _connect(p)
+    try:
+        row = con.execute(
+            "SELECT session_version FROM users WHERE id = ?",
+            (str(user_id),)).fetchone()
+    finally:
+        con.close()
+    return int(row["session_version"] or 1) if row else None
+
+
+def bump_session_version(user_id: str, *, path: Path | str | None = None) -> int:
+    con = _connect(path)
+    try:
+        con.execute(
+            "UPDATE users SET session_version = COALESCE(session_version, 1) + 1"
+            " WHERE id = ?",
+            (str(user_id),))
+        con.commit()
+        row = con.execute(
+            "SELECT session_version FROM users WHERE id = ?",
+            (str(user_id),)).fetchone()
+    finally:
+        con.close()
+    return int(row["session_version"] or 1) if row else 1
+
+
+def change_password(user_id: str, new_password: str, *,
+                    path: Path | str | None = None) -> int:
+    pw_hash = hash_password(new_password)
+    con = _connect(path)
+    try:
+        cur = con.execute(
+            "UPDATE users SET password_hash = ?,"
+            " session_version = COALESCE(session_version, 1) + 1"
+            " WHERE id = ?",
+            (pw_hash, str(user_id)))
+        if cur.rowcount == 0:
+            raise UserError("کاربر یافت نشد")
+        con.commit()
+        row = con.execute(
+            "SELECT session_version FROM users WHERE id = ?",
+            (str(user_id),)).fetchone()
+    finally:
+        con.close()
+    return int(row["session_version"] or 1) if row else 1
+
+
+def revoke_token_hash(token_hash: str, expires_at: int, *,
+                      path: Path | str | None = None) -> None:
+    now = int(datetime.now(UTC).timestamp())
+    con = _connect(path)
+    try:
+        con.execute("DELETE FROM revoked_tokens WHERE expires_at < ?", (now,))
+        con.execute(
+            "INSERT OR REPLACE INTO revoked_tokens(token_hash, expires_at) VALUES (?,?)",
+            (str(token_hash), int(expires_at)),
+        )
+        con.commit()
+    finally:
+        con.close()
+
+
+def is_token_hash_revoked(token_hash: str, *,
+                          path: Path | str | None = None) -> bool:
+    p = _path(path)
+    if not p.exists():
+        return False
+    now = int(datetime.now(UTC).timestamp())
+    con = _connect(p)
+    try:
+        row = con.execute(
+            "SELECT 1 FROM revoked_tokens WHERE token_hash = ? AND expires_at >= ?",
+            (str(token_hash), now)).fetchone()
+    finally:
+        con.close()
+    return row is not None
 
 
 def get_user(user_id: str, *, path: Path | str | None = None) -> dict | None:
@@ -199,7 +292,7 @@ def load_blob(user_id: str, kind: str, default: dict,
 
 def save_blob(user_id: str, kind: str, data: dict,
               *, path: Path | str | None = None) -> None:
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    now = datetime.now(UTC).isoformat(timespec="seconds")
     clean = {k: v for k, v in data.items() if k not in ("degraded", "path")}
     payload = json.dumps(clean, ensure_ascii=False)
     con = _connect(path)

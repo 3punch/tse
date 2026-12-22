@@ -26,9 +26,13 @@ RUN groupadd --system tse && useradd --system --gid tse --create-home tse \
 FROM base AS web
 USER tse
 EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)" || exit 1
 CMD ["python", "-m", "live.api"]
 
 FROM base AS sandbox
 USER tse
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)" || exit 1
 CMD ["python", "-m", "live.sandbox.server"]

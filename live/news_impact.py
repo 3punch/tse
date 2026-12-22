@@ -26,8 +26,10 @@ from live import db
 
 RUN_SOURCE = "model"
 SOURCE_LEXICON = "lexicon"
+SOURCE_RETRY = "retry"          # model failed; headline stays eligible for retry
 FALLBACK_MODEL = "lexicon-fallback"
 SOURCES = (RUN_SOURCE, SOURCE_LEXICON)
+RETRY_COOLDOWN_SQL = "datetime('now','localtime','-10 minutes')"
 ALLOWED_DIRECTIONS = {"positive", "negative"}
 
 DDL = (
@@ -358,12 +360,19 @@ def analyze(*, client=None, limit: int | None = None, batch_size: int = 4,
                 "NOT EXISTS (SELECT 1 FROM news_impact_run r"
                 " WHERE r.channel=n.channel AND r.message_id=n.message_id"
                 " AND r.source IN (?,?))")
+        # A failed model attempt is a retry marker, not a completed run.
+        # Cooldown keeps a downed Ollama from being hammered every 30 s.
+        conditions.append(
+            "NOT EXISTS (SELECT 1 FROM news_impact_run rr"
+            " WHERE rr.channel=n.channel AND rr.message_id=n.message_id"
+            " AND rr.source=? AND rr.analyzed_at > " + RETRY_COOLDOWN_SQL + ")")
         if conditions:
             parts.append(" WHERE " + " AND ".join(conditions))
         q = " ".join(parts) + " ORDER BY n.id DESC"
         if limit:
             q += " LIMIT ?"
-        args = (list(SOURCES) if not force else []) + ([int(limit)] if limit else [])
+        args = ((list(SOURCES) if not force else []) + [SOURCE_RETRY] +
+                ([int(limit)] if limit else []))
         rows = con.execute(q, tuple(args)).fetchall()
     finally:
         con.close()
@@ -412,7 +421,7 @@ def analyze(*, client=None, limit: int | None = None, batch_size: int = 4,
                         else:
                             impacts = _clean(by_index.get(i), set(allowed))
                             src, mdl = RUN_SOURCE, model
-                        for old_src in SOURCES:
+                        for old_src in SOURCES + (SOURCE_RETRY,):
                             con.execute(
                                 "DELETE FROM news_impact WHERE channel=? AND "
                                 "message_id=? AND source=?",
@@ -426,10 +435,16 @@ def analyze(*, client=None, limit: int | None = None, batch_size: int = 4,
                                  src, item["direction"], item["magnitude"],
                                  item["confidence"], item["reason"], item["analysis"],
                                  mdl))
+                        run_src = SOURCE_RETRY if fallback_batch else RUN_SOURCE
+                        if not fallback_batch:
+                            con.execute(
+                                "DELETE FROM news_impact_run WHERE channel=? AND "
+                                "message_id=? AND source=?",
+                                (row["channel"], row["message_id"], SOURCE_RETRY))
                         con.execute(
                             "INSERT OR REPLACE INTO news_impact_run "
                             "(channel,message_id,source,n_impacts,model) VALUES (?,?,?,?,?)",
-                            (row["channel"], row["message_id"], src, len(impacts), mdl))
+                            (row["channel"], row["message_id"], run_src, len(impacts), mdl))
                         written += 1
                         out["impacts"] += len(impacts)
                     con.commit()
@@ -541,9 +556,11 @@ def analyze_one(*, channel: str, message_id: str, client=None,
             con = db.connect(db_path) if db_path else db.connect()
             init(con)
             con.execute("BEGIN IMMEDIATE")
-            for src in SOURCES:
+            for src in SOURCES + (SOURCE_RETRY,):
                 con.execute("DELETE FROM news_impact WHERE channel=? AND message_id=?"
                             " AND source=?", (channel, message_id, src))
+            con.execute("DELETE FROM news_impact_run WHERE channel=? AND message_id=?"
+                        " AND source=?", (channel, message_id, SOURCE_RETRY))
             for item in impacts:
                 con.execute(
                     "INSERT OR REPLACE INTO news_impact (channel,message_id,symbol,"
@@ -552,13 +569,15 @@ def analyze_one(*, channel: str, message_id: str, client=None,
                     (channel, message_id, item["symbol"], source,
                      item["direction"], item["magnitude"], item["confidence"],
                      item["reason"], item["analysis"], model))
+            run_src = SOURCE_RETRY if fallback_reason else RUN_SOURCE
             con.execute("INSERT OR REPLACE INTO news_impact_run (channel,message_id,"
                         "source,n_impacts,model) VALUES (?,?,?,?,?)",
-                        (channel, message_id, source, len(impacts), model))
+                        (channel, message_id, run_src, len(impacts), model))
             con.commit()
             return {"ok": True, "analyzed": 1, "already": False,
                     "channel": channel, "message_id": message_id,
                     "impacts": impacts, "model": model, "source": source,
+                    "status": "inconclusive" if fallback_reason else "ok",
                     "fallback_reason": fallback_reason}
         except sqlite3.OperationalError as exc:
             if con is not None:

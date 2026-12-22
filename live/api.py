@@ -171,6 +171,7 @@ async def lifespan(app: FastAPI):
     _forward_worker = threading.Thread(target=_forward_loop, args=(_stop,), daemon=True)
     _forward_worker.start()
     threading.Thread(target=_warmup_scores, daemon=True).start()
+    events.start_keepalive(_stop)
     news_impact_auto.start(_stop)
     bale.start(_stop)
     telegram.start(_stop)

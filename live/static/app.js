@@ -1187,7 +1187,7 @@ function syncImpactToggle(d) {
   if (note) {
     const cnt = d.analysis ? fa(d.analysis.analyzed_headlines || 0) + ' خبر تحلیل شده' : '';
     if (on) {
-      const mode = d.last_fallback ? ' · حالت واژگانی (مدل در دسترس نیست)' : '';
+      const mode = d.last_fallback ? ' · حالت واژگانی (مدل پاسخ نداد · دوباره تلاش می شود)' : '';
       const err = d.last_error && !d.last_fallback ? ' · خطا: ' + d.last_error : '';
       note.textContent = 'فعال' + (cnt ? ' · ' + cnt : '') + mode + err;
     } else {
@@ -1218,18 +1218,21 @@ async function analyzeThisHeadline(btn, after) {
     const refreshed = [...document.querySelectorAll('.impact-one')].find(
       x => x.dataset.channel === channel && x.dataset.messageId === messageId);
     const target = refreshed || btn;
-    const isLex = d.source === 'lexicon';
+    const inconclusive = d.status === 'inconclusive';
     if (!(d.impacts || []).length) {
-      target.textContent = isLex ? 'مدل در دسترس نبود · بی اثر' : 'تحلیل شد · بی اثر';
-      target.title = isLex
-        ? ('مدل پاسخ نداد (' + (d.fallback_reason || 'offline') + ') و با تحلیل واژگانی اثری پیدا نشد')
+      target.textContent = inconclusive
+        ? 'مدل پاسخ نداد · دوباره تلاش می شود'
+        : 'تحلیل شد · بی اثر';
+      target.title = inconclusive
+        ? ('مدل پاسخ نداد (' + (d.fallback_reason || 'offline') + ')؛ خبر دوباره تحلیل می شود و بی اثر تلقی نشد')
         : 'این خبر بررسی شد و اثر قابل نمایشی برای نماد ها نداشت';
     } else if (refreshed && refreshed.textContent === 'تحلیل خبر') {
       // On a per-symbol feed, the headline may have impacted a different symbol.
-      refreshed.textContent = isLex ? 'واژگانی · بی اثر برای این نماد' : 'تحلیل شد · بی اثر برای این نماد';
-      if (isLex && d.fallback_reason) refreshed.title = 'حالت واژگانی: ' + d.fallback_reason;
-    } else if (isLex && d.fallback_reason) {
-      target.title = 'حالت واژگانی (مدل در دسترس نبود: ' + d.fallback_reason + ')';
+      refreshed.textContent = inconclusive
+        ? 'واژگانی · اثر برای نماد دیگر' : 'تحلیل شد · بی اثر برای این نماد';
+      if (inconclusive && d.fallback_reason) refreshed.title = 'حالت واژگانی: ' + d.fallback_reason;
+    } else if (inconclusive && d.fallback_reason) {
+      target.title = 'مدل پاسخ نداد: ' + d.fallback_reason;
     }
   } catch (e) {
     btn.disabled = false; btn.textContent = 'خطا: ' + e.message;

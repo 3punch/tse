@@ -408,7 +408,7 @@ def test_analyze_one_falls_back_when_model_is_unavailable(tmp_path):
     assert out["impacts"] and out["impacts"][0]["symbol"] == "فولاد"
     con = sqlite3.connect(path)
     src = con.execute("SELECT source FROM news_impact_run").fetchone()[0]
-    assert src == NI.SOURCE_LEXICON
+    assert src == NI.SOURCE_RETRY
     con.close()
 
 
@@ -434,7 +434,7 @@ def test_batch_analysis_uses_lexicon_without_ollama(tmp_path, monkeypatch):
     assert out["analyzed"] == 2
     con = sqlite3.connect(path)
     sources = {r[0] for r in con.execute("SELECT source FROM news_impact_run")}
-    assert sources == {NI.SOURCE_LEXICON}
+    assert sources == {NI.SOURCE_RETRY}
     con.close()
 
 
@@ -509,8 +509,8 @@ def test_symbol_feed_shows_lexicon_source_impact(tmp_path):
     con.close()
 
 
-def test_status_and_analyze_one_cache_include_lexicon_source(tmp_path):
-    """status() and force=False cache hits must surface lexicon-source impacts."""
+def test_status_and_analyze_one_retry_after_model_failure(tmp_path):
+    """A failed model attempt is retryable, not a completed lexicon run."""
     path = _db(tmp_path)
 
     def broken(prompt, schema):
@@ -519,17 +519,29 @@ def test_status_and_analyze_one_cache_include_lexicon_source(tmp_path):
     first = NI.analyze_one(channel="irna", message_id="m1", client=broken,
                            force=True, db_path=path)
     assert first["ok"] and first["source"] == NI.SOURCE_LEXICON
+    assert first["status"] == "inconclusive"
 
     st = NI.status(db_path=path)
-    assert st["analyzed_headlines"] == 1
+    assert st["analyzed_headlines"] == 0
     assert st["impacts"] == 1
     assert st["by_direction"] == {"positive": 1}
 
-    cached = NI.analyze_one(channel="irna", message_id="m1", client=broken,
-                            force=False, db_path=path)
-    assert cached["ok"] and cached["already"] is True
-    assert len(cached["impacts"]) == 1
-    assert cached["impacts"][0]["symbol"] == "فولاد"
+    # force=False must NOT treat the retry marker as a finished analysis.
+    retry = NI.analyze_one(channel="irna", message_id="m1", client=broken,
+                           force=False, db_path=path)
+    assert retry["ok"] and retry.get("already") is not True
+    assert retry["impacts"][0]["symbol"] == "فولاد"
+
+    # A successful model call clears the retry marker and persists a run.
+    def fixed(prompt, schema):
+        return {"results": [{"i": 1, "impacts": []}]}
+
+    done = NI.analyze_one(channel="irna", message_id="m1", client=fixed,
+                          force=False, db_path=path)
+    assert done["ok"] and done["status"] == "ok" and done["model"] != NI.FALLBACK_MODEL
+    con = sqlite3.connect(path)
+    assert {r[0] for r in con.execute("SELECT source FROM news_impact_run")} == {"model"}
+    con.close()
 
 
 def test_news_impact_routes_do_not_block_event_loop_and_auto_starts(
@@ -602,3 +614,32 @@ def test_analyze_one_skips_model_call_when_warmup_fails(tmp_path, monkeypatch):
                          db_path=path)
     assert out["ok"] and out["model"] == NI.FALLBACK_MODEL
     assert "offline" in out["fallback_reason"] and called == []
+
+
+def test_ollama_keepalive_pings_within_keepalive_window(monkeypatch):
+    from live import events as E
+
+    stop = __import__("threading").Event()
+    calls = []
+    monkeypatch.setattr(E, "KEEPALIVE_PING_S", "600")
+    monkeypatch.setattr(E, "_probe_ollama",
+                        lambda timeout: calls.append(timeout) or (True, ""))
+    t = E.start_keepalive(stop)
+    for _ in range(50):
+        if calls:
+            break
+        time.sleep(0.05)
+    stop.set()
+    assert calls and calls[0] <= 120
+    assert t is not None and t.daemon
+
+
+def test_retry_cooldown_skips_recent_failed_headline(tmp_path, monkeypatch):
+    from live import events as E
+
+    path = _db(tmp_path)
+    monkeypatch.setattr(E, "ollama_available", lambda *a, **k: False)
+    first = NI.analyze(only_linked=False, db_path=path)
+    assert first["analyzed"] == 2
+    second = NI.analyze(only_linked=False, db_path=path)
+    assert second["headlines"] == 0

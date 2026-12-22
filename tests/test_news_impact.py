@@ -310,7 +310,7 @@ def test_ollama_client_retries_truncated_json(monkeypatch):
     assert posts[1]["options"]["num_predict"] == 3200
 
 
-def test_analyze_one_uses_larger_single_headline_budget(tmp_path, monkeypatch):
+def test_analyze_one_uses_compact_single_headline_budget(tmp_path, monkeypatch):
     path = _db(tmp_path)
     seen = []
 
@@ -328,7 +328,7 @@ def test_analyze_one_uses_larger_single_headline_budget(tmp_path, monkeypatch):
     monkeypatch.setattr(NI, "_ollama_client", client)
     out = NI.analyze_one(channel="irna", message_id="m1", force=True,
                          db_path=path)
-    assert out["ok"] and seen == [4096]
+    assert out["ok"] and seen == [900]
 
 
 def test_analyze_one_closes_read_connection_before_model_call(tmp_path, monkeypatch):

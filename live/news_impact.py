@@ -147,6 +147,21 @@ def _text(value) -> str:
     return " ".join(str(value).split()).strip()
 
 
+def _single_prompt(text: str, allowed: list[str]) -> str:
+    """Compact prompt for one headline; a 4096-token answer on CPU times out."""
+    from live import events as E
+
+    return (
+        "یک خبر بورسی را بررسی کن. فقط نمادهایی که خبر مستقیماً بر آن‌ها اثر "
+        "اقتصادی روشنی دارد وارد impacts کن، حداکثر ۳ نماد. اگر اثر روشنی نیست "
+        "impacts را خالی بگذار. reason یک جملهٔ کوتاه و analysis حداکثر یک "
+        "جملهٔ کوتاه باشد. فقط JSON برگردان.\n"
+        "نمادهای مجاز (دقیقاً همانطور برگردان): " + "، ".join(allowed) +
+        "\n\n" + E.LINK_RULES +
+        "\n\nخبر: " + _text(text).replace("\n", " ")[:500]
+    )
+
+
 def _clean(rows, allowed: set[str]) -> list[dict]:
     """Keep only symbols we know and judgements we can actually explain."""
     out: dict[str, dict] = {}
@@ -473,14 +488,14 @@ def analyze_one(*, channel: str, message_id: str, client=None,
     # A single headline gets a larger response budget: a broad macro story
     # can legitimately list many symbols and a 1600-token answer gets cut
     # mid-JSON, which surfaced as JSONDecodeError in the UI.
-    prompt = (_prompt([dict(row)], allowed) +
-              "\n\nبرای همین تک خبر، reason را یک جمله و analysis را حداکثر "
-              "دو جملهٔ کوتاه نگه دار تا پاسخ JSON کامل بماند.")
-    # Run via FastAPI's threadpool; allow enough time for CPU-only model load
-    # (~52 s cold start) while still recovering cleanly if Ollama is offline.
-    single_timeout = float(os.environ.get("TSE_NEWS_ANALYZE_ONE_TIMEOUT_S", "90"))
+    prompt = _single_prompt(str(row["text"] or ""), allowed)
+    # A single headline needs a short answer. Asking for 4096 tokens on CPU
+    # took >90 s and fell back to lexicon even with the model fully loaded; a
+    # compact prompt + 900-token budget finishes in ~30 s. Keep a generous
+    # timeout so a cold load plus inference still completes cleanly.
+    single_timeout = float(os.environ.get("TSE_NEWS_ANALYZE_ONE_TIMEOUT_S", "180"))
     fn = client or (lambda p, sc: _ollama_client(
-        p, sc, num_predict=4096, timeout=single_timeout))
+        p, sc, num_predict=900, timeout=single_timeout))
     source, model, fallback_reason = RUN_SOURCE, E.OLLAMA_MODEL, ""
 
     # The model unloads after TSE_OLLAMA_KEEP_ALIVE (30m). A cold load plus

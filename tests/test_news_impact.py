@@ -322,6 +322,9 @@ def test_analyze_one_uses_larger_single_headline_budget(tmp_path, monkeypatch):
             "analysis": "تحلیل کوتاه دربارهٔ اثر خبر بر حاشیه سود.",
         }]}]}
 
+    from live import events as E
+
+    monkeypatch.setattr(E, "_probe_ollama", lambda timeout: (True, ""))
     monkeypatch.setattr(NI, "_ollama_client", client)
     out = NI.analyze_one(channel="irna", message_id="m1", force=True,
                          db_path=path)
@@ -560,3 +563,42 @@ def test_news_impact_routes_do_not_block_event_loop_and_auto_starts(
 
 
 
+
+
+def test_analyze_one_warms_idle_model_before_direct_call(tmp_path, monkeypatch):
+    from live import events as E
+
+    path = _db(tmp_path)
+    seen = []
+
+    def probe(timeout):
+        seen.append(timeout)
+        return True, ""
+
+    def model(prompt, schema, **kwargs):
+        return {"results": [{"i": 1, "impacts": []}]}
+
+    monkeypatch.setattr(E, "_probe_ollama", probe)
+    monkeypatch.setattr(NI, "_ollama_client", model)
+    out = NI.analyze_one(channel="irna", message_id="m1", force=True,
+                         db_path=path)
+    assert out["ok"] and out["model"] == E.OLLAMA_MODEL
+    assert seen and seen[0] >= 60
+
+
+def test_analyze_one_skips_model_call_when_warmup_fails(tmp_path, monkeypatch):
+    from live import events as E
+
+    path = _db(tmp_path)
+    called = []
+    monkeypatch.setattr(E, "_probe_ollama", lambda timeout: (False, "offline"))
+
+    def model(prompt, schema, **kwargs):
+        called.append(True)
+        return {"results": []}
+
+    monkeypatch.setattr(NI, "_ollama_client", model)
+    out = NI.analyze_one(channel="irna", message_id="m1", force=True,
+                         db_path=path)
+    assert out["ok"] and out["model"] == NI.FALLBACK_MODEL
+    assert "offline" in out["fallback_reason"] and called == []

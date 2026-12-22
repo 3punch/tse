@@ -136,6 +136,7 @@ _score_cache: dict = {"ts": 0.0, "df": None, "name": None, "threshold": None}
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _worker
+    auth.validate_runtime_config()
     db.init()
     _startup.clear()
     # Backfill on startup so a fresh checkout still gets full charts. Both
@@ -211,19 +212,49 @@ def _research_path(path: str) -> bool:
     return any(path.startswith(p) for p in RESEARCH_PREFIXES)
 
 
+_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Content-Security-Policy": (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob:; "
+        "font-src 'self' data:; "
+        "connect-src 'self'; "
+        "worker-src 'self'; "
+        "frame-ancestors 'self'; "
+        "base-uri 'self'; "
+        "form-action 'self'"
+    ),
+}
+
+
+def _apply_security_headers(response):
+    for k, v in _SECURITY_HEADERS.items():
+        response.headers.setdefault(k, v)
+    return response
+
+
 @app.middleware("http")
 async def auth_guard(request: Request, call_next):
     if not RESEARCH_ENABLED and request.url.path.startswith("/api/"):
         if _research_path(request.url.path):
-            return JSONResponse({"ok": False, "error": "این قابلیت در نسخهٔ ابزار فعال نیست"},
-                                status_code=404)
+            return _apply_security_headers(
+                JSONResponse({"ok": False, "error": "این قابلیت در نسخهٔ ابزار فعال نیست"},
+                             status_code=404)
+            )
     if not auth.ENABLED or auth.public_path(request.url.path):
-        return await call_next(request)
+        return _apply_security_headers(await call_next(request))
     if auth.valid_token(request.cookies.get(auth.COOKIE)):
-        return await call_next(request)
+        return _apply_security_headers(await call_next(request))
     if request.url.path.startswith("/api/"):
-        return JSONResponse({"ok": False, "error": "ورود لازم است"}, status_code=401)
-    return RedirectResponse("/login", status_code=303)
+        return _apply_security_headers(
+            JSONResponse({"ok": False, "error": "ورود لازم است"}, status_code=401)
+        )
+    return _apply_security_headers(RedirectResponse("/login", status_code=303))
 
 
 @app.get("/login")
@@ -239,7 +270,7 @@ def auth_status(request: Request):
         "ok": True,
         "enabled": auth.ENABLED,
         "multi_user": auth.MULTI_USER,
-        "allow_register": auth.MULTI_USER or auth.ALLOW_REGISTER,
+        "allow_register": auth.ALLOW_REGISTER,
         "username": u["username"] if auth.ENABLED else None,
         "user_id": u["user_id"],
         "authenticated": u["authenticated"],
@@ -247,24 +278,57 @@ def auth_status(request: Request):
 
 
 @app.post("/api/auth/login")
-def auth_login(payload: dict):
-    user = auth.authenticate_login(payload.get("username"), payload.get("password"))
+def auth_login(request: Request, payload: dict):
+    uname = str((payload or {}).get("username") or "").strip().lower()
+    ip = auth.client_ip(request)
+    ip_key = ip
+    acct_key = f"{ip}:{uname}"
+    if auth.is_rate_limited("login_ip", ip_key, limit=25, window_s=300.0) or (
+        uname and auth.is_rate_limited("login_acct", acct_key, limit=10, window_s=300.0)
+    ):
+        return JSONResponse(
+            {"ok": False, "error": "تعداد تلاش های ناموفق زیاد است؛ چند دقیقه بعد دوباره امتحان کنید"},
+            status_code=429,
+        )
+    user = auth.authenticate_login((payload or {}).get("username"),
+                                   (payload or {}).get("password"))
     if user is None:
+        auth.record_rate_event("login_ip", ip_key, window_s=300.0)
+        if uname:
+            auth.record_rate_event("login_acct", acct_key, window_s=300.0)
         return JSONResponse({"ok": False, "error": "نام کاربری یا رمز عبور نادرست است"},
                             status_code=401)
+    auth.clear_rate_limit("login_ip", ip_key)
+    if uname:
+        auth.clear_rate_limit("login_acct", acct_key)
     response = JSONResponse({"ok": True, "username": user["username"], "user_id": user["id"]})
     response.set_cookie(
-        auth.COOKIE, auth.make_token(user_id=user["id"], username=user["username"]),
-        max_age=auth.TTL_S, httponly=True, samesite="lax", path="/",
+        auth.COOKIE,
+        auth.make_token(
+            user_id=user["id"],
+            username=user["username"],
+            session_version=user.get("session_version"),
+        ),
+        max_age=auth.TTL_S,
+        httponly=True,
+        secure=auth.cookie_secure(request),
+        samesite="lax",
+        path="/",
     )
     return response
 
 
 @app.post("/api/auth/register")
-def auth_register(payload: dict):
-    if not (auth.MULTI_USER or auth.ALLOW_REGISTER):
+def auth_register(request: Request, payload: dict):
+    if not auth.ALLOW_REGISTER:
         return JSONResponse({"ok": False, "error": "ثبت نام عمومی در این سرور غیرفعال است"},
                             status_code=403)
+    ip = auth.client_ip(request)
+    if auth.is_rate_limited("register_ip", ip, limit=10, window_s=300.0):
+        return JSONResponse(
+            {"ok": False, "error": "تعداد درخواست های ثبت نام زیاد است؛ چند دقیقه بعد دوباره امتحان کنید"},
+            status_code=429,
+        )
     from live import user_store
     try:
         user = user_store.create_user(
@@ -272,19 +336,59 @@ def auth_register(payload: dict):
             str((payload or {}).get("password") or ""),
         )
     except user_store.UserError as exc:
+        auth.record_rate_event("register_ip", ip, window_s=300.0)
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=422)
+    auth.record_rate_event("register_ip", ip, window_s=300.0)
     response = JSONResponse({"ok": True, "username": user["username"], "user_id": user["id"]})
     response.set_cookie(
-        auth.COOKIE, auth.make_token(user_id=user["id"], username=user["username"]),
-        max_age=auth.TTL_S, httponly=True, samesite="lax", path="/",
+        auth.COOKIE,
+        auth.make_token(user_id=user["id"], username=user["username"], session_version=1),
+        max_age=auth.TTL_S,
+        httponly=True,
+        secure=auth.cookie_secure(request),
+        samesite="lax",
+        path="/",
     )
     return response
 
 
 @app.post("/api/auth/logout")
-def auth_logout():
+def auth_logout(request: Request):
+    auth.revoke_token(request.cookies.get(auth.COOKIE))
     response = JSONResponse({"ok": True})
     response.delete_cookie(auth.COOKIE, path="/")
+    return response
+
+
+@app.post("/api/auth/password")
+def auth_change_password(request: Request, payload: dict):
+    u = auth.current_user(request)
+    uid = u.get("user_id")
+    if not u.get("authenticated") or not uid or uid == "local":
+        return JSONResponse(
+            {"ok": False, "error": "تغییر رمز برای کاربر ثبت شده در حالت چندکاربره فعال است"},
+            status_code=400,
+        )
+    from live import user_store
+    old_pw = str((payload or {}).get("current_password") or "")
+    new_pw = str((payload or {}).get("new_password") or "")
+    verified = user_store.authenticate(str(u.get("username") or ""), old_pw)
+    if verified is None or verified["id"] != uid:
+        return JSONResponse({"ok": False, "error": "رمز عبور فعلی نادرست است"}, status_code=401)
+    try:
+        sv = user_store.change_password(uid, new_pw)
+    except user_store.UserError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=422)
+    response = JSONResponse({"ok": True})
+    response.set_cookie(
+        auth.COOKIE,
+        auth.make_token(user_id=uid, username=u.get("username"), session_version=sv),
+        max_age=auth.TTL_S,
+        httponly=True,
+        secure=auth.cookie_secure(request),
+        samesite="lax",
+        path="/",
+    )
     return response
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 

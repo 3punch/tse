@@ -154,8 +154,10 @@ final_5min/.git/
 !data/raw/tgju/*.parquet
 !merged_stock_news_5m.parquet
 
-# ---- handover workspace: never commit secrets or generated artifacts ----
+# ---- handover workspace: never commit secrets, DB backups, or generated artifacts ----
 runtime_config/session_secret
+runtime_config/users.db
+runtime_db/*.bak-*
 .pytest_*/
 delivery/
 backups/

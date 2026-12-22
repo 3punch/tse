@@ -566,6 +566,7 @@ def test_symbols_endpoint_never_refreshes_scores(client, monkeypatch):
         _reset_score_cache()
 
 
+@pytest.mark.realdata
 def test_symbol_detail_shape(real_client):
     d = real_client.get("/api/symbols/فولاد?candles=1500").json()
     assert d["symbol"] == "فولاد"

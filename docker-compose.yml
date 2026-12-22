@@ -26,11 +26,14 @@ services:
       TSE_DB_PATH: /app/runtime/paper.db
       TSE_SETTINGS_PATH: /app/runtime_config/user_settings.json
       TSE_PRODUCT_PROFILE: /app/runtime_config/product_profile.json
-      # Single-user product login. Change TSE_WEB_PASSWORD in .env before sharing.
+      # Single-user product login. Set a strong TSE_WEB_PASSWORD in .env.
       TSE_AUTH_ENABLED: "${TSE_AUTH_ENABLED:-1}"
+      TSE_MULTI_USER: "${TSE_MULTI_USER:-0}"
+      TSE_ALLOW_REGISTER: "${TSE_ALLOW_REGISTER:-0}"
+      TSE_COOKIE_SECURE: "${TSE_COOKIE_SECURE:-0}"
       TSE_WEB_USER: "${TSE_WEB_USER:-karbar}"
-      TSE_WEB_PASSWORD: "${TSE_WEB_PASSWORD:-bourse1405}"
-      TSE_ENABLE_RESEARCH: "${TSE_ENABLE_RESEARCH:-1}"
+      TSE_WEB_PASSWORD: "${TSE_WEB_PASSWORD:-}"
+      TSE_ENABLE_RESEARCH: "${TSE_ENABLE_RESEARCH:-0}"
       # ./data is mounted read-only; keep the derived daily-bar cache in the
       # writable runtime mount so h3 does not silently degrade to momentum.
       TSE_FEATURE_CACHE_DIR: /app/runtime/cache
@@ -83,7 +86,7 @@ services:
     restart: unless-stopped
 
   ollama:
-    image: ollama/ollama:latest
+    image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
     volumes:
       # Portable default: a local folder next to the repo. Override
       # OLLAMA_HOST_DIR in .env to reuse an existing host model cache.

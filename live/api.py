@@ -48,6 +48,7 @@ from live import (
     audit,
     bale,
     benchmark,
+    orderbook_recorder,
     telegram,
     benchmark_view,
     bourse,
@@ -191,12 +192,14 @@ from live.api_arbitrage import router as arbitrage_router        # noqa: E402
 from live.api_bale import router as bale_router                  # noqa: E402
 from live.api_telegram import router as telegram_router          # noqa: E402
 from live.api_news_impact import router as news_impact_router    # noqa: E402
+from live.api_labs import router as labs_router                  # noqa: E402
 
 app.include_router(features_router)
 app.include_router(arbitrage_router)
 app.include_router(bale_router)
 app.include_router(telegram_router)
 app.include_router(news_impact_router)
+app.include_router(labs_router)
 
 
 RESEARCH_PREFIXES = (
@@ -1565,7 +1568,15 @@ def api_bourse_flow(symbol: str, days: int = 5):
 @app.get("/api/bourse/book")
 def api_bourse_book(symbol: str):
     """Display-only current order book and queue state."""
-    return JSONResponse(bourse.order_book(_bourse_symbol(symbol)))
+    sym = _bourse_symbol(symbol)
+    book = bourse.order_book(sym)
+    if isinstance(book, dict) and book.get("available"):
+        try:
+            with db.connect() as con:
+                orderbook_recorder.record_snapshot(con, sym, book)
+        except Exception:                                          # noqa: BLE001
+            pass
+    return JSONResponse(book)
 
 
 @app.get("/api/bourse/shareholders")

@@ -1,112 +1,735 @@
 {
-  "generated_at": "2026-12-15T14:23:08",
-  "elapsed_s": 66.7,
+  "generated_at": "2026-12-22T15:12:32",
+  "elapsed_s": 85.1,
   "dry_run": false,
   "bars_dir": "D:\\tse_project\\final_5min",
-  "reference_date": "2026-12-15",
+  "reference_date": "2026-12-22",
   "source": "fetch",
   "summary": {
-    "symbols": 4,
+    "symbols": 34,
     "statuses": {
-      "updated": 4
+      "skipped": 1,
+      "updated": 33
     },
-    "rows_fetched": 4451,
-    "rows_added": 4451
+    "rows_fetched": 9879,
+    "rows_added": 8190
   },
   "plans": [
+    {
+      "symbol": "بپاس",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "51971068201094874"
+    },
     {
       "symbol": "تاپیکو",
       "action": "fetch",
       "reason": "",
-      "last": "2026-09-19",
-      "start": "2026-09-16",
-      "end": "2026-12-15",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
       "ins_code": "22560050433388046"
+    },
+    {
+      "symbol": "خساپا",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "44891482026867833"
+    },
+    {
+      "symbol": "خودرو",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "65883838195688438"
+    },
+    {
+      "symbol": "دجابر",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "33406621820337161"
+    },
+    {
+      "symbol": "زنگان",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "67170215467608124"
+    },
+    {
+      "symbol": "سینرژی",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "15001802434062073"
+    },
+    {
+      "symbol": "شبصیر",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "68517032834363488"
     },
     {
       "symbol": "شبندر",
       "action": "fetch",
       "reason": "",
-      "last": "2026-09-20",
-      "start": "2026-09-17",
-      "end": "2026-12-15",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
       "ins_code": "35366681030756042"
+    },
+    {
+      "symbol": "شتران",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "51617145873056483"
+    },
+    {
+      "symbol": "شستا",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "2400322364771558"
+    },
+    {
+      "symbol": "شمس",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "59522975635235187"
+    },
+    {
+      "symbol": "شپنا",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "7745894403636165"
+    },
+    {
+      "symbol": "عیار",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "34144395039913458"
     },
     {
       "symbol": "فارس",
       "action": "fetch",
       "reason": "",
-      "last": "2026-09-19",
-      "start": "2026-09-16",
-      "end": "2026-12-15",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
       "ins_code": "25244329144808274"
+    },
+    {
+      "symbol": "فخوز",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "28864540805361867"
+    },
+    {
+      "symbol": "فملی",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "35425587644337450"
+    },
+    {
+      "symbol": "فولاد",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "46348559193224090"
+    },
+    {
+      "symbol": "لوتوس",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "59142194115401696"
+    },
+    {
+      "symbol": "مارون",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-09",
+      "start": "2026-12-06",
+      "end": "2026-12-22",
+      "ins_code": "53449700212786324"
+    },
+    {
+      "symbol": "میدکو",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "33441514568901717"
+    },
+    {
+      "symbol": "وامید",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "52232388263291380"
+    },
+    {
+      "symbol": "وبصادر",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "28320293733348826"
+    },
+    {
+      "symbol": "وبملت",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "778253364357513"
+    },
+    {
+      "symbol": "وتجارت",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "63917421733088077"
+    },
+    {
+      "symbol": "وزمین",
+      "action": "skip",
+      "reason": "ins_code نامشخص",
+      "last": "2026-11-23",
+      "start": null,
+      "end": null,
+      "ins_code": null
+    },
+    {
+      "symbol": "وغدیر",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "26014913469567886"
     },
     {
       "symbol": "وپارس",
       "action": "fetch",
       "reason": "",
-      "last": "2026-11-23",
-      "start": "2026-11-20",
-      "end": "2026-12-15",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
       "ins_code": "33293588228706998"
+    },
+    {
+      "symbol": "پارس",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "6110133418282108"
+    },
+    {
+      "symbol": "پارسان",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "23441366113375722"
+    },
+    {
+      "symbol": "کاوه",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-09",
+      "start": "2026-12-06",
+      "end": "2026-12-22",
+      "ins_code": "60350996279289099"
+    },
+    {
+      "symbol": "کچاد",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "18027801615184692"
+    },
+    {
+      "symbol": "کگل",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-09",
+      "start": "2026-12-06",
+      "end": "2026-12-22",
+      "ins_code": "35700344742885862"
+    },
+    {
+      "symbol": "کگهر",
+      "action": "fetch",
+      "reason": "",
+      "last": "2026-12-14",
+      "start": "2026-12-11",
+      "end": "2026-12-22",
+      "ins_code": "30703140537034664"
     }
   ],
   "results": [
     {
+      "symbol": "بپاس",
+      "status": "updated",
+      "fetched_rows": 296,
+      "added_rows": 255,
+      "rows_before": 46213,
+      "rows_after": 46468,
+      "new_last": "2026-12-21 12:20:00",
+      "sha256": "25c0845252fe3d468e9d42afc6f704404a6bf93f2741045670d9d20e8b693a86",
+      "detail": "2026-12-14 → 2026-12-21",
+      "warnings": []
+    },
+    {
       "symbol": "تاپیکو",
       "status": "updated",
-      "fetched_rows": 1550,
-      "added_rows": 1550,
-      "rows_before": 50015,
-      "rows_after": 51565,
-      "new_last": "2026-12-14 12:25:00",
-      "sha256": "7d3350e3c4becd3d68bb2bbc0e101d95b87c6b2ff55694afbe58725e04e20ac6",
-      "detail": "2026-09-19 → 2026-12-14",
-      "warnings": [
-        "پنجرهٔ دریافتی از 2026-09-21 شروع می شود ولی دادهٔ موجود تا 2026-09-19 است — بدون همپوشانی — با --allow-gap پذیرفته شد؛ شکاف ممکن است"
-      ]
+      "fetched_rows": 301,
+      "added_rows": 259,
+      "rows_before": 51565,
+      "rows_after": 51824,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "a5153b0464c47b83156cde6fa5fecaa879141e97a7ba25ccf04d8bb3d9da78d6",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "خساپا",
+      "status": "updated",
+      "fetched_rows": 302,
+      "added_rows": 258,
+      "rows_before": 51163,
+      "rows_after": 51421,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "20c2987fa17bc2f2f9767fb7ee666ddeb0320abd3f4a84579c1e6fbbf07ddced",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "خودرو",
+      "status": "updated",
+      "fetched_rows": 295,
+      "added_rows": 253,
+      "rows_before": 49390,
+      "rows_after": 49643,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "326a523f15543ddda1f9c9e68e2abe00fe1a87d817a6dee3bc6e9c206875a1a3",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "دجابر",
+      "status": "updated",
+      "fetched_rows": 178,
+      "added_rows": 135,
+      "rows_before": 41892,
+      "rows_after": 42027,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "9192ea40a0bd269738c8dc3a322cbc3c1708d49d63954a9ccf7d596f93137750",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "زنگان",
+      "status": "updated",
+      "fetched_rows": 264,
+      "added_rows": 232,
+      "rows_before": 44493,
+      "rows_after": 44725,
+      "new_last": "2026-12-21 12:25:00",
+      "sha256": "c1d18d790ee65214f46cdf49db44782c54e8ae20bc91bd63bd80cb80bc4e17e1",
+      "detail": "2026-12-14 → 2026-12-21",
+      "warnings": []
+    },
+    {
+      "symbol": "سینرژی",
+      "status": "updated",
+      "fetched_rows": 506,
+      "added_rows": 434,
+      "rows_before": 28667,
+      "rows_after": 29101,
+      "new_last": "2026-12-20 15:15:00",
+      "sha256": "fd6e560ceaf049d438ba3d025d5d2911e6178da9a59f21233f745ee1d197fd14",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "شبصیر",
+      "status": "updated",
+      "fetched_rows": 328,
+      "added_rows": 286,
+      "rows_before": 46910,
+      "rows_after": 47196,
+      "new_last": "2026-12-21 12:20:00",
+      "sha256": "9cdcdb55b02b3cefd32e878aa6f33b96b983b60b4095e69bbe240b10324d9fa9",
+      "detail": "2026-12-14 → 2026-12-21",
+      "warnings": []
     },
     {
       "symbol": "شبندر",
       "status": "updated",
-      "fetched_rows": 1034,
-      "added_rows": 1034,
-      "rows_before": 48935,
-      "rows_after": 49969,
-      "new_last": "2026-12-14 12:25:00",
-      "sha256": "5050aa09750aa23e17629180342fb71f2724a896615d7c111974a8dff0e11324",
-      "detail": "2026-09-20 → 2026-12-14",
-      "warnings": [
-        "پنجرهٔ دریافتی از 2026-09-21 شروع می شود ولی دادهٔ موجود تا 2026-09-20 است — بدون همپوشانی — با --allow-gap پذیرفته شد؛ شکاف ممکن است"
-      ]
+      "fetched_rows": 180,
+      "added_rows": 138,
+      "rows_before": 49969,
+      "rows_after": 50107,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "b9b5962f1026f1a600774b73c8ed7890e223f75833ec2b190a04981b43c7f591",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "شتران",
+      "status": "updated",
+      "fetched_rows": 299,
+      "added_rows": 256,
+      "rows_before": 51988,
+      "rows_after": 52244,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "37b882c8329fb92a6b82612903bc14558e6a459d1758f2b9aabaf3221a39c520",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "شستا",
+      "status": "updated",
+      "fetched_rows": 302,
+      "added_rows": 258,
+      "rows_before": 52419,
+      "rows_after": 52677,
+      "new_last": "2026-12-20 15:15:00",
+      "sha256": "e8b0c626a4d3a5807135218fd84a62b7fa2d64f80d016360502b2f59b06a2bf5",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "شمس",
+      "status": "updated",
+      "fetched_rows": 148,
+      "added_rows": 106,
+      "rows_before": 15625,
+      "rows_after": 15731,
+      "new_last": "2026-12-21 15:15:00",
+      "sha256": "9d82fd2e830ad33a719e10c0af7e7256ae46c0459eab3b317e21d6c4e9ee5356",
+      "detail": "2026-12-14 → 2026-12-21",
+      "warnings": []
+    },
+    {
+      "symbol": "شپنا",
+      "status": "updated",
+      "fetched_rows": 305,
+      "added_rows": 262,
+      "rows_before": 53151,
+      "rows_after": 53413,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "6bf5af6c05ff9d6cbfd44a64d50b5908712ac4f52e9d9641b4fab15976c15f35",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "عیار",
+      "status": "updated",
+      "fetched_rows": 502,
+      "added_rows": 429,
+      "rows_before": 60962,
+      "rows_after": 61391,
+      "new_last": "2026-12-20 18:00:00",
+      "sha256": "11a6945f2a25e7ac9634cde061dfc35b1b3c4ffe5e025cd88744a1cabf8b54c1",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
     },
     {
       "symbol": "فارس",
       "status": "updated",
-      "fetched_rows": 1582,
-      "added_rows": 1582,
-      "rows_before": 48924,
-      "rows_after": 50506,
-      "new_last": "2026-12-14 12:25:00",
-      "sha256": "745a04225667c0790fd76a4a1b97819f4c390ccfec1c4fcafecfe800f6755b66",
-      "detail": "2026-09-19 → 2026-12-14",
-      "warnings": [
-        "پنجرهٔ دریافتی از 2026-09-21 شروع می شود ولی دادهٔ موجود تا 2026-09-19 است — بدون همپوشانی — با --allow-gap پذیرفته شد؛ شکاف ممکن است"
-      ]
+      "fetched_rows": 296,
+      "added_rows": 254,
+      "rows_before": 50506,
+      "rows_after": 50760,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "ada39f0d8bd15ebb0e56be225339b51cd84cceb76eb60f107761e6342508089a",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "فخوز",
+      "status": "updated",
+      "fetched_rows": 303,
+      "added_rows": 261,
+      "rows_before": 50841,
+      "rows_after": 51102,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "d86a6e5e834e687092c35921368f4d12c6b026425f9514002a52dbdcc3faf30d",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "فملی",
+      "status": "updated",
+      "fetched_rows": 310,
+      "added_rows": 268,
+      "rows_before": 52280,
+      "rows_after": 52548,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "8db56b563c7276df0a04a2cab871e097c7ab2af1985deb4a229d77e9495619df",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "فولاد",
+      "status": "updated",
+      "fetched_rows": 300,
+      "added_rows": 258,
+      "rows_before": 50457,
+      "rows_after": 50715,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "10560ced6671255538dbdcc3b2cbaa3205a1a60da3af210e55104c6d341fcea2",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "لوتوس",
+      "status": "updated",
+      "fetched_rows": 251,
+      "added_rows": 209,
+      "rows_before": 42827,
+      "rows_after": 43036,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "58312e5b56d32674ecab2500049f1da6fc1332d52225cee0ed5b3b1002acd0e3",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "مارون",
+      "status": "updated",
+      "fetched_rows": 332,
+      "added_rows": 209,
+      "rows_before": 36027,
+      "rows_after": 36236,
+      "new_last": "2026-12-21 12:25:00",
+      "sha256": "408e591d7d5ca3d38e3d585e4836ab618b0e103dc33db1f62978aed2a4fdc860",
+      "detail": "2026-12-09 → 2026-12-21",
+      "warnings": []
+    },
+    {
+      "symbol": "میدکو",
+      "status": "updated",
+      "fetched_rows": 301,
+      "added_rows": 258,
+      "rows_before": 42658,
+      "rows_after": 42916,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "594cc2c89c6bd266de63d5caa04516b96113c7b613e0463701d9247f9a631388",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "وامید",
+      "status": "updated",
+      "fetched_rows": 287,
+      "added_rows": 246,
+      "rows_before": 45304,
+      "rows_after": 45550,
+      "new_last": "2026-12-20 12:25:00",
+      "sha256": "c164e3776f97da6142de1afd9489694a71611f831ecfba192e9a239512b236d3",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "وبصادر",
+      "status": "updated",
+      "fetched_rows": 265,
+      "added_rows": 225,
+      "rows_before": 49791,
+      "rows_after": 50016,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "e1103ae31d80e894515f472ffb14bc5cbe2ca591cbd29972e76e1881ec76af44",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "وبملت",
+      "status": "updated",
+      "fetched_rows": 280,
+      "added_rows": 238,
+      "rows_before": 51843,
+      "rows_after": 52081,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "247c69c20ae349446e9fcbcedae485cb5fc0c4dc1c9fa2d99308d2fba5d153da",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "وتجارت",
+      "status": "updated",
+      "fetched_rows": 300,
+      "added_rows": 258,
+      "rows_before": 50245,
+      "rows_after": 50503,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "d9ad986cd142dcdac1b5eb0e99e64d581cc8def187e9f5cf6ea11e9562615616",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "وزمین",
+      "status": "skipped",
+      "fetched_rows": 0,
+      "added_rows": 0,
+      "rows_before": 0,
+      "rows_after": 0,
+      "new_last": null,
+      "sha256": null,
+      "detail": "ins_code نامشخص",
+      "warnings": []
+    },
+    {
+      "symbol": "وغدیر",
+      "status": "updated",
+      "fetched_rows": 294,
+      "added_rows": 252,
+      "rows_before": 53150,
+      "rows_after": 53402,
+      "new_last": "2026-12-20 12:25:00",
+      "sha256": "acb400588b10ce76d62ef635e7cb100cdabc2671147191432a5c627744516521",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
     },
     {
       "symbol": "وپارس",
       "status": "updated",
-      "fetched_rows": 285,
-      "added_rows": 285,
-      "rows_before": 51483,
-      "rows_after": 51768,
-      "new_last": "2026-12-14 12:25:00",
-      "sha256": "6abbbe43fb7bc8eb30159b2479be841a2793050275d7c797f5a06e922bfb5088",
-      "detail": "2026-11-23 → 2026-12-14",
-      "warnings": [
-        "پنجرهٔ دریافتی از 2026-11-25 شروع می شود ولی دادهٔ موجود تا 2026-11-23 است — بدون همپوشانی — با --allow-gap پذیرفته شد؛ شکاف ممکن است"
-      ]
+      "fetched_rows": 280,
+      "added_rows": 238,
+      "rows_before": 51768,
+      "rows_after": 52006,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "15e1c06e07cf141059309d83ae26389d0b8771543449e3fdc06e758e72795a45",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "پارس",
+      "status": "updated",
+      "fetched_rows": 292,
+      "added_rows": 250,
+      "rows_before": 47807,
+      "rows_after": 48057,
+      "new_last": "2026-12-20 12:25:00",
+      "sha256": "d92ae2a78292b72f122aeb7f91702ac6c7e75ce92f131cab1ec59fde3cd5e61e",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "پارسان",
+      "status": "updated",
+      "fetched_rows": 297,
+      "added_rows": 255,
+      "rows_before": 51674,
+      "rows_after": 51929,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "b7f1b28ca1814ad676ceef9c540fa69e7cf8a9939bf22fe1e5c8bf2df9532c94",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "کاوه",
+      "status": "updated",
+      "fetched_rows": 319,
+      "added_rows": 194,
+      "rows_before": 51351,
+      "rows_after": 51545,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "6750315c1d87451ae8cfb079b9f5b99cfad4bf9ddafc9f1fd4ffe284160a61bb",
+      "detail": "2026-12-09 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "کچاد",
+      "status": "updated",
+      "fetched_rows": 303,
+      "added_rows": 261,
+      "rows_before": 50785,
+      "rows_after": 51046,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "9a5b29f8d79f7985b9ae0b7aa8902a5354522e9598d5d2b791fa45b30afd14cb",
+      "detail": "2026-12-14 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "کگل",
+      "status": "updated",
+      "fetched_rows": 325,
+      "added_rows": 199,
+      "rows_before": 50332,
+      "rows_after": 50531,
+      "new_last": "2026-12-20 12:30:00",
+      "sha256": "b01fb18b2365f5f2c1e734e54a5c2554c2f1e9511302671f5bd40a43e666ee6d",
+      "detail": "2026-12-09 → 2026-12-20",
+      "warnings": []
+    },
+    {
+      "symbol": "کگهر",
+      "status": "updated",
+      "fetched_rows": 338,
+      "added_rows": 296,
+      "rows_before": 42752,
+      "rows_after": 43048,
+      "new_last": "2026-12-21 12:25:00",
+      "sha256": "af780230cd2ba1c10b949edba0a5b13eb473c4b7aa5c0fe20692de9a01d4e689",
+      "detail": "2026-12-14 → 2026-12-21",
+      "warnings": []
     }
   ],
   "history": [
@@ -156,6 +779,18 @@
         },
         "rows_fetched": 4451,
         "rows_added": 4451
+      }
+    },
+    {
+      "generated_at": "2026-12-22T15:12:32",
+      "summary": {
+        "symbols": 34,
+        "statuses": {
+          "skipped": 1,
+          "updated": 33
+        },
+        "rows_fetched": 9879,
+        "rows_added": 8190
       }
     }
   ]

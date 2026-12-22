@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#0b1017">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <script>(function(){try{var t=localStorage.getItem('tse-theme');if(t)document.documentElement.dataset.theme=t;var l=localStorage.getItem('tse-lang');if(l==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr';}}catch(e){}})();</script>
-<link rel="stylesheet" href="/static/app.css?v=20261215mvp93">
-<link rel="stylesheet" href="/static/dashboard.css?v=20261215mvp93">
-<link rel="stylesheet" href="/static/themes.css?v=20261215mvp93">
+<link rel="stylesheet" href="/static/app.css?v=20261215mvp94">
+<link rel="stylesheet" href="/static/dashboard.css?v=20261215mvp94">
+<link rel="stylesheet" href="/static/themes.css?v=20261215mvp94">
 </head>
 <body>
 <div class="shell dash-shell">
@@ -255,8 +255,10 @@
             </label>
             <div class="row-actions">
               <button class="btn btn-sm" id="journal-save">ثبت</button>
+              <button class="btn btn-sm" id="journal-premortem-btn" type="button">پیش مرگ نگری (Pre-mortem)</button>
               <button class="btn btn-sm" id="journal-resolve">به روزرسانی نتیجه ها</button>
             </div>
+            <div id="journal-premortem-box" hidden style="margin-top:10px"></div>
             <div id="journal-form-msg"></div>
           </div>
         </div>
@@ -312,6 +314,51 @@
           </div>
           <div class="card-body" id="journal-replay-box">
             <p class="note">یک تصمیم را برای بازپخش انتخاب کنید.</p>
+          </div>
+        </div>
+
+        <div class="glass wide" id="coach-card">
+          <div class="card-head">
+            <h2>مربی رفتاری شخصی و معامله شبح</h2>
+            <button class="btn btn-sm" id="coach-refresh-btn" type="button">تحلیل رفتار من</button>
+          </div>
+          <div class="card-body" id="coach-box">
+            <p class="note">فاصله «من واقعی» و «من منضبط» را پس از ثبت چند تصمیم ببینید.</p>
+          </div>
+        </div>
+
+        <div class="glass wide" id="tm-card">
+          <div class="card-head">
+            <h2>ماشین زمان بازار (شبیه ساز پرواز معامله گر)</h2>
+            <span class="note" id="tm-status">تمرین کاغذی روی کندل ۵ دقیقه و خبر های تاریخی</span>
+          </div>
+          <div class="card-body">
+            <div class="controls" style="flex-wrap:wrap">
+              <label>نماد <select id="tm-symbol"></select></label>
+              <label>تاریخ جلسه <select id="tm-date"></select></label>
+              <button class="btn btn-sm primary" id="tm-start-btn" type="button">شروع بازپخش</button>
+              <button class="btn btn-sm" id="tm-challenge-btn" type="button">شروع چالش کور (تاریخ پنهان)</button>
+              <label>سرعت
+                <select id="tm-speed">
+                  <option value="1800">آرام</option>
+                  <option value="900" selected>متوسط</option>
+                  <option value="350">تند</option>
+                </select>
+              </label>
+            </div>
+            <div id="tm-stage" hidden style="margin-top:12px">
+              <div class="row-actions" style="flex-wrap:wrap">
+                <button class="btn btn-sm" id="tm-play-btn" type="button">پخش خودکار</button>
+                <button class="btn btn-sm" id="tm-step-btn" type="button">گام بعد (+۱)</button>
+                <button class="btn btn-sm" id="tm-buy-btn" type="button">خرید کاغذی</button>
+                <button class="btn btn-sm" id="tm-sell-btn" type="button">فروش کاغذی</button>
+                <button class="btn btn-sm" id="tm-reveal-btn" type="button">پایان و کارنامه</button>
+                <span class="note" id="tm-paper-stat"></span>
+              </div>
+              <svg id="tm-chart" viewBox="0 0 920 220" preserveAspectRatio="none" class="chart" style="margin-top:8px"></svg>
+              <div id="tm-news-box" style="margin-top:8px"></div>
+              <div id="tm-scorecard-box" style="margin-top:8px"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -1130,6 +1177,40 @@
             <div id="watch-flow-list" style="margin-top:12px"></div>
           </div>
         </div>
+
+        <div class="glass wide" id="radar-card">
+          <div class="card-head">
+            <h2>رادار هیجان و نقشه حرارتی عمق سفارش (Bookmap)</h2>
+            <button class="btn btn-sm" id="radar-run-btn" type="button">اسکن رادار</button>
+          </div>
+          <div class="card-body">
+            <p class="note" id="radar-note">شاخص ریسک هیجان از جهش حجم بدون اطلاعیه کدال، پیام تلگرامی و حذف دیوار در اسنپ شات عمق محاسبه می شود.</p>
+            <div id="radar-table" style="margin-top:8px"></div>
+            <div class="controls" style="margin-top:12px">
+              <label>نماد Bookmap <select id="bookmap-symbol"></select></label>
+              <button class="btn btn-sm" id="bookmap-load-btn" type="button">نمایش عمق در طول زمان</button>
+            </div>
+            <div id="bookmap-box" style="margin-top:8px"></div>
+          </div>
+        </div>
+
+        <div class="glass wide" id="macro-card">
+          <div class="card-head">
+            <h2>شبیه ساز سناریوی کلان، ریسک سیاسی و فاز بازار</h2>
+            <button class="btn btn-sm" id="regime-refresh-btn" type="button">بروزرسانی فاز بازار</button>
+          </div>
+          <div class="card-body">
+            <div id="regime-box" style="margin-bottom:12px"></div>
+            <div class="controls" style="flex-wrap:wrap">
+              <label>تغییر دلار (%) <input id="macro-usd" type="number" value="15" step="1" style="width:76px"></label>
+              <label>تغییر طلا (%) <input id="macro-gold" type="number" value="10" step="1" style="width:76px"></label>
+              <label>تغییر شاخص کل (%) <input id="macro-index" type="number" value="0" step="1" style="width:76px"></label>
+              <label>فشار تنش سیاسی (۰ تا ۲۰) <input id="macro-pol" type="number" value="5" min="0" max="30" step="1" style="width:76px"></label>
+              <button class="btn btn-sm primary" id="macro-sim-btn" type="button">اجرای شبیه سازی مونت کارلو</button>
+            </div>
+            <div id="macro-sim-box" style="margin-top:10px"></div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -1172,6 +1253,88 @@
           <p class="note" id="codal-notice"></p>
         </div>
       </div>
+
+      <div class="glass" id="graph-card">
+        <div class="card-head">
+          <h2>گراف دانش اقتصاد ایران و پخش اثر خبر</h2>
+          <span class="note">تأثیر دست اول، دوم و سوم در زنجیره تأمین و مالکیت</span>
+        </div>
+        <div class="card-body">
+          <div class="controls" style="flex-wrap:wrap">
+            <label>نقطه شروع / نماد
+              <select id="graph-seed">
+                <option value="">تشخیص خودکار از متن</option>
+                <option value="دلار">دلار</option>
+                <option value="گاز_خوراک">گاز خوراک</option>
+                <option value="طلا">طلا</option>
+                <option value="نفت">نفت</option>
+                <option value="فلزات_جهانی">فلزات جهانی</option>
+                <option value="فولاد">فولاد</option>
+                <option value="خودرو">خودرو</option>
+                <option value="پارس">پارس</option>
+                <option value="فملی">فملی</option>
+                <option value="شستا">شستا</option>
+              </select>
+            </label>
+            <input id="graph-text" type="text" placeholder="مثلاً: قطعی گاز پتروشیمی یا رشد نرخ ورق فولاد..." style="min-width:260px">
+            <button class="btn btn-sm primary" id="graph-run-btn" type="button">شبیه سازی پخش اثر</button>
+          </div>
+          <svg id="graph-svg" viewBox="0 0 820 260" style="width:100%;max-height:260px;margin-top:10px"></svg>
+          <div id="graph-result" style="margin-top:10px"></div>
+        </div>
+      </div>
+
+      <div class="dash-grid">
+        <div class="glass" id="codal-detective-card">
+          <div class="card-head">
+            <h2>کارآگاه کدال (ناهنجاری و غافلگیری)</h2>
+            <button class="btn btn-sm" id="detective-scan-btn" type="button">اسکن کش کدال</button>
+          </div>
+          <div class="card-body">
+            <div id="detective-list"></div>
+            <label class="block" style="margin-top:10px">تحلیل متن یا صورت مالی کدال
+              <textarea id="detective-text" rows="3" placeholder="متن اطلاعیه کدال یا ارقام فروش و جریان نقد عملیاتی را اینجا بچسبانید..."></textarea>
+            </label>
+            <button class="btn btn-sm" id="detective-analyze-btn" type="button">بررسی ناهنجاری متن</button>
+            <div id="detective-text-result" style="margin-top:8px"></div>
+          </div>
+        </div>
+
+        <div class="glass" id="debate-card">
+          <div class="card-head">
+            <h2>مناظره دو عامل AI (شواهد مثبت در برابر ریسک)</h2>
+            <span class="note">بدون توصیه</span>
+          </div>
+          <div class="card-body">
+            <div class="controls">
+              <label>نماد <select id="debate-symbol"></select></label>
+              <button class="btn btn-sm primary" id="debate-run-btn" type="button">شروع مناظره</button>
+            </div>
+            <div id="debate-box" style="margin-top:10px"><p class="note">یک نماد را برای مقایسه شواهد موافق و مخالف انتخاب کنید.</p></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass" id="copilot-card">
+        <div class="card-head">
+          <h2>دستیار گفتگو و صوتی با داده پروژه</h2>
+          <span class="note">همچنین فعال در ربات بله و تلگرام (/ask · /quote · /news · /digest)</span>
+        </div>
+        <div class="card-body">
+          <div class="controls" style="flex-wrap:wrap">
+            <input id="copilot-input" type="text" style="min-width:300px;flex:1" placeholder="مثلاً: کدام نماد ها ۳ روز پیاپی رشد مثبت و خبر منفی داشتند؟">
+            <button class="btn btn-sm primary" id="copilot-ask-btn" type="button">پرسش</button>
+            <button class="btn btn-sm" id="copilot-mic-btn" type="button" hidden>گفتار</button>
+          </div>
+          <div class="row-actions" style="flex-wrap:wrap;margin-top:8px">
+            <button class="btn btn-sm" type="button" data-copilot-q="فاز بازار الان چیه؟">فاز بازار الان چیه؟</button>
+            <button class="btn btn-sm" type="button" data-copilot-q="کدام نماد ها ۳ روز پیاپی ورود پول و خبر منفی داشتند؟">رشد مثبت + خبر منفی</button>
+            <button class="btn btn-sm" type="button" data-copilot-q="نماد های با ریسک هیجان بالا">رادار هیجان</button>
+            <button class="btn btn-sm" type="button" data-copilot-q="/digest">خلاصه واچ لیست</button>
+          </div>
+          <div id="copilot-answer" style="margin-top:10px"></div>
+        </div>
+      </div>
     </section>
 
     <p class="note" id="disclaimer"></p>
@@ -1197,8 +1360,8 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
   }
 </script>
-<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261215mvp93"></script>
-<script src="/static/i18n.js?v=20261215mvp93"></script>
-<script src="/static/app.js?v=20261215mvp93"></script>
+<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261215mvp94"></script>
+<script src="/static/i18n.js?v=20261215mvp94"></script>
+<script src="/static/app.js?v=20261215mvp94"></script>
 </body>
 </html>

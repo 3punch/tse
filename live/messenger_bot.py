@@ -14,9 +14,10 @@ import os
 import secrets
 import threading
 import time
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import requests
 
@@ -370,7 +371,7 @@ class MessengerBot:
                         "(یا دستور `/start <کد>` را بفرستید).",
                         client=client,
                     )
-                except Exception:                                  # noqa: BLE001
+                except Exception:                                  # noqa: BLE001, S110
                     pass
                 return
 
@@ -387,7 +388,7 @@ class MessengerBot:
                         f"این کد اتصال نامعتبر یا منقضی شده است. لطفاً در پنل دوباره «اتصال به {self.label_fa}» را بزنید.",
                         client=client,
                     )
-                except Exception:                                  # noqa: BLE001
+                except Exception:                                  # noqa: BLE001, S110
                     pass
                 return
 
@@ -398,7 +399,7 @@ class MessengerBot:
             ust["username"] = uname
             ust[self.username_field] = uname
             ust["first_name"] = first_name
-            ust["connected_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            ust["connected_at"] = datetime.now(UTC).isoformat(timespec="seconds")
             self.save_user_state(uid, ust, state_path=state_path,
                                  users_db_path=users_db_path)
             try:
@@ -409,7 +410,7 @@ class MessengerBot:
                     "دستورها: /status · /stop",
                     client=client,
                 )
-            except Exception:                                      # noqa: BLE001
+            except Exception:                                      # noqa: BLE001, S110
                 pass
             return
 
@@ -424,7 +425,7 @@ class MessengerBot:
                 reply = "این گفتگو به هیچ حسابی متصل نیست."
             try:
                 self.send_message(chat_id, reply, client=client)
-            except Exception:                                      # noqa: BLE001
+            except Exception:                                      # noqa: BLE001, S110
                 pass
             return
 
@@ -441,11 +442,51 @@ class MessengerBot:
                     "وضعیت اتصال: متصل ✅\n"
                     f"• هشدارهای هوشمند استودیو: {'روشن' if p.get('studio_alerts') else 'خاموش'}\n"
                     f"• هشدارهای قیمتی ساده: {'روشن' if p.get('simple_alerts') else 'خاموش'}\n"
-                    f"• اخبار اثرگذار واچ‌لیست: {'روشن' if p.get('watchlist_news') else 'خاموش'}"
+                    f"• اخبار اثرگذار واچ‌لیست: {'روشن' if p.get('watchlist_news') else 'خاموش'}\n"
+                    "دستورهای دستیار: /quote <نماد> · /news <نماد> · /watch <نماد> · /unwatch <نماد> · /digest · /ask <سؤال>"
                 )
             try:
                 self.send_message(chat_id, reply, client=client)
-            except Exception:                                      # noqa: BLE001
+            except Exception:                                      # noqa: BLE001, S110
+                pass
+            return
+
+        # Interactive Data Copilot & Watchlist commands for connected users
+        if text.startswith(("/quote", "/news", "/digest", "/ask", "/watch", "/unwatch")) or (
+            text and not text.startswith("/")
+        ):
+            uid = self._find_uid_by_chat_id(chat_id, state_path=state_path,
+                                            users_db_path=users_db_path)
+            if not uid:
+                return
+            try:
+                from live import api_features as AF
+                if text.startswith("/watch "):
+                    sym = text.split(maxsplit=1)[1].strip()
+                    watch = self._user_watchlist(uid, users_db_path=users_db_path)
+                    if sym and sym not in watch:
+                        watch.append(sym)
+                        if uid == "local":
+                            AF._write_json(AF.WATCHLIST_PATH, {"symbols": watch})
+                        else:
+                            user_store.save_blob(uid, "watchlist", {"symbols": watch}, path=users_db_path)
+                    reply = f"نماد «{sym}» به واچ لیست اضافه شد."
+                elif text.startswith("/unwatch "):
+                    sym = text.split(maxsplit=1)[1].strip()
+                    watch = [s for s in self._user_watchlist(uid, users_db_path=users_db_path) if s != sym]
+                    if uid == "local":
+                        AF._write_json(AF.WATCHLIST_PATH, {"symbols": watch})
+                    else:
+                        user_store.save_blob(uid, "watchlist", {"symbols": watch}, path=users_db_path)
+                    reply = f"نماد «{sym}» از واچ لیست حذف شد."
+                else:
+                    from live import data_copilot
+                    q_txt = text[4:].strip() if text.startswith("/ask") else text
+                    watch = self._user_watchlist(uid, users_db_path=users_db_path)
+                    ans = data_copilot.answer(q_txt, watchlist=watch)
+                    reply = str(ans.get("answer") or "پاسخی پیدا نشد.")
+                self.send_message(chat_id, reply, client=client)
+            except Exception:                                      # noqa: BLE001, S110
                 pass
 
     def poll_once(self, *, client: HttpClient | None = None, timeout: int = 15,

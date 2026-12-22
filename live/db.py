@@ -284,6 +284,25 @@ CREATE TABLE IF NOT EXISTS advisor_shadow_proposals (
 );
 CREATE INDEX IF NOT EXISTS ix_advisor_shadow_report
     ON advisor_shadow_proposals(report_hash);
+
+CREATE TABLE IF NOT EXISTS orderbook_snapshots (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    symbol         TEXT NOT NULL,
+    session_date   TEXT NOT NULL,
+    collected_at   TEXT NOT NULL,
+    last_price     REAL,
+    queue_state    TEXT,
+    queue_volume   REAL,
+    bids_json      TEXT NOT NULL,
+    asks_json      TEXT NOT NULL,
+    real_buy_vol   REAL,
+    real_sell_vol  REAL,
+    real_buy_cnt   INTEGER,
+    real_sell_cnt  INTEGER,
+    UNIQUE(symbol, collected_at)
+);
+CREATE INDEX IF NOT EXISTS ix_ob_sym_date
+    ON orderbook_snapshots(symbol, session_date, collected_at);
 """
 
 

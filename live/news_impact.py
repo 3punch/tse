@@ -483,6 +483,15 @@ def analyze_one(*, channel: str, message_id: str, client=None,
         p, sc, num_predict=4096, timeout=single_timeout))
     source, model, fallback_reason = RUN_SOURCE, E.OLLAMA_MODEL, ""
 
+    # The model unloads after TSE_OLLAMA_KEEP_ALIVE (30m). A cold load plus
+    # inference can exceed the bounded single-headline call, so wake the model
+    # with the long probe first. This is not needed for injected test clients.
+    warm_ok, warm_reason = True, ""
+    if client is None:
+        warm_ok, warm_reason = E._probe_ollama(
+            timeout=max(60.0, min(120.0, single_timeout + 30)))
+        E._OLLAMA_STATE.update(ok=warm_ok, ts=time.time(), reason=warm_reason)
+
     def use_fallback(reason: str) -> None:
         """Record a modest judgement — or honest silence — when model is down."""
         nonlocal source, model, fallback_reason, impacts
@@ -491,22 +500,25 @@ def analyze_one(*, channel: str, message_id: str, client=None,
         fallback_reason = reason
 
     impacts: list[dict] = []
-    try:
-        raw = fn(prompt, IMPACT_SCHEMA)
-    except Exception as exc:                                      # noqa: BLE001
-        use_fallback(f"{type(exc).__name__}: {exc}")
+    if not warm_ok:
+        use_fallback(f"ollama unavailable: {warm_reason}")
     else:
-        decisions = raw.get("results") if isinstance(raw, dict) else None
-        if not isinstance(decisions, list):
-            use_fallback("invalid model response")
+        try:
+            raw = fn(prompt, IMPACT_SCHEMA)
+        except Exception as exc:                                  # noqa: BLE001
+            use_fallback(f"{type(exc).__name__}: {exc}")
         else:
-            by_index = {}
-            for d in decisions:
-                if isinstance(d, dict) and str(d.get("i")).isdigit():
-                    by_index[int(d["i"])] = d.get("impacts")
-            if by_index and max(by_index) == 0 and 0 in by_index:
-                by_index = {k + 1: v for k, v in by_index.items()}
-            impacts = _clean(by_index.get(1), set(allowed))
+            decisions = raw.get("results") if isinstance(raw, dict) else None
+            if not isinstance(decisions, list):
+                use_fallback("invalid model response")
+            else:
+                by_index = {}
+                for d in decisions:
+                    if isinstance(d, dict) and str(d.get("i")).isdigit():
+                        by_index[int(d["i"])] = d.get("impacts")
+                if by_index and max(by_index) == 0 and 0 in by_index:
+                    by_index = {k + 1: v for k, v in by_index.items()}
+                impacts = _clean(by_index.get(1), set(allowed))
 
     for attempt in range(3):
         con = None

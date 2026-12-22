@@ -650,3 +650,10 @@ def test_global_news_merges_linked_headlines():
     js = JS.read_text(encoding="utf-8")
     assert "/api/news/linked?limit=80" in js
     assert "پیوند نماد</span>" in js
+
+
+def test_news_status_is_honest_about_retryable_failures():
+    js = JS.read_text(encoding="utf-8")
+    assert "مدل پاسخ نداد · دوباره تلاش می شود" in js
+    assert "d.status === 'inconclusive'" in js
+    assert "مدل در دسترس نبود · بی اثر" not in js

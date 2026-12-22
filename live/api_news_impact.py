@@ -106,7 +106,11 @@ def api_news_linked(limit: int = 80, min_confidence: float = 0.4):
 
 @router.get("/api/news/impact-status")
 def api_news_impact_status():
-    return JSONResponse(NI.status())
+    from live import events as E
+    out = NI.status()
+    out["keepalive"] = bool(E._keepalive_thread and E._keepalive_thread.is_alive())
+    out["llm_available"] = E.ollama_cached()
+    return JSONResponse(out)
 
 
 @router.get("/api/news/impact-auto")

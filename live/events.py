@@ -28,6 +28,7 @@ import argparse
 import json
 import os
 import re
+import threading
 import time
 from functools import lru_cache
 from pathlib import Path
@@ -430,6 +431,38 @@ def ollama_available(force: bool = False) -> bool:
     if not ok:
         print(f"  ollama unavailable ({why}); using the lexicon for {_OLLAMA_TTL:.0f}s")
     return ok
+
+
+KEEPALIVE_PING_S = float(os.environ.get("TSE_OLLAMA_KEEPALIVE_PING_S", "600"))
+_keepalive_thread: threading.Thread | None = None
+
+
+def start_keepalive(stop: threading.Event) -> threading.Thread | None:
+    """Ping the model well inside its keep-alive window so it stays resident.
+
+    Without this the model unloads after 30 idle minutes; the next analysis
+    pays a cold load and can exceed its bounded timeout. One cheap generate
+    call every 10 minutes keeps Ollama warm without scoring or decisions.
+    """
+    global _keepalive_thread
+    if _keepalive_thread and _keepalive_thread.is_alive():
+        return _keepalive_thread
+
+    def loop() -> None:
+        while not stop.is_set():
+            if bool(OLLAMA_URL) and bool(OLLAMA_MODEL):
+                ok, why = _probe_ollama(timeout=120)
+                if ok:
+                    _OLLAMA_STATE.update(ok=True, reason="", ts=time.time())
+            for _ in range(max(1, int(KEEPALIVE_PING_S))):
+                if stop.is_set():
+                    return
+                stop.wait(1.0)
+
+    _keepalive_thread = threading.Thread(target=loop, daemon=True,
+                                         name="ollama-keepalive")
+    _keepalive_thread.start()
+    return _keepalive_thread
 
 
 def normalise_model_links(raw, *, text: str = "", max_links: int | None = None) -> list[dict]:

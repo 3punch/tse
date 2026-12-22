@@ -152,16 +152,15 @@ def _text(value) -> str:
 
 
 def _single_prompt(text: str, allowed: list[str]) -> str:
-    """Compact prompt for one headline; a 4096-token answer on CPU times out."""
-    from live import events as E
-
+    """Compact prompt for one headline; a long answer on CPU times out."""
     return (
-        "یک خبر بورسی را بررسی کن. فقط نمادهایی که خبر مستقیماً بر آن‌ها اثر "
-        "اقتصادی روشنی دارد وارد impacts کن، حداکثر ۳ نماد. اگر اثر روشنی نیست "
-        "impacts را خالی بگذار. reason یک جملهٔ کوتاه و analysis حداکثر یک "
-        "جملهٔ کوتاه باشد. فقط JSON برگردان.\n"
+        "یک خبر بورسی را بررسی کن. فقط نمادهایی که خبر مستقیماً و روشن بر آن‌ها "
+        "اثر اقتصادی دارد وارد impacts کن، **حداکثر ۳ نماد**. حتی اگر خبر سیستمیک "
+        "یا جهانی است، باز هم حداکثر ۳ نماد بده؛ اگر اثر روشنی نیست impacts خالی "
+        "بماند. reason و analysis هرکدام حداکثر ۸ کلمه. فقط JSON برگردان.\n"
+        "دلار وقتی واحد پول است نماد USD نیست؛ USD فقط نرخ دلار ریال است. "
+        "فارس/پارس/شتران کلمات معمولیاند مگر صریحاً نماد بورسی باشند.\n"
         "نمادهای مجاز (دقیقاً همانطور برگردان): " + "، ".join(allowed) +
-        "\n\n" + E.LINK_RULES +
         "\n\nخبر: " + _text(text).replace("\n", " ")[:500]
     )
 
@@ -247,7 +246,7 @@ def lexicon_impacts(text: str, allowed: Iterable[str]) -> list[dict]:
 
 
 def _ollama_client(prompt: str, schema: dict, *, num_predict: int = 1600,
-                   timeout: float = 240) -> dict:
+                   timeout: float = 240, retry_budget: int = 4096) -> dict:
     import requests as _requests
     from live import events as E
 
@@ -274,7 +273,7 @@ def _ollama_client(prompt: str, schema: dict, *, num_predict: int = 1600,
         except json.JSONDecodeError:
             # A long answer can be cut off mid-object by num_predict. One retry
             # with a larger budget recovers it without losing the whole batch.
-            bigger = min(4096, num_predict * 2)
+            bigger = min(retry_budget, num_predict * 2)
             if bigger > num_predict:
                 content = call(bigger)
                 if content.strip().startswith("{"):
@@ -512,7 +511,7 @@ def analyze_one(*, channel: str, message_id: str, client=None,
     # timeout so a cold load plus inference still completes cleanly.
     single_timeout = float(os.environ.get("TSE_NEWS_ANALYZE_ONE_TIMEOUT_S", "180"))
     fn = client or (lambda p, sc: _ollama_client(
-        p, sc, num_predict=900, timeout=single_timeout))
+        p, sc, num_predict=900, timeout=single_timeout, retry_budget=1200))
     source, model, fallback_reason = RUN_SOURCE, E.OLLAMA_MODEL, ""
 
     # The model unloads after TSE_OLLAMA_KEEP_ALIVE (30m). A cold load plus
@@ -550,7 +549,7 @@ def analyze_one(*, channel: str, message_id: str, client=None,
                         by_index[int(d["i"])] = d.get("impacts")
                 if by_index and max(by_index) == 0 and 0 in by_index:
                     by_index = {k + 1: v for k, v in by_index.items()}
-                impacts = _clean(by_index.get(1), set(allowed))
+                impacts = _clean(by_index.get(1), set(allowed))[:3]
 
     for attempt in range(3):
         con = None

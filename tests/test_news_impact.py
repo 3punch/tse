@@ -644,3 +644,18 @@ def test_retry_cooldown_skips_recent_failed_headline(tmp_path, monkeypatch):
     assert first["analyzed"] == 2
     second = NI.analyze(only_linked=False, db_path=path)
     assert second["headlines"] == 0
+
+
+def test_single_headline_output_is_capped_to_three_symbols(tmp_path):
+    path = _db(tmp_path)
+
+    def many(prompt, schema):
+        return {"results": [{"i": 1, "impacts": [
+            {"symbol": s, "direction": "positive", "magnitude": 0.6,
+             "confidence": 0.7, "reason": "دلیل کوتاه", "analysis": "تحلیل اثر خبر بر سود company"}
+            for s in ("فولاد", "وبملت", "خساپا", "شبندر", "فارس")
+        ]}]}
+
+    out = NI.analyze_one(channel="irna", message_id="m1", client=many,
+                         force=True, db_path=path)
+    assert out["ok"] and len(out["impacts"]) == 3

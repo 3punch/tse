@@ -169,20 +169,24 @@ def test_codal_detective_text_and_scan():
 
 
 def test_orderbook_recorder_radar_and_bookmap(tmp_path):
+    from datetime import datetime, timedelta, timezone
+
     db_path = _seed_db(tmp_path)
+    # Use current dates: the recorder prunes snapshots older than 30 days.
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     con = db.connect(db_path)
     # Record 2 snapshots showing a large bid wall vanishing (>70% drop)
     orderbook_recorder.record_snapshot(
         con, "فولاد",
         {"available": True, "queue": "صف خرید", "queue_volume": 1_000_000,
          "bids": [{"price": 5500, "volume": 1_000_000}], "asks": [{"price": 5550, "volume": 20_000}]},
-        last_price=5500, collected_at="2026-10-30T10:00:00",
+        last_price=5500, collected_at=day + "T10:00:00",
     )
     orderbook_recorder.record_snapshot(
         con, "فولاد",
         {"available": True, "queue": None, "queue_volume": 0,
          "bids": [{"price": 5500, "volume": 100_000}], "asks": [{"price": 5550, "volume": 25_000}]},
-        last_price=5510, collected_at="2026-10-30T10:02:00",
+        last_price=5510, collected_at=day + "T10:02:00",
     )
     con.close()
 

@@ -14,7 +14,7 @@ import os
 import random
 import tempfile
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -27,6 +27,8 @@ from live.config import COST_RT_MAIN, ROOT
 TM_STATE_PATH = Path(os.environ.get(
     "TSE_TIME_MACHINE_PATH", ROOT / "runtime_config" / "time_machine.json"))
 GOLD_COST_RT = 0.0024
+MAX_SESSIONS_PER_USER = max(5, int(os.environ.get("TSE_TM_MAX_SESSIONS", "20")))
+SESSION_TTL_DAYS = max(1, int(os.environ.get("TSE_TM_TTL_DAYS", "14")))
 
 
 class TimeMachineError(ValueError):
@@ -57,9 +59,30 @@ def _load_sessions(uid: str, *, state_path: Path | str | None = None,
     return empty
 
 
+def _prune_sessions(sessions: list[dict], *, now: datetime | None = None) -> list[dict]:
+    ref = now or datetime.now(UTC)
+    cutoff = ref - timedelta(days=SESSION_TTL_DAYS)
+    kept: list[dict] = []
+    for s in sessions:
+        if not isinstance(s, dict):
+            continue
+        ts_raw = s.get("created_at")
+        if ts_raw:
+            try:
+                ts = datetime.fromisoformat(str(ts_raw))
+                if ts.tzinfo is None:
+                    ts = ts.replace(tzinfo=UTC)
+                if ts < cutoff:
+                    continue
+            except ValueError:
+                pass
+        kept.append(s)
+    return kept[-MAX_SESSIONS_PER_USER:]
+
+
 def _save_sessions(uid: str, data: dict, *, state_path: Path | str | None = None,
                    users_db_path: Path | str | None = None) -> None:
-    trimmed = {"version": 1, "sessions": list(data.get("sessions") or [])[-30:]}
+    trimmed = {"version": 1, "sessions": _prune_sessions(list(data.get("sessions") or []))}
     if uid and uid != "local":
         user_store.save_blob(uid, "time_machine", trimmed, path=users_db_path)
         return
@@ -476,3 +499,41 @@ def reveal_session(
     sess["revealed"] = True
     _save_sessions(uid, data, state_path=state_path, users_db_path=users_db_path)
     return _visible_view(sess, bars_dir=bars_dir, db_path=db_path)
+
+
+def list_user_sessions(
+    uid: str,
+    *,
+    state_path: Path | str | None = None,
+    users_db_path: Path | str | None = None,
+) -> list[dict]:
+    data = _load_sessions(uid, state_path=state_path, users_db_path=users_db_path)
+    out = []
+    for s in reversed(data.get("sessions") or []):
+        out.append({
+            "id": s.get("id"),
+            "display_symbol": s.get("real_symbol") if s.get("revealed") else s.get("mask_label"),
+            "display_date": s.get("real_date") if s.get("revealed") else "تاریخ پنهان",
+            "challenge": bool(s.get("challenge")),
+            "revealed": bool(s.get("revealed")),
+            "cursor": int(s.get("cursor") or 1),
+            "trades_count": len(s.get("trades") or []),
+            "created_at": s.get("created_at"),
+        })
+    return out
+
+
+def delete_session(
+    uid: str,
+    session_id: str,
+    *,
+    state_path: Path | str | None = None,
+    users_db_path: Path | str | None = None,
+) -> bool:
+    data = _load_sessions(uid, state_path=state_path, users_db_path=users_db_path)
+    before = len(data.get("sessions") or [])
+    data["sessions"] = [s for s in (data.get("sessions") or []) if s.get("id") != session_id]
+    if len(data["sessions"]) == before:
+        raise TimeMachineError("جلسه بازپخش یافت نشد")
+    _save_sessions(uid, data, state_path=state_path, users_db_path=users_db_path)
+    return True

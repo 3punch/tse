@@ -174,13 +174,28 @@ def premortem(
     *,
     action: str = "watch",
     reason: str = "",
+    journal_entries: list[dict[str, Any]] | None = None,
     db_path: Path | str | None = None,
 ) -> dict[str, Any]:
-    """Pre-mortem: 'If this decision fails in 6 months, what are the most likely reasons?'"""
+    """Pre-mortem (read-only): 'If this decision fails in 6 months, what are the most likely reasons?'"""
     ev = _gather_evidence(symbol, db_path=db_path)
     scenarios: list[dict[str, str]] = [
         {"title": r["claim"], "source": r["source"]} for r in ev["bears"][:4]
     ]
+
+    # User-scoped behavioral warning from the caller's own journal entries (never shared across users)
+    if journal_entries:
+        sym_entries = [e for e in journal_entries if str(e.get("symbol") or "").strip() == symbol]
+        recent_losses = [
+            e for e in sym_entries
+            if e.get("status") == "resolved" and float(e.get("return_pct") or 0.0) < -3.0
+        ]
+        fomo_cnt = sum(1 for e in sym_entries if e.get("discipline_tag") in ("fomo", "chase"))
+        if recent_losses or fomo_cnt:
+            scenarios.insert(0, {
+                "title": f"الگوی شخصی در «{symbol}»: {len(recent_losses)} زیان بالای ۳٪ و {fomo_cnt} ثبت هیجانی در ژورنال شما",
+                "source": "ژورنال شخصی کاربر",
+            })
 
     # Check excitement/FOMO risk from radar
     try:
@@ -202,6 +217,7 @@ def premortem(
 
     return {
         "ok": True,
+        "persisted": False,
         "symbol": symbol,
         "action": action,
         "question": "اگر ۶ ماه بعد این تصمیم شکست خورده باشد، محتمل ترین دلیلش چه بوده است؟",

@@ -27,10 +27,10 @@ jobs:
         run: |
           python scripts/build_frontend.py --check
           node --check live/static/app.js
-      - name: Lint (syntax & undefined names + auth/security modules)
+      - name: Lint (syntax & undefined names + security/labs modules)
         run: |
           ruff check --select=E9,F63,F7,F82 live/ tests/
-          ruff check live/auth.py live/user_store.py tests/test_security.py
+          ruff check live/auth.py live/user_store.py live/orderbook_recorder.py live/time_machine.py live/knowledge_graph.py live/codal_detective.py live/radar.py live/debate.py live/behavioral_coach.py live/macro_regime.py live/data_copilot.py live/api_labs.py live/messenger_bot.py tests/test_security.py tests/test_labs_features.py
       - name: Run unit & contract tests
         run: |
           pytest -q -m "not realdata and not slow"

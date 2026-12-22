@@ -311,6 +311,8 @@ def test_labs_http_routes_and_ui_contract(tmp_path, monkeypatch):
     assert client.post("/api/time-machine/step", json={"session_id": sid, "steps": 2}).status_code == 200
     assert client.post("/api/time-machine/trade", json={"session_id": sid, "side": "buy", "fraction": 0.5}).status_code == 200
     assert client.post("/api/time-machine/reveal", json={"session_id": sid}).status_code == 200
+    assert client.get("/api/time-machine/sessions").status_code == 200
+    assert client.post("/api/time-machine/delete", json={"session_id": sid}).status_code == 200
 
     root = Path(__file__).resolve().parent.parent
     html = (root / "live" / "static" / "index.html").read_text(encoding="utf-8")
@@ -321,3 +323,96 @@ def test_labs_http_routes_and_ui_contract(tmp_path, monkeypatch):
         assert f'id="{elem_id}"' in html
     assert "/api/time-machine/start" in js
     assert "/api/copilot/ask" in js
+
+
+def test_labs_pydantic_validation_and_rate_limiting(tmp_path, monkeypatch):
+    monkeypatch.setattr(auth, "ENABLED", False)
+    auth.reset_rate_limits()
+    db_path = _seed_db(tmp_path)
+    real_connect = db.connect
+    monkeypatch.setattr(db, "DB_PATH", db_path)
+    monkeypatch.setattr(db, "connect", lambda p=None: real_connect(p or db_path))
+
+    client = TestClient(api.app)
+
+    # Invalid inputs must return 422 cleanly (never 500)
+    assert client.post("/api/macro/simulate", json={"usd_pct": "abc"}).status_code == 422
+    assert client.post("/api/macro/simulate", json={"n_sims": 99999}).status_code == 422
+    assert client.post("/api/time-machine/step", json={"session_id": "x", "steps": "abc"}).status_code == 422
+    assert client.post("/api/time-machine/trade", json={"session_id": "x", "side": "hack"}).status_code == 422
+    assert client.post("/api/copilot/ask", json={"question": "   "}).status_code == 422
+    assert client.post("/api/journal/premortem", json={"symbol": "   "}).status_code == 422
+    assert client.get("/api/macro/political-risk?days=9999").status_code == 422
+
+    # Rate limit enforcement on copilot & macro simulator (429 after quota)
+    auth.reset_rate_limits()
+    for _ in range(30):
+        assert client.post("/api/copilot/ask", json={"question": "فاز بازار چیه؟"}).status_code == 200
+    assert client.post("/api/copilot/ask", json={"question": "فاز بازار چیه؟"}).status_code == 429
+
+    auth.reset_rate_limits()
+    for _ in range(20):
+        assert client.post("/api/macro/simulate", json={"usd_pct": 5, "symbols": ["فولاد"]}).status_code == 200
+    assert client.post("/api/macro/simulate", json={"usd_pct": 5, "symbols": ["فولاد"]}).status_code == 429
+    auth.reset_rate_limits()
+
+
+def test_premortem_user_isolation_and_retention_pruning(tmp_path, monkeypatch):
+    from datetime import UTC
+
+    from live import api_features as AF
+
+    # 1. Orderbook 30-day retention pruning
+    db_path = _seed_db(tmp_path)
+    con = db.connect(db_path)
+    book = {"available": True, "bids": [{"price": 5000, "volume": 100}], "asks": []}
+    orderbook_recorder.record_snapshot(con, "فولاد", book, collected_at="2026-09-01T10:00:00")
+    orderbook_recorder.record_snapshot(con, "فولاد", book, collected_at="2026-10-30T10:00:00")
+    deleted = orderbook_recorder.prune_old_snapshots(
+        con, keep_days=30, now=datetime(2026, 11, 1, 12, 0, tzinfo=UTC),
+    )
+    assert deleted == 1
+    assert len(orderbook_recorder.snapshots_for(con, "فولاد")) == 1
+    con.close()
+
+    # 2. Time Machine session cap & TTL pruning
+    bdir = tmp_path / "bars"
+    _seed_5m_parquet(bdir, "فولاد", days=2)
+    tm_path = tmp_path / "tm.json"
+    for _ in range(time_machine.MAX_SESSIONS_PER_USER + 4):
+        time_machine.start_session("local", symbol="فولاد", bars_dir=bdir, db_path=db_path, state_path=tm_path)
+    assert len(time_machine.list_user_sessions("local", state_path=tm_path)) == time_machine.MAX_SESSIONS_PER_USER
+
+    # 3. Pre-mortem user isolation (reads only caller's journal & is read-only)
+    udb = tmp_path / "users.db"
+    monkeypatch.setattr(user_store, "USERS_DB_PATH", udb)
+    u1 = user_store.create_user("alice", "pass1234", path=udb)
+    u2 = user_store.create_user("bob", "pass1234", path=udb)
+    monkeypatch.setattr(auth, "ENABLED", True)
+    monkeypatch.setattr(auth, "MULTI_USER", True)
+    monkeypatch.setattr(AF, "_jrn_load", lambda uid: {
+        "entries": [{"symbol": "فولاد", "status": "resolved", "return_pct": -8.0, "discipline_tag": "fomo"}]
+    } if uid == u1["id"] else {"entries": []})
+
+    client = TestClient(api.app)
+    t1 = auth.make_token(u1["id"], u1["username"])
+    t2 = auth.make_token(u2["id"], u2["username"])
+
+    r1 = client.post("/api/journal/premortem", json={"symbol": "فولاد", "reason": "تست شخصی"},
+                     cookies={auth.COOKIE: t1}).json()
+    r2 = client.post("/api/journal/premortem", json={"symbol": "فولاد", "reason": "تست شخصی"},
+                     cookies={auth.COOKIE: t2}).json()
+    assert r1["persisted"] is False and r2["persisted"] is False
+    assert any(s["source"] == "ژورنال شخصی کاربر" for s in r1["scenarios"])
+    assert not any(s["source"] == "ژورنال شخصی کاربر" for s in r2["scenarios"])
+
+
+def test_colab_eval_dataset_and_baselines():
+    import json
+
+    root = Path(__file__).resolve().parent.parent
+    rows = json.loads((root / "colab" / "eval_headlines.json").read_text(encoding="utf-8"))
+    nb = (root / "colab" / "news_analysis_eval.ipynb").read_text(encoding="utf-8")
+    assert len(rows) >= 200
+    assert "همیشه مثبت" in nb and "کلاس غالب" in nb
+

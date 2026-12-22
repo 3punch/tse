@@ -9,9 +9,15 @@ TSETMC.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
-from datetime import UTC, datetime
+import time
+from datetime import UTC, datetime, timedelta
 from typing import Any
+
+DEFAULT_RETENTION_DAYS = max(1, int(os.environ.get("TSE_OB_RETENTION_DAYS", "30")))
+_LAST_PRUNE_AT = 0.0
+_PRUNE_INTERVAL_S = 3600.0
 
 TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS orderbook_snapshots (
@@ -37,6 +43,22 @@ CREATE INDEX IF NOT EXISTS ix_ob_sym_date
 
 def init(con: sqlite3.Connection) -> None:
     con.executescript(TABLE_SQL)
+
+
+def prune_old_snapshots(
+    con: sqlite3.Connection,
+    *,
+    keep_days: int = DEFAULT_RETENTION_DAYS,
+    now: datetime | None = None,
+) -> int:
+    """Delete orderbook snapshots older than `keep_days` (default 30 days)."""
+    init(con)
+    days = max(1, int(keep_days))
+    ref = now or datetime.now(UTC).astimezone()
+    cutoff = (ref - timedelta(days=days)).strftime("%Y-%m-%d")
+    cur = con.execute("DELETE FROM orderbook_snapshots WHERE session_date < ?", (cutoff,))
+    con.commit()
+    return int(cur.rowcount or 0)
 
 
 def record_snapshot(
@@ -82,6 +104,11 @@ def record_snapshot(
         ),
     )
     con.commit()
+    global _LAST_PRUNE_AT
+    now_m = time.monotonic()
+    if now_m - _LAST_PRUNE_AT >= _PRUNE_INTERVAL_S:
+        _LAST_PRUNE_AT = now_m
+        prune_old_snapshots(con)
     return True
 
 

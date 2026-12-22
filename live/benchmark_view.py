@@ -28,7 +28,11 @@ FALLBACK = {
 
 @lru_cache(maxsize=2)
 def _series(sym: str) -> pd.DataFrame:
-    path = FILES[sym]
+    # A writable runtime copy is preferred: the packaged data/ tree is mounted
+    # read-only in Docker, while the refresh daemon writes newer closes here.
+    from live.config import ROOT
+    rt = ROOT / "runtime_config" / "tgju" / Path(FILES[sym]).name
+    path = rt if rt.exists() else FILES[sym]
     if path.exists():
         df = pd.read_parquet(path).reset_index()
         if "date" not in df.columns:

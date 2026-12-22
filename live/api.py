@@ -174,6 +174,8 @@ async def lifespan(app: FastAPI):
     _forward_worker.start()
     threading.Thread(target=_warmup_scores, daemon=True).start()
     events.start_keepalive(_stop)
+    from live import data_refresh
+    data_refresh.start(_stop)
     news_impact_auto.start(_stop)
     bale.start(_stop)
     telegram.start(_stop)
@@ -1644,6 +1646,13 @@ def api_forward_report():
 def api_forward_tick():
     with db.connect() as con:
         return JSONResponse(forward.tick(con))
+
+
+@app.get("/api/data-refresh/status")
+def api_data_refresh_status():
+    """Health of the continuous TGJU / daily-bar / 5-minute-bar refresh."""
+    from live import data_refresh
+    return JSONResponse(data_refresh.status())
 
 
 @app.post("/api/history/refresh")

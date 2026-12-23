@@ -208,3 +208,37 @@ def test_heatmap_weights_by_absolute_index_effect(monkeypatch):
     assert items["کاوه"]["weight_pct"] == 40.0
     assert items["فولاد"]["change_pct"] > 0 > items["کاوه"]["change_pct"]
     assert "score" not in str(out) and "signal" not in str(out)
+
+
+def test_heatmap_uses_price_and_daily_value_when_trade_count_is_zero(monkeypatch):
+    """After the session TSETMC resets ztt/qtj/qtc but keeps pdv/py/ztd."""
+    rows = [
+        {"symbol": "فولاد", "name": "فولاد", "last": 5950,
+         "change_pct": 1.54, "effect_on_index": None,
+         "value": 1_935_000_000_000, "trades": 0},
+        {"symbol": "وبملت", "name": "بانک ملت", "last": 1965,
+         "change_pct": 2.13, "effect_on_index": None,
+         "value": 3_382_000_000_000, "trades": 0},
+    ]
+    monkeypatch.setattr(bourse, "_watch_rows", lambda: rows)
+    out = bourse.heatmap()
+    assert out["ok"] and len(out["items"]) == 2
+    items = {x["symbol"]: x for x in out["items"]}
+    assert items["فولاد"]["last"] == 5950
+    assert items["فولاد"]["change_pct"] == 1.54
+    assert items["وبملت"]["value"] == 3_382_000_000_000
+    assert items["وبملت"]["weight_pct"] > items["فولاد"]["weight_pct"]
+
+
+def test_watch_rows_keep_price_when_trade_count_is_zero(monkeypatch):
+    """TSETMC resets ztt/qtj/qtc after the session but keeps pdv/py/ztd."""
+    raw = [{"lva": "فولاد", "lvc": "فولاد", "pdv": 5950, "py": 5860,
+            "ztt": 0, "qtj": 0, "qtc": 0, "ztd": 1_935_000_000_000,
+            "pMax": 6150, "pMin": 5570}]
+    monkeypatch.setattr(bourse.requests, "get",
+                        lambda *a, **k: _Response({"marketWatch": raw}))
+    rows = bourse._watch_rows()
+    assert len(rows) == 1
+    r = rows[0]
+    assert r["last"] == 5950 and r["change_pct"] == 1.54
+    assert r["value"] == 1_935_000_000_000 and r["trades"] == 0

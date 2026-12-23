@@ -187,3 +187,28 @@ def test_latest_reports_a_trend_window(tmp_path):
     assert out["ok"] is True
     assert out["today"]["d_even"] == 20260105
     assert len(out["trend"]) >= 2
+
+
+def test_placeholder_zero_volume_bar_is_ignored(tmp_path):
+    """A pre-open quote copied into both close and ref must not read as 'flat'.
+
+    The provisional-bar writer used to insert a bar with value=0 and
+    ref=close, which breadth counted as unchanged with zero traded rials.
+    Such a row has no information and must be excluded from both the
+    cross-section and the session list.
+    """
+    con = _db(tmp_path, [
+        _row("A", 20260101, 1000, 1000),
+        _row("B", 20260101, 1000, 1000),
+        _row("A", 20260102, 1010, 1000),        # real session: A up
+        _row("B", 20260102, 990, 1000),         # real session: B down
+        # placeholder session: close == ref, value == 0
+        ("A", 20260103, 1010, 1010, 1010, 1010, 1010, 1010, 0, 0, 0),
+        ("B", 20260103, 990, 990, 990, 990, 990, 990, 0, 0, 0),
+    ])
+    b = B.session_breadth(con, 20260103)
+    assert b.n_used == 0 and b.unchanged == 0 and b.ratio is None
+    assert B._last_sessions(con, 5)[0] == 20260102
+    latest = B.latest(con)
+    assert latest["today"]["date"] == "2026-01-02"
+    assert (latest["today"]["advancing"], latest["today"]["declining"]) == (1, 1)

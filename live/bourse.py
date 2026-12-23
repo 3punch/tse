@@ -234,24 +234,30 @@ def _watch_rows() -> list[dict]:
     for r in rows if isinstance(rows, list) else []:
         if not isinstance(r, dict):
             continue
-        trades = _i(_v(r.get("ztt")) or r.get("tradeCount")) or 0
+        trades = (_i(_v(r.get("ztt")) or r.get("zTotTran"))
+                  or _i(r.get("tradeCount")) or 0)
         last = _f(_v(r.get("pdv")) or r.get("lastPrice"))
         yesterday = _f(r.get("py"))
         upper = _f(r.get("pMax") or r.get("maxValue"))
         lower = _f(r.get("pMin") or r.get("minValue"))
-        volume = _f(_v(r.get("qtj")) or r.get("tradeVolume")) or 0
-        value = _f(_v(r.get("qtc")) or r.get("tradeValue")) or 0
+        volume = (_f(_v(r.get("qtj")) or r.get("tradeVolume"))
+                  or _f(_v(r.get("ztt"))) or 0)
+        value = (_f(_v(r.get("qtc")) or r.get("tradeValue"))
+                 or _f(_v(r.get("ztd"))) or 0)
         limited = bool(upper and lower and upper != lower)
         out.append({
             "symbol": _clean(r.get("lva") or r.get("instrumentName")),
             "name": _clean(r.get("lvc") or r.get("companyNamePersian")),
-            "last": last if trades else None,
+            # `ztt` is the trade count; after the session the exchange keeps
+            # `pdv`/`py` but resets it to zero. A real last price is still a
+            # valid display value even when today's trade count is zero.
+            "last": last,
             "change_pct": (_r((last - yesterday) / yesterday * 100)
-                           if trades and last and yesterday else
+                           if last and yesterday else
                            _f(_v(r.get("lastPriceChangePercent")))),
             "volume": int(volume), "value": int(value), "trades": trades,
-            "at_upper_limit": bool(trades and limited and last and upper and last >= upper),
-            "at_lower_limit": bool(trades and limited and last and lower and last <= lower),
+            "at_upper_limit": bool(limited and last and upper and last >= upper),
+            "at_lower_limit": bool(limited and last and lower and last <= lower),
             "effect_on_index": _f(r.get("effectonIndex")),
             "vwap": _r(value / volume) if volume else None,
         })

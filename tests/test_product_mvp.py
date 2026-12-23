@@ -33,7 +33,7 @@ def test_mvp_branding_and_four_tabs():
     assert 'id="lab-editor"' in sandbox and 'id="lab-run"' in sandbox
     assert "همراه سرمایه" in html
     assert api.app.title.startswith("همراه سرمایه")
-    assert "v=20261215mvp95" in html
+    assert "v=20261215mvp96" in html
 
 
 def test_mvp_visual_controls_live_in_analysis():
@@ -127,8 +127,9 @@ def test_history_refresh_refreshes_recent_bars(monkeypatch, tmp_path):
     with real_connect(path) as con:
         con.execute("INSERT INTO instruments (ins_code,symbol) VALUES (?,?)",
                     (INS_CODES["فولاد"], "فولاد"))
-        con.execute("INSERT INTO quotes (ins_code,d_even,h_even,last) VALUES (?,?,?,?)",
-                    (INS_CODES["فولاد"], 20261208, 1, 108.0))
+        con.execute("INSERT INTO quotes (ins_code,d_even,h_even,last,ref,volume,trade_count) "
+                    "VALUES (?,?,?,?,?,?,?)",
+                    (INS_CODES["فولاد"], 20261208, 1, 108.0, 103.0, 500.0, 12))
     out = history.refresh_recent(days=30, verbose=False)
     assert out["ok"] and out["symbols"] == 1 and out["today_bars"] == 1
     with real_connect(path) as con:

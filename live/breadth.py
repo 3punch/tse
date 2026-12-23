@@ -144,7 +144,8 @@ def session_breadth(con, d_even: int, *, band: float = 0.05,
         "    ON p.ins_code = b.ins_code AND p.d = b.d_even"
         ")"
         " SELECT c.close, c.ref, c.value, p.prev_close"
-        " FROM cur c LEFT JOIN prior p ON p.ins_code = c.ins_code",
+        " FROM cur c LEFT JOIN prior p ON p.ins_code = c.ins_code"
+        " WHERE COALESCE(c.value,0) > 0 OR COALESCE(c.close,0) <> COALESCE(c.ref,0)",
         (d_even, d_even)).fetchall()
 
     if n_total is None:
@@ -188,9 +189,11 @@ def session_breadth(con, d_even: int, *, band: float = 0.05,
 
 
 def _last_sessions(con, limit: int) -> list[int]:
+    """Sessions with at least one usable (traded) row, newest first."""
     return [r[0] for r in con.execute(
-        "SELECT DISTINCT d_even FROM bars_daily ORDER BY d_even DESC LIMIT ?",
-        (max(1, int(limit)),))]
+        "SELECT d_even FROM bars_daily"
+        " WHERE COALESCE(value,0) > 0 OR COALESCE(close,0) <> COALESCE(ref,0)"
+        " GROUP BY d_even ORDER BY d_even DESC LIMIT ?", (max(1, int(limit)),))]
 
 
 def breadth_series(con, sessions: int = 60, *, band: float = 0.05) -> dict:

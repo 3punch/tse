@@ -247,6 +247,22 @@ def refresh_recent(days: int = 60, verbose: bool = True, *,
             if have:
                 continue
             last = float(q["last"])
+            # A pre-open quote carries no traded volume and its `ref` is the
+            # last price copied by the exchange, not the previous close. Using
+            # it as `ref` made every name read 0% and zero rials in breadth.
+            # Never write a same-day bar from such a snapshot.
+            if not (float(q["volume"] or 0) > 0 or
+                    float(q["trade_count"] or 0) > 0):
+                continue
+            base = float(q["ref"] or 0)
+            if base <= 0 or abs(base - last) < 1e-9:
+                prior = con.execute(
+                    "SELECT close FROM bars_daily WHERE ins_code=? AND d_even<? "
+                    "ORDER BY d_even DESC LIMIT 1", (ins, int(q["d_even"]))).fetchone()
+                if prior and prior["close"]:
+                    base = float(prior["close"])
+            if base <= 0 or abs(base - last) < 1e-9:
+                continue
             con.execute(
                 "INSERT OR IGNORE INTO bars_daily "
                 "(ins_code,d_even,open,high,low,close,ref,last_price,"
@@ -255,8 +271,7 @@ def refresh_recent(days: int = 60, verbose: bool = True, *,
                  float(q["open"]) if q["open"] and q["open"] > 0 else last,
                  float(q["high"]) if q["high"] and q["high"] > 0 else last,
                  float(q["low"]) if q["low"] and q["low"] > 0 else last,
-                 float(q["close"]) if q["close"] and q["close"] > 0 else last,
-                 q["ref"], last, q["volume"], q["value"], q["trade_count"]))
+                 last, base, last, q["volume"], q["value"], q["trade_count"]))
             today += 1
         latest = con.execute("SELECT MAX(d_even) FROM bars_daily").fetchone()[0]
     out = {"ok": updated > 0, "symbols": updated, "failed": failed,

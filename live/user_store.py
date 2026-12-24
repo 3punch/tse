@@ -14,6 +14,7 @@ import os
 import re
 import secrets
 import sqlite3
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -307,3 +308,49 @@ def save_blob(user_id: str, kind: str, data: dict,
         con.commit()
     finally:
         con.close()
+
+
+def update_blob(user_id: str, kind: str, default: dict,
+                change: Callable[[dict], tuple[dict | None, Any]],
+                *, path: Path | str | None = None) -> tuple[dict, Any]:
+    """Read, change and write one blob as a single transaction.
+
+    `load_blob` followed by `save_blob` loses writes: two requests read the same
+    version and the second save erases the first (measured: 12 concurrent journal
+    entries, 1 stored). BEGIN IMMEDIATE takes the write lock *before* the read, so
+    the next writer waits and then sees this one's result, across threads and
+    processes alike.
+
+    `change(data)` returns `(new_data, result)`; `new_data=None` means "nothing to
+    save". If it raises, nothing is written. Keep it quick: other writers wait.
+    """
+    con = _connect(path)
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        row = con.execute(
+            "SELECT data_json FROM user_blobs WHERE user_id = ? AND kind = ?",
+            (str(user_id), str(kind))).fetchone()
+        data = None
+        if row:
+            try:
+                data = json.loads(row["data_json"])
+            except ValueError:
+                pass
+        if not isinstance(data, dict):
+            data = json.loads(json.dumps(default))
+        new, result = change(data)
+        if new is None:
+            con.rollback()
+            return data, result
+        clean = {k: v for k, v in new.items() if k not in ("degraded", "path")}
+        con.execute(
+            "INSERT INTO user_blobs(user_id, kind, data_json, updated_at)"
+            " VALUES (?,?,?,?)"
+            " ON CONFLICT(user_id, kind) DO UPDATE SET"
+            " data_json = excluded.data_json, updated_at = excluded.updated_at",
+            (str(user_id), str(kind), json.dumps(clean, ensure_ascii=False),
+             datetime.now(UTC).isoformat(timespec="seconds")))
+        con.commit()
+        return new, result
+    finally:
+        con.close()                       # an open transaction is rolled back

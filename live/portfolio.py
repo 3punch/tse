@@ -38,9 +38,12 @@ def _price(quote: dict) -> float | None:
     return None
 
 
-def evaluate() -> dict:
-    """Value the user's paper holdings with the latest local quote."""
-    data = profile.load_profile()
+def evaluate(data: dict | None = None) -> dict:
+    """Value a profile's paper holdings with the latest local quote.
+
+    `data` is that user's profile; without it the single-user file is read.
+    """
+    data = profile.load_profile() if data is None else data
     rows = data.get("portfolio") or []
     quotes = _quotes([r["symbol"] for r in rows])
     items = []
@@ -82,7 +85,7 @@ def evaluate() -> dict:
     }
 
 
-def check_alerts() -> dict:
+def check_alerts(data: dict | None = None) -> dict:
     """Evaluate saved price alerts against the latest local quote.
 
     The comparison itself now lives in `live.alerts`, which is also what the
@@ -97,7 +100,7 @@ def check_alerts() -> dict:
     """
     from live import alerts as alert_engine
 
-    data = profile.load_profile()
+    data = profile.load_profile() if data is None else data
     rows = data.get("alerts") or []
     quotes = _quotes([r["symbol"] for r in rows])
 

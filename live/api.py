@@ -37,7 +37,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -204,6 +204,11 @@ app.include_router(news_impact_router)
 app.include_router(labs_router)
 
 
+# Settings and jobs that every user shares. Anything that writes one user's own
+# data must go through that user's id instead; `tests/test_shared_routes.py`
+# fails when a new write route is in neither group.
+ADMIN_ONLY = [Depends(auth.require_admin)]
+
 RESEARCH_PREFIXES = (
     "/api/benchmark", "/api/sensitivity", "/api/strategies",
     "/api/forward", "/api/trials", "/api/advisor/core",
@@ -279,6 +284,7 @@ def auth_status(request: Request):
         "username": u["username"] if auth.ENABLED else None,
         "user_id": u["user_id"],
         "authenticated": u["authenticated"],
+        "is_admin": auth.is_admin(request),
     })
 
 
@@ -844,27 +850,29 @@ def service_worker():
 
 
 @app.get("/api/product")
-def api_product_info():
-    return JSONResponse(product.product_info())
+def api_product_info(request: Request):
+    info = product.product_info()
+    uid = auth.current_user(request)["user_id"]
+    if uid != "local":
+        from live import user_store
+        info["profile"], _ = product.merge_profile(
+            user_store.load_blob(uid, "product_profile", {}), {})
+    return JSONResponse(info)
 
 
 @app.post("/api/product/profile")
-async def api_product_profile(request: Request, payload: dict):
+def api_product_profile(request: Request, payload: dict):
     uid = auth.current_user(request)["user_id"]
     if uid == "local":
         prof, errors = product.save_profile(payload or {})
     else:
         from live import user_store
-        merged, errors = product.save_profile(payload or {}, persist=False) if "persist" in product.save_profile.__code__.co_varnames else (None, None)
-        if merged is None:
-            # Validate via profile helpers without touching local file
-            current = user_store.load_blob(uid, "product_profile", product.default_profile() if hasattr(product, "default_profile") else {})
-            current.update(payload or {})
-            prof, errors = current, []
-        else:
-            prof = merged
-        if not errors:
-            user_store.save_blob(uid, "product_profile", prof)
+
+        def change(cur: dict):
+            new, bad = product.merge_profile(cur, payload or {})
+            return (None if bad else new), (new, bad)
+
+        _, (prof, errors) = user_store.update_blob(uid, "product_profile", {}, change)
     if errors:
         return JSONResponse({"ok": False, "errors": errors,
                              "profile": prof}, status_code=422)
@@ -1012,7 +1020,7 @@ def _config_audit(event_type: str, *, result: str, request_id: str,
         return False
 
 
-@app.put("/api/config")
+@app.put("/api/config", dependencies=ADMIN_ONLY)
 async def api_config_put(payload: dict):
     """Save ordinary tunables. This route can never move paper-trading state.
 
@@ -1197,7 +1205,7 @@ def _trading_audit(event_type: str, *, result: str, previous: bool, requested: b
         return False
 
 
-@app.put("/api/config/trading")
+@app.put("/api/config/trading", dependencies=ADMIN_ONLY)
 async def api_config_trading(payload: dict):
     """Change paper-trading state. The only route that may move this flag.
 
@@ -1474,7 +1482,7 @@ async def api_advisor_core_preview(payload: dict):
     })
 
 
-@app.post("/api/advisor/core/save")
+@app.post("/api/advisor/core/save", dependencies=ADMIN_ONLY)
 async def api_advisor_core_save(payload: dict):
     params, errors = _advisor_params(payload)
     if errors:
@@ -1611,7 +1619,7 @@ def api_bourse_corporate(symbol: str | None = None, limit: int = 500):
     return JSONResponse(corporate.load(symbol=symbol, limit=limit))
 
 
-@app.post("/api/corporate/sync")
+@app.post("/api/corporate/sync", dependencies=ADMIN_ONLY)
 def api_corporate_sync(payload: dict | None = None):
     wanted = None
     if payload and payload.get("symbols"):
@@ -1642,7 +1650,7 @@ def api_forward_report():
                     headers={"Cache-Control": "no-store"})
 
 
-@app.post("/api/forward/tick")
+@app.post("/api/forward/tick", dependencies=ADMIN_ONLY)
 def api_forward_tick():
     with db.connect() as con:
         return JSONResponse(forward.tick(con))
@@ -1655,7 +1663,7 @@ def api_data_refresh_status():
     return JSONResponse(data_refresh.status())
 
 
-@app.post("/api/history/refresh")
+@app.post("/api/history/refresh", dependencies=ADMIN_ONLY)
 def api_history_refresh(days: int = 60):
     """Top up symbol chart history from the live exchange feed."""
     return JSONResponse(history.refresh_recent(days=days, verbose=False))
@@ -1690,23 +1698,29 @@ def api_bourse_watch_flow(symbols: str | None = None):
     return JSONResponse(bourse.watchlist_flow(wanted or None))
 
 
+def _profile_of(request: Request) -> dict:
+    """The signed-in user's own profile: watchlist, controls, holdings, alerts."""
+    uid = auth.current_user(request)["user_id"]
+    if uid == "local":
+        return profile.load_profile()
+    from live import user_store
+    return {**profile._default(),
+            **user_store.load_blob(uid, "profile", profile._default())}
+
+
 @app.get("/api/portfolio")
-def api_portfolio():
-    return JSONResponse(portfolio.evaluate())
+def api_portfolio(request: Request):
+    return JSONResponse(portfolio.evaluate(_profile_of(request)))
 
 
 @app.get("/api/alerts/check")
-def api_alerts_check():
-    return JSONResponse(portfolio.check_alerts())
+def api_alerts_check(request: Request):
+    return JSONResponse(portfolio.check_alerts(_profile_of(request)))
 
 
 @app.get("/api/profile")
 def api_profile_get(request: Request):
-    uid = auth.current_user(request)["user_id"]
-    if uid == "local":
-        return JSONResponse({"ok": True, **profile.load_profile()})
-    from live import user_store
-    return JSONResponse({"ok": True, **user_store.load_blob(uid, "profile", profile._default())})
+    return JSONResponse({"ok": True, **_profile_of(request)})
 
 
 @app.put("/api/profile")
@@ -1716,16 +1730,14 @@ def api_profile_put(request: Request, payload: dict):
         saved, errors = profile.save_profile(payload or {})
     else:
         from live import user_store
-        cur = user_store.load_blob(uid, "profile", profile._default())
         data = payload or {}
-        errors = []
-        wl, e1 = profile._clean_watchlist(data.get("watchlist", cur.get("watchlist")))
-        ctrl, e2 = profile._clean_controls(data.get("controls", cur.get("controls")))
-        port, e3 = profile._clean_portfolio(data.get("portfolio", cur.get("portfolio")))
-        errors = e1 + e2 + e3
-        saved = {**cur, "watchlist": wl, "controls": ctrl, "portfolio": port}
-        if not errors:
-            user_store.save_blob(uid, "profile", saved)
+
+        def change(cur: dict):
+            new, bad = profile.merge(cur, data)
+            return (None if bad else new), (new, bad)
+
+        _, (saved, errors) = user_store.update_blob(
+            uid, "profile", profile._default(), change)
     if errors:
         return JSONResponse({"ok": False, "errors": errors}, status_code=422)
     return JSONResponse({"ok": True, **saved})
@@ -1776,8 +1788,8 @@ def api_export_corporate_actions(symbol: str | None = None):
 
 
 @app.get("/api/export/watchlist.csv")
-def api_export_watchlist():
-    return _csv_response(export.watchlist_csv(profile.load_profile()["watchlist"]),
+def api_export_watchlist(request: Request):
+    return _csv_response(export.watchlist_csv(_profile_of(request)["watchlist"]),
                          "watchlist.csv")
 
 
@@ -1882,11 +1894,12 @@ def _script_context() -> dict:
 
 
 @app.get("/api/scripts")
-def api_scripts_list():
+def api_scripts_list(request: Request):
     from live import artifacts
+    uid = auth.current_user(request)["user_id"]
     return JSONResponse({
-        "items": artifacts.list_artifacts(),
-        "audit_count": len(artifacts.read_audit(1000)),
+        "items": artifacts.list_artifacts(owner=uid),
+        "audit_count": len(artifacts.read_audit(1000, owner=uid)),
         "example": "configs/example_rule.json",
     })
 
@@ -1904,13 +1917,14 @@ async def api_scripts_validate(payload: dict):
 
 
 @app.post("/api/scripts/run")
-async def api_scripts_run(payload: dict):
+async def api_scripts_run(request: Request, payload: dict):
     """Run a saved artifact (id) or inline source, then append one audit row."""
     from live import artifacts
     from live.sandbox import run as sandbox_run
 
     if not isinstance(payload, dict):
         return _invalid(["payload must be an object"])
+    uid = auth.current_user(request)["user_id"]
     # A saved artifact is referenced by id only. If the editor sent inline
     # content, run that instead even when an id happens to be present.
     aid = payload.get("id") if not payload.get("content") else None
@@ -1921,7 +1935,7 @@ async def api_scripts_run(payload: dict):
                             status_code=400)
 
     if aid:
-        art = artifacts.get_artifact(str(aid))
+        art = artifacts.get_artifact(str(aid), owner=uid)
         if art is None:
             return JSONResponse({"ok": False, "error": f"unknown script: {aid}"},
                                 status_code=400)
@@ -1966,16 +1980,17 @@ async def api_scripts_run(payload: dict):
         "artifact_id": art.get("id"), "kind": kind, "name": name,
         "rule_hash": rh, "ok": ok, "window": window, "preset": preset,
         "metrics_summary": summary,
-    })
+    }, owner=uid)
     return JSONResponse({"ok": True, "kind": kind, "rule_hash": rh,
                          "artifact_id": art.get("id"),
                          "result": result, "audit": entry})
 
 
 @app.get("/api/scripts/audit")
-def api_scripts_audit(limit: int = 100):
+def api_scripts_audit(request: Request, limit: int = 100):
     from live import artifacts
-    return JSONResponse({"items": artifacts.read_audit(min(1000, max(1, limit)))})
+    uid = auth.current_user(request)["user_id"]
+    return JSONResponse({"items": artifacts.read_audit(min(1000, max(1, limit)), owner=uid)})
 
 
 @app.get("/api/trials")
@@ -1987,34 +2002,42 @@ def api_trials(limit: int = 100):
 
 
 @app.get("/api/scripts/{aid}")
-def api_scripts_get(aid: str):
+def api_scripts_get(request: Request, aid: str):
     from live import artifacts
-    art = artifacts.get_artifact(aid)
+    art = artifacts.get_artifact(aid, owner=auth.current_user(request)["user_id"])
     if art is None:
         return JSONResponse({"error": f"unknown script: {aid}"}, status_code=404)
     return JSONResponse(art)
 
 
 @app.post("/api/scripts")
-async def api_scripts_save(payload: dict):
+async def api_scripts_save(request: Request, payload: dict):
+    """Save under the caller's own ids. A taken id needs `overwrite: true`."""
     from live import artifacts
     fields, errors = _script_payload(payload)
+    if not errors and not fields["id"]:
+        errors = ["شناسه لازم است"]
     if errors:
         return _invalid(errors)
     try:
         meta = artifacts.put_artifact(
             str(fields["id"]), fields["kind"], fields["name"],
             fields["content"], fields["fmt"],
-            rule_hash=fields.get("rule_hash"))
+            rule_hash=fields.get("rule_hash"),
+            owner=auth.current_user(request)["user_id"],
+            overwrite=payload.get("overwrite") is True)
+    except artifacts.ArtifactExists:
+        return JSONResponse({"ok": False, "exists": True,
+                             "errors": ["قاعده ای با این شناسه داری"]}, status_code=409)
     except ValueError as exc:
         return _invalid([str(exc)])
     return JSONResponse({"ok": True, "artifact": meta})
 
 
 @app.delete("/api/scripts/{aid}")
-def api_scripts_delete(aid: str):
+def api_scripts_delete(request: Request, aid: str):
     from live import artifacts
-    if not artifacts.delete_artifact(aid):
+    if not artifacts.delete_artifact(aid, owner=auth.current_user(request)["user_id"]):
         return JSONResponse({"error": f"unknown script: {aid}"}, status_code=404)
     return JSONResponse({"ok": True, "id": aid})
 
@@ -2101,7 +2124,7 @@ def api_intraday(sym: str, window: str = "1d"):
                          "notice": "کندل های ۵ دقیقه ای؛ آخرین جلسهٔ منتشرشده."})
 
 
-@app.post("/api/cycle")
+@app.post("/api/cycle", dependencies=ADMIN_ONLY)
 def api_cycle():
     """Force one evaluation — handy for testing without waiting 5 minutes."""
     try:

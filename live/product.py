@@ -76,8 +76,9 @@ def load_profile() -> dict:
     return out
 
 
-def save_profile(patch: dict) -> tuple[dict, list[str]]:
-    cur = load_profile()
+def merge_profile(cur: dict, patch: dict) -> tuple[dict, list[str]]:
+    """Apply the valid fields of `patch` to a copy of `cur`; report the rest."""
+    cur = {**DEFAULT_PROFILE, **{k: v for k, v in cur.items() if k in DEFAULT_PROFILE}}
     errors = []
     for key, value in (patch or {}).items():
         if key == "watchlist":
@@ -92,6 +93,11 @@ def save_profile(patch: dict) -> tuple[dict, list[str]]:
                 cur[key] = value
         else:
             errors.append(f"{key}: unknown field")
+    return cur, errors
+
+
+def save_profile(patch: dict) -> tuple[dict, list[str]]:
+    cur, errors = merge_profile(load_profile(), patch)
     PROFILE_PATH.parent.mkdir(parents=True, exist_ok=True)
     PROFILE_PATH.write_text(json.dumps(cur, ensure_ascii=False, indent=2),
                             encoding="utf-8")

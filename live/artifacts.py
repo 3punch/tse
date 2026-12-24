@@ -72,13 +72,26 @@ def _fmt(fmt: str) -> str:
     return fmt
 
 
-def _path(aid: str) -> Path:
-    return _root() / f"{aid}.json"
+def _dir(owner: str) -> Path:
+    """`local` keeps the original folder; every registered user gets their own."""
+    if owner == "local":
+        return _root()
+    if not isinstance(owner, str) or not SLUG_RE.match(owner):
+        raise ValueError("invalid owner")
+    return _root() / "users" / owner
 
 
-def list_artifacts(kind: str | None = None) -> list[dict]:
-    """Return metadata (without content) sorted by id."""
-    root = _root()
+def _path(aid: str, owner: str = "local") -> Path:
+    return _dir(owner) / f"{aid}.json"
+
+
+class ArtifactExists(ValueError):
+    """The id is taken and the caller did not ask to replace it."""
+
+
+def list_artifacts(kind: str | None = None, *, owner: str = "local") -> list[dict]:
+    """Return one owner's metadata (without content) sorted by id."""
+    root = _dir(owner)
     if not root.exists():
         return []
     if kind is not None:
@@ -94,8 +107,8 @@ def list_artifacts(kind: str | None = None) -> list[dict]:
     return out
 
 
-def get_artifact(aid: str) -> dict | None:
-    p = _path(_check_id(aid))
+def get_artifact(aid: str, *, owner: str = "local") -> dict | None:
+    p = _path(_check_id(aid), owner)
     if not p.exists():
         return None
     try:
@@ -116,8 +129,12 @@ def find_by_hash(rule_hash: str) -> dict | None:
 
 
 def put_artifact(aid: str, kind: str, name: str, content: str, fmt: str,
-                 *, rule_hash: str | None = None) -> dict:
-    """Create or replace an artifact atomically. Never accepts a status field."""
+                 *, rule_hash: str | None = None, owner: str = "local",
+                 overwrite: bool = True) -> dict:
+    """Create or replace an artifact atomically. Never accepts a status field.
+
+    With `overwrite=False` a taken id raises `ArtifactExists`.
+    """
     aid = _check_id(aid)
     kind = _kind(kind)
     fmt = _fmt(fmt)
@@ -125,7 +142,9 @@ def put_artifact(aid: str, kind: str, name: str, content: str, fmt: str,
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 120:
         raise ValueError("name must be 1..120 characters")
 
-    existing = get_artifact(aid)
+    path = _path(aid, owner)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    existing = get_artifact(aid, owner=owner)
     now = datetime.now().isoformat(timespec="seconds")
     digest = _content_hash(content)
     record = {
@@ -143,18 +162,18 @@ def put_artifact(aid: str, kind: str, name: str, content: str, fmt: str,
         "created_at": existing["created_at"] if existing else now,
         "updated_at": now,
     }
-    root = _root()
-    root.mkdir(parents=True, exist_ok=True)
-    tmp = root / f".{aid}.{os.getpid()}.tmp"
+    tmp = path.parent / f".{aid}.{os.getpid()}.tmp"
     with _write_lock:
+        if path.exists() and not overwrite:
+            raise ArtifactExists(f"id already exists: {aid}")
         tmp.write_text(json.dumps(record, ensure_ascii=False, indent=2),
                        encoding="utf-8")
-        os.replace(tmp, _path(aid))
+        os.replace(tmp, path)
     return {k: v for k, v in record.items() if k != "content"}
 
 
-def delete_artifact(aid: str) -> bool:
-    p = _path(_check_id(aid))
+def delete_artifact(aid: str, *, owner: str = "local") -> bool:
+    p = _path(_check_id(aid), owner)
     if not p.exists():
         return False
     p.unlink()
@@ -176,7 +195,7 @@ def audit_descriptor(artifact: dict, rule_hash: str) -> dict:
     }
 
 
-def append_audit(entry: dict) -> dict:
+def append_audit(entry: dict, *, owner: str = "local") -> dict:
     """Append one audit line. Status/verdict cannot be forged by the caller."""
     if not isinstance(entry, dict):
         raise ValueError("entry must be a dict")  # noqa: TRY004 - API contract uses ValueError
@@ -184,6 +203,7 @@ def append_audit(entry: dict) -> dict:
     clean.update({
         "status": "research",
         "verdict": "UNVALIDATED",
+        "owner": owner,
         "timestamp": datetime.now().isoformat(timespec="seconds"),
     })
     clean.setdefault("ok", bool(entry.get("ok")))
@@ -194,8 +214,8 @@ def append_audit(entry: dict) -> dict:
     return clean
 
 
-def read_audit(limit: int = 100) -> list[dict]:
-    """Most recent entries first."""
+def read_audit(limit: int = 100, *, owner: str = "local") -> list[dict]:
+    """One owner's entries, most recent first. Lines without an owner are `local`."""
     path = _audit_path()
     if not path.exists():
         return []
@@ -204,11 +224,15 @@ def read_audit(limit: int = 100) -> list[dict]:
     except OSError:
         return []
     out = []
-    for line in reversed(lines[-max(1, int(limit)):]):
+    for line in reversed(lines):
         try:
-            out.append(json.loads(line))
+            row = json.loads(line)
         except ValueError:
             continue
+        if isinstance(row, dict) and row.get("owner", "local") == owner:
+            out.append(row)
+            if len(out) >= max(1, int(limit)):
+                break
     return out
 
 

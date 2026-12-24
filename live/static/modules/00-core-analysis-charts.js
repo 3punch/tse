@@ -368,6 +368,7 @@ async function saveProfile() {
       body: JSON.stringify({ watchlist, controls: profileControls() }),
     });
     const d = await res.json();
+    if (res.ok) S.profile = d;
     $('analysis-msg').textContent = res.ok ? 'فهرست نماد ها ذخیره شد' : (d.errors || []).join(' · ');
   } catch (e) { $('analysis-msg').textContent = 'ذخیرهٔ فهرست نماد ها ممکن نشد'; }
 }
@@ -1112,7 +1113,17 @@ async function validateLab() {
 async function saveLab() {
   setLabErrors([]);
   try {
-    const d = await postJson('/api/scripts', labPayload());
+    let d;
+    try {
+      d = await postJson('/api/scripts', labPayload());
+    } catch (e) {
+      if (!(e.data && e.data.exists)) throw e;
+      if (!confirm('قاعده ای با این شناسه داری. جایگزین شود؟')) {
+        setLabErrors(['ذخیره نشد؛ شناسهٔ دیگری بنویس']);
+        return;
+      }
+      d = await postJson('/api/scripts', { ...labPayload(), overwrite: true });
+    }
     S.lab.items = null; await loadLab();
     setLabErrors([], 'ذخیره شد · ' + ((d.artifact || {}).rule_hash || ''));
   } catch (e) { setLabErrors((e.data && e.data.errors) || [e.message]); }

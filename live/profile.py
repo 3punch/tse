@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -145,6 +146,21 @@ def _clean_alerts(value) -> tuple[list[dict], list[str]]:
     return out, errors
 
 
+def merge(cur: dict, patch: dict) -> tuple[dict, list[str]]:
+    """Validate the sections in `patch` and leave the rest of `cur` untouched.
+
+    A holding whose symbol later left the universe must neither block an edit to
+    another section nor vanish because of one.
+    """
+    out, errors = {**_default(), **cur}, []
+    for key, clean in (("watchlist", _clean_watchlist), ("controls", _clean_controls),
+                       ("portfolio", _clean_portfolio), ("alerts", _clean_alerts)):
+        if key in patch:
+            out[key], bad = clean(patch[key])
+            errors += bad
+    return out, errors
+
+
 def load_profile() -> dict:
     if not PROFILE_PATH.exists():
         return _default()
@@ -160,23 +176,21 @@ def load_profile() -> dict:
             "portfolio": portfolio, "alerts": alerts}
 
 
+_write_lock = threading.Lock()
+
+
 def save_profile(payload: dict) -> tuple[dict, list[str]]:
+    """Save the sections in `payload`; the ones it leaves out stay as they are."""
     if not isinstance(payload, dict):
         return _default(), ["payload: must be an object"]
-    watchlist, errors = _clean_watchlist(payload.get("watchlist"))
-    controls, control_errors = _clean_controls(payload.get("controls"))
-    portfolio, portfolio_errors = _clean_portfolio(payload.get("portfolio"))
-    alerts, alert_errors = _clean_alerts(payload.get("alerts"))
-    errors += control_errors + portfolio_errors + alert_errors
-    if errors:
-        return load_profile(), errors
-
-    profile = {"watchlist": watchlist, "controls": controls,
-               "portfolio": portfolio, "alerts": alerts,
-               "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-    PROFILE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp = PROFILE_PATH.with_suffix(".tmp")
-    tmp.write_text(json.dumps(profile, ensure_ascii=False, indent=2),
-                   encoding="utf-8")
-    os.replace(tmp, PROFILE_PATH)
+    with _write_lock:
+        profile, errors = merge(load_profile(), payload)
+        if errors:
+            return load_profile(), errors
+        profile["updated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        PROFILE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        tmp = PROFILE_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(profile, ensure_ascii=False, indent=2),
+                       encoding="utf-8")
+        os.replace(tmp, PROFILE_PATH)
     return profile, []

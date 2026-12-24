@@ -1153,7 +1153,7 @@ def api_calendar_plan(horizon: int = 10, start: str | None = None):
         # Planning "from today" after the bell is wrong: today's session has
         # already printed, so a window cannot start there. Same rule the journal
         # applies to a decision made after the close.
-        closed_today = now.hour * 60 + now.minute > cal.SESSION_CLOSE.hour * 60 + cal.SESSION_CLOSE.minute
+        closed_today = cal.after_close(now)
 
     can_start_today = c.is_session(anchor) and not (closed_today and not start)
     begin = anchor if can_start_today else c.next_session(anchor)

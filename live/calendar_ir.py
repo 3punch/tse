@@ -102,9 +102,38 @@ SOLAR_RULES: dict[tuple[int, int], str] = {
     (12, 29): "روز ملی شدن صنعت نفت ایران",
 }
 
-# Session window used by the UI when the market is open.
-SESSION_OPEN = dt.time(9, 0)
-SESSION_CLOSE = dt.time(12, 30)
+# Continuous-auction hours for equities, as (first date they apply, open, close),
+# oldest first. A schedule rather than two constants because the exchange moves
+# the bell: a single constant is either wrong today or wrong for every past date.
+# When it moves again, append a row; never edit an old one.
+#
+# 2026-12-29 (8 Dey 1405): the exchange announced 09:00-13:00, followed by
+# trading-at-last 13:00-13:15. TAL is not in the window: it prints at the closing
+# price, so "open" here means "the price can still move".
+SESSION_SCHEDULE: tuple[tuple[dt.date, dt.time, dt.time], ...] = (
+    (dt.date.min, dt.time(9, 0), dt.time(12, 30)),
+    (dt.date(2026, 12, 29), dt.time(9, 0), dt.time(13, 0)),
+)
+
+
+def session_hours(day: dt.date) -> tuple[dt.time, dt.time]:
+    """(open, close) of the continuous session under the rules in force on `day`."""
+    for since, opens, closes in reversed(SESSION_SCHEDULE):
+        if day >= since:
+            return opens, closes
+    raise ValueError(f"no session hours for {day}")          # unreachable: date.min
+
+
+def session_window(day: dt.date) -> str:
+    """The session hours of `day` as the UI prints them."""
+    opens, closes = session_hours(day)
+    return f"{opens:%H:%M}–{closes:%H:%M}"
+
+
+def after_close(now: dt.datetime) -> bool:
+    """Has the bell already rung for `now`'s own date? Expects Tehran time."""
+    return (now.hour, now.minute) > (session_hours(now.date())[1].hour,
+                                     session_hours(now.date())[1].minute)
 
 REASON_FA = {
     "session": "جلسهٔ معاملاتی",
@@ -408,10 +437,12 @@ class LayeredCalendar:
             "date": nxt.isoformat(), "date_fa": jalali_label(nxt),
             "weekday_fa": WEEKDAY_FA[nxt.weekday()],
             "in_days": (nxt - today).days,
+            "session_window": session_window(nxt),
         }
         hm = now.hour * 60 + now.minute
-        open_m = SESSION_OPEN.hour * 60 + SESSION_OPEN.minute
-        close_m = SESSION_CLOSE.hour * 60 + SESSION_CLOSE.minute
+        opens, closes = session_hours(today)
+        open_m = opens.hour * 60 + opens.minute
+        close_m = closes.hour * 60 + closes.minute
 
         if not status.is_session:
             state = "closed"
@@ -433,7 +464,7 @@ class LayeredCalendar:
             "holiday": status.holiday,
             "note": status.note,
             "next_session": next_session,
-            "session_window": f"{SESSION_OPEN:%H:%M}–{SESSION_CLOSE:%H:%M}",
+            "session_window": session_window(today),
             "coverage": {"first": self.store_first, "last": self.store_last,
                          "quorum": self.quorum},
         }

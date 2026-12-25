@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -63,6 +64,28 @@ NOTES_PATH = Path(os.environ.get(
     "TSE_NOTES_PATH", ROOT / "runtime_config" / "notes.json"))
 ALERT_STUDIO_PATH = Path(os.environ.get(
     "TSE_ALERT_STUDIO_PATH", ROOT / "runtime_config" / "alert_studio.json"))
+
+# One lock for every single-user JSON file. Those files are only written by this
+# process, so a thread lock is enough; user blobs use a database transaction.
+_LOCAL_FILES_LOCK = threading.RLock()
+
+
+def _update_doc(uid: str, kind: str, default: dict, load_local, save_local, change,
+                *, users_db_path: Path | str | None = None):
+    """Read-modify-write one user document without losing a concurrent write.
+
+    `change(data)` returns `(new_data, result)`, see `user_store.update_blob`.
+    """
+    if uid != "local":
+        return user_store.update_blob(uid, kind, default, change, path=users_db_path)
+    with _LOCAL_FILES_LOCK:
+        data = load_local()
+        new, result = change(data)
+        if new is None:
+            return data, result
+        save_local(new)
+        return new, result
+
 
 MAX_RULES = 200
 MAX_WATCHLIST = 200  # the grown universe is 150+; do not tie a cap to a constant
@@ -469,25 +492,31 @@ def _evaluate_now(uid: str = "local") -> tuple[list[alerts_mod.Alert], list[dict
     return fired, failures
 
 
-@router.get("/api/alerts/evaluate")
-def api_alert_evaluate(request: Request, persist: bool = False):
-    uid = _uid(request)
-    fired, failures = _evaluate_now(uid)
-    if persist and fired:
-        if uid == "local":
-            log = _read_json(ALERT_LOG_PATH, {"fired": {}, "history": []})
-        else:
-            log = user_store.load_blob(uid, "alert_log", {"fired": {}, "history": []})
+def _alert_log_record(uid: str, fired: list, *,
+                      users_db_path: Path | str | None = None) -> None:
+    """Append fired alerts to the user's log. Shared with the messenger bot."""
+    def record(log: dict):
         log.setdefault("fired", {})
         log.setdefault("history", [])
         for a in fired:
             log["fired"][a.fingerprint] = a.fired_at
             log["history"].append(a.to_dict())
         log["history"] = log["history"][-200:]
-        if uid == "local":
-            _write_json(ALERT_LOG_PATH, log)
-        else:
-            user_store.save_blob(uid, "alert_log", log)
+        return log, None
+
+    empty = {"fired": {}, "history": []}
+    _update_doc(uid, "alert_log", empty,
+                lambda: _read_json(ALERT_LOG_PATH, empty),
+                lambda log: _write_json(ALERT_LOG_PATH, log), record,
+                users_db_path=users_db_path)
+
+
+@router.get("/api/alerts/evaluate")
+def api_alert_evaluate(request: Request, persist: bool = False):
+    uid = _uid(request)
+    fired, failures = _evaluate_now(uid)
+    if persist and fired:
+        _alert_log_record(uid, fired)
     return JSONResponse({
         "ok": True,
         "items": [a.to_dict() for a in fired],
@@ -529,12 +558,22 @@ def _jrn_load(uid: str) -> dict:
     return data
 
 
-def _jrn_save(uid: str, data: dict) -> None:
+def _jrn_update(uid: str, change):
     from live import journal as jmod
-    if uid == "local":
-        jmod.save(data, JOURNAL_PATH)
-    else:
-        user_store.save_blob(uid, "journal", data)
+    return _update_doc(uid, "journal", {"version": 1, "entries": []},
+                       lambda: jmod.load(JOURNAL_PATH),
+                       lambda data: jmod.save(data, JOURNAL_PATH), change)
+
+
+def _jrn_resolve(uid: str) -> tuple[dict, dict]:
+    """Fill in outcomes. The slow part runs before the write lock is taken."""
+    from live import journal as jmod
+
+    done, counts = jmod.resolve(_jrn_load(uid), bars_dir=BARS_DIR)
+    if not counts["resolved"]:
+        return done, counts
+    data, _ = _jrn_update(uid, lambda d: (jmod.merge_resolved(d, done), None))
+    return data, counts
 
 
 @router.get("/api/journal")
@@ -547,7 +586,9 @@ def api_journal(request: Request, limit: int = 100):
         "ok": True,
         "summary": jmod.summary(data),
         "degraded": data.get("degraded", False),
-        "items": (data.get("entries") or [])[:max(1, min(int(limit), 1000))],
+        # Stored oldest first, so the limit must cut from the front: the
+        # decision just written has to be in the answer.
+        "items": (data.get("entries") or [])[-max(1, min(int(limit), 1000)):],
         "actions": jmod.ACTIONS,
         "discipline_tags": jmod.DISCIPLINE_TAGS,
         "notice": jmod.summary(data)["notice"],
@@ -556,18 +597,18 @@ def api_journal(request: Request, limit: int = 100):
 
 @router.post("/api/journal")
 def api_journal_add(request: Request, payload: dict | None = None):
-    """Record one decision. Resolves existing entries first, then appends."""
+    """Record one decision, then fill in any outcomes that became measurable."""
     from live import journal as jmod
 
     uid = _uid(request)
-    data = _jrn_load(uid)
     try:
         entry = jmod.validate(payload or {}, _universe())
+        _, row = _jrn_update(uid, lambda d: jmod.add(d, entry))
     except jmod.JournalError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
-    data, row = jmod.add(data, entry)
-    data, counts = jmod.resolve(data, bars_dir=BARS_DIR)
-    _jrn_save(uid, data)
+    # Saved first, resolved second: a failure while reading bars must not cost
+    # the user the sentence they just wrote.
+    data, counts = _jrn_resolve(uid)
     return JSONResponse({"ok": True, "entry": row, "resolved": counts,
                          "summary": jmod.summary(data)})
 
@@ -577,10 +618,7 @@ def api_journal_resolve(request: Request):
     """Fill in outcomes for every open entry. Safe to call repeatedly."""
     from live import journal as jmod
 
-    uid = _uid(request)
-    data = _jrn_load(uid)
-    data, counts = jmod.resolve(data, bars_dir=BARS_DIR)
-    _jrn_save(uid, data)
+    data, counts = _jrn_resolve(_uid(request))
     return JSONResponse({"ok": True, "resolved": counts,
                          "summary": jmod.summary(data)})
 
@@ -631,14 +669,13 @@ def api_journal_delete(request: Request, entry_id: str):
     """Remove one entry. Deleting history is allowed, silently rewriting is not."""
     from live import journal as jmod
 
-    uid = _uid(request)
-    data = _jrn_load(uid)
-    before = len(data.get("entries") or [])
-    data["entries"] = [e for e in (data.get("entries") or [])
-                       if e.get("id") != entry_id]
-    if len(data["entries"]) == before:
-        raise HTTPException(status_code=404, detail="ردیفی با این شناسه نیست")
-    _jrn_save(uid, data)
+    def drop(data: dict):
+        kept = [e for e in (data.get("entries") or []) if e.get("id") != entry_id]
+        if len(kept) == len(data.get("entries") or []):
+            raise HTTPException(status_code=404, detail="ردیفی با این شناسه نیست")
+        return {**data, "entries": kept}, None
+
+    data, _ = _jrn_update(_uid(request), drop)
     return JSONResponse({"ok": True, "deleted": entry_id,
                          "summary": jmod.summary(data)})
 
@@ -657,12 +694,11 @@ def _notes_load(uid: str) -> dict:
     return data
 
 
-def _notes_save(uid: str, data: dict) -> None:
+def _notes_update(uid: str, change):
     from live import notes as nmod
-    if uid == "local":
-        nmod.save(data, NOTES_PATH)
-    else:
-        user_store.save_blob(uid, "notes", data)
+    return _update_doc(uid, "notes", {"version": 1, "notes": []},
+                       lambda: nmod.load(NOTES_PATH),
+                       lambda data: nmod.save(data, NOTES_PATH), change)
 
 
 @router.get("/api/notes")
@@ -687,13 +723,10 @@ def api_notes_list(request: Request, scope: str | None = None,
 def api_notes_add(request: Request, payload: dict | None = None):
     from live import notes as nmod
 
-    uid = _uid(request)
-    data = _notes_load(uid)
     try:
-        data, row = nmod.add(data, payload or {})
+        data, row = _notes_update(_uid(request), lambda d: nmod.add(d, payload or {}))
     except nmod.NotesError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
-    _notes_save(uid, data)
     return JSONResponse({"ok": True, "entry": row, "summary": nmod.summary(data)})
 
 
@@ -709,13 +742,11 @@ def api_notes_export(request: Request):
 def api_notes_update(request: Request, note_id: str, payload: dict | None = None):
     from live import notes as nmod
 
-    uid = _uid(request)
-    data = _notes_load(uid)
     try:
-        data, row = nmod.update(data, note_id, payload or {})
+        data, row = _notes_update(_uid(request),
+                                  lambda d: nmod.update(d, note_id, payload or {}))
     except nmod.NotesError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
-    _notes_save(uid, data)
     return JSONResponse({"ok": True, "entry": row, "summary": nmod.summary(data)})
 
 
@@ -723,12 +754,13 @@ def api_notes_update(request: Request, note_id: str, payload: dict | None = None
 def api_notes_delete(request: Request, note_id: str):
     from live import notes as nmod
 
-    uid = _uid(request)
-    data = _notes_load(uid)
-    data, removed = nmod.delete(data, note_id)
-    if not removed:
-        raise HTTPException(status_code=404, detail="یادداشتی با این شناسه نیست")
-    _notes_save(uid, data)
+    def drop(data: dict):
+        data, removed = nmod.delete(data, note_id)
+        if not removed:
+            raise HTTPException(status_code=404, detail="یادداشتی با این شناسه نیست")
+        return data, None
+
+    data, _ = _notes_update(_uid(request), drop)
     return JSONResponse({"ok": True, "deleted": note_id,
                          "summary": nmod.summary(data)})
 
@@ -752,12 +784,34 @@ def _studio_load(uid: str) -> dict:
     return data
 
 
-def _studio_save(uid: str, data: dict) -> None:
+def _studio_update(uid: str, change):
     from live import alert_studio as studio
-    if uid == "local":
-        studio.save(data, ALERT_STUDIO_PATH)
-    else:
-        user_store.save_blob(uid, "alert_studio", data)
+
+    def with_lists(data: dict):
+        data.setdefault("rules", [])
+        data.setdefault("notifications", [])
+        return change(data)
+
+    return _update_doc(uid, "alert_studio",
+                       {"version": 1, "rules": [], "notifications": []},
+                       lambda: studio.load(ALERT_STUDIO_PATH),
+                       lambda data: studio.save(data, ALERT_STUDIO_PATH), with_lists)
+
+
+def _studio_fire(uid: str, snaps: dict[str, dict]) -> tuple[dict, list[dict]]:
+    """Evaluate the user's rules on `snaps` and store what fired.
+
+    The rules are read again under the write lock, so a rule edited or deleted
+    while the snapshots were being built is not brought back. Shared with the bot.
+    """
+    from live import alert_studio as studio
+
+    def fire(data: dict):
+        new, fired = studio.evaluate_rules(
+            data, snaps, user_id=uid, today_jalali=_today_jalali(), persist=True)
+        return (new if fired else None), fired
+
+    return _studio_update(uid, fire)
 
 
 def _today_jalali() -> str:
@@ -864,13 +918,11 @@ def api_studio_rules_add(request: Request, payload: dict | None = None):
     from live import alert_studio as studio
 
     user = _studio_user(request)
-    data = _studio_load(user)
     try:
-        data, rule = studio.add_rule(data, payload or {}, user_id=user,
-                                     universe=_universe())
+        data, rule = _studio_update(user, lambda d: studio.add_rule(
+            d, payload or {}, user_id=user, universe=_universe()))
     except studio.AlertStudioError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
-    _studio_save(user, data)
     return JSONResponse({"ok": True,
                          "rule": {**rule, "summary": studio.summarize_rule(rule)},
                          "summary": studio.summary(data, user)})
@@ -894,11 +946,9 @@ def api_studio_notifications_read(request: Request, payload: dict | None = None)
 
     user = _studio_user(request)
     body = payload or {}
-    data = _studio_load(user)
-    data, changed = studio.mark_notifications(
-        data, user_id=user, ids=list(body.get("ids") or []),
-        all_read=bool(body.get("all")))
-    _studio_save(user, data)
+    data, changed = _studio_update(user, lambda d: studio.mark_notifications(
+        d, user_id=user, ids=list(body.get("ids") or []),
+        all_read=bool(body.get("all"))))
     return JSONResponse({"ok": True, "changed": changed,
                          "summary": studio.summary(data, user)})
 
@@ -923,10 +973,7 @@ def api_studio_evaluate(request: Request):
     symbols = sorted({c.get("symbol") for r in mine for c in
                       studio.rule_conditions(r)[1] if c.get("symbol")})
     snaps, failures = _call_studio_snapshots(symbols, user) if symbols else ({}, [])
-    data, fired = studio.evaluate_rules(
-        data, snaps, user_id=user, today_jalali=_today_jalali(), persist=True)
-    if fired:
-        _studio_save(user, data)
+    data, fired = _studio_fire(user, snaps)
     return JSONResponse({"ok": True, "fired": fired, "count": len(fired),
                          "failures": failures,
                          "summary": studio.summary(data, user)})
@@ -956,13 +1003,11 @@ def api_studio_rule_update(request: Request, rule_id: str, payload: dict | None 
     from live import alert_studio as studio
 
     user = _studio_user(request)
-    data = _studio_load(user)
     try:
-        data, rule = studio.update_rule(data, rule_id, payload or {},
-                                        user_id=user, universe=_universe())
+        data, rule = _studio_update(user, lambda d: studio.update_rule(
+            d, rule_id, payload or {}, user_id=user, universe=_universe()))
     except studio.AlertStudioError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
-    _studio_save(user, data)
     return JSONResponse({"ok": True,
                          "rule": {**rule, "summary": studio.summarize_rule(rule)},
                          "summary": studio.summary(data, user)})
@@ -973,11 +1018,14 @@ def api_studio_rule_delete(request: Request, rule_id: str):
     from live import alert_studio as studio
 
     user = _studio_user(request)
-    data = _studio_load(user)
-    data, removed = studio.delete_rule(data, rule_id, user_id=user)
-    if not removed:
-        raise HTTPException(status_code=404, detail="قاعده‌ای با این شناسه نیست")
-    _studio_save(user, data)
+
+    def drop(data: dict):
+        data, removed = studio.delete_rule(data, rule_id, user_id=user)
+        if not removed:
+            raise HTTPException(status_code=404, detail="قاعده‌ای با این شناسه نیست")
+        return data, None
+
+    data, _ = _studio_update(user, drop)
     return JSONResponse({"ok": True, "deleted": rule_id,
                          "summary": studio.summary(data, user)})
 
@@ -1153,7 +1201,7 @@ def api_calendar_plan(horizon: int = 10, start: str | None = None):
         # Planning "from today" after the bell is wrong: today's session has
         # already printed, so a window cannot start there. Same rule the journal
         # applies to a decision made after the close.
-        closed_today = now.hour * 60 + now.minute > cal.SESSION_CLOSE.hour * 60 + cal.SESSION_CLOSE.minute
+        closed_today = cal.after_close(now)
 
     can_start_today = c.is_session(anchor) and not (closed_today and not start)
     begin = anchor if can_start_today else c.next_session(anchor)

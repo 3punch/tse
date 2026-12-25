@@ -58,7 +58,7 @@ COLS = ["DateTime", "Open", "High", "Low", "Close", "Volume", "TradeCount"]
 #
 #   عیار (gold fund)   2021-2022: 09:00-15:55   2023+: 12:00-15:00   2025+: 11:45-18:00
 #   سینرژی             09:00-15:00 throughout
-#   33 other symbols   09:00-12:30
+#   33 other symbols   09:00-12:30, and to 13:00 from 2026-12-29
 #
 # So the window is derived from the data per calendar month by default
 # (`session_windows`). Passing an explicit window is still possible and is what
@@ -174,6 +174,26 @@ def session_windows(df: pd.DataFrame, *, low_q: float = 0.02,
     return out
 
 
+def _follow_schedule(ts: pd.Series, close_min: pd.Series) -> pd.Series:
+    """Extend a month's derived close when the exchange moved the bell mid-month.
+
+    The window is a percentile over a whole month. When the close moves two
+    sessions before month end (12:30 -> 13:00 on 2026-12-29) those sessions are
+    too few to move the percentile, so their last half hour looks like stray bars
+    and is dropped, and the day's close becomes the 12:30 price. Only dates in the
+    month of a change are touched, and the window is only ever extended.
+    """
+    from live import calendar_ir as cal
+
+    out = close_min.copy()
+    for since, _, closes in cal.SESSION_SCHEDULE[1:]:
+        start = pd.Timestamp(since)
+        hit = (ts >= start) & (ts.dt.to_period("M") == start.to_period("M"))
+        official = float(closes.hour * 60 + closes.minute)
+        out = out.mask(hit & out.notna(), out.clip(lower=official))
+    return out
+
+
 def window_for(df: pd.DataFrame, *, low_q: float = 0.02, high_q: float = 0.98
                ) -> tuple[str, str, str]:
     """The single window that covers the most recent month, plus its source."""
@@ -244,7 +264,7 @@ def clean(df: pd.DataFrame, *, open_time: str | None = None,
     mins = _minutes(df["DateTime"])
     w = session_windows(df)
     lo = months.map(w["open_min"])
-    hi = months.map(w["close_min"])
+    hi = _follow_schedule(df["DateTime"], months.map(w["close_min"]))
     unknown = lo.isna() | hi.isna()
     # A month with no resolvable window keeps all its bars. Clipping on an
     # unknown window would delete data to hide a missing measurement.

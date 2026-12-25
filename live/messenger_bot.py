@@ -570,40 +570,21 @@ class MessengerBot:
                 syms = sorted({c.get("symbol") for r in mine for c in
                                studio.rule_conditions(r)[1] if c.get("symbol")})
                 snaps, _ = AF._call_studio_snapshots(syms, uid) if syms else ({}, [])
-                data, fired = studio.evaluate_rules(
-                    data, snaps, user_id=uid, today_jalali=AF._today_jalali(),
-                    persist=True)
-                if fired:
-                    AF._studio_save(uid, data)
-                    for n in fired:
-                        text = f"🔔 {n.get('title', 'هشدار هوشمند')}\n{n.get('body', '')}".strip()
-                        try:
-                            self.send_message(chat_id, text, client=client)
-                            sent += 1
-                            time.sleep(0.05)
-                        except Exception:                          # noqa: BLE001
-                            break
+                _, fired = AF._studio_fire(uid, snaps)
+                for n in fired:
+                    text = f"🔔 {n.get('title', 'هشدار هوشمند')}\n{n.get('body', '')}".strip()
+                    try:
+                        self.send_message(chat_id, text, client=client)
+                        sent += 1
+                        time.sleep(0.05)
+                    except Exception:                              # noqa: BLE001
+                        break
 
         # 2) Simple price/drawdown/halt alerts
         if prefs.get("simple_alerts", True):
             fired_simple, _ = AF._evaluate_now(uid)
             if fired_simple:
-                if uid == "local":
-                    log = AF._read_json(AF.ALERT_LOG_PATH, {"fired": {}, "history": []})
-                else:
-                    log = user_store.load_blob(uid, "alert_log",
-                                               {"fired": {}, "history": []},
-                                               path=users_db_path)
-                log.setdefault("fired", {})
-                log.setdefault("history", [])
-                for a in fired_simple:
-                    log["fired"][a.fingerprint] = a.fired_at
-                    log["history"].append(a.to_dict())
-                log["history"] = log["history"][-200:]
-                if uid == "local":
-                    AF._write_json(AF.ALERT_LOG_PATH, log)
-                else:
-                    user_store.save_blob(uid, "alert_log", log, path=users_db_path)
+                AF._alert_log_record(uid, fired_simple, users_db_path=users_db_path)
                 for a in fired_simple:
                     text = f"📌 {a.title}\n{a.detail}".strip()
                     try:

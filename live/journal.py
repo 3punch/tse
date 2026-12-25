@@ -45,6 +45,7 @@ import json
 import os
 import tempfile
 from datetime import datetime, timedelta
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -276,6 +277,28 @@ def _daily_closes(bars_dir: Path, symbol: str) -> list[tuple[str, float]]:
 
 def _adjusted_closes(bars_dir: Path, symbol: str
                      ) -> tuple[list[tuple[str, float]], list]:
+    """`_compute_adjusted_closes`, remembered until the symbol's file changes.
+
+    Resolving re-read and re-scanned five years of 5-minute bars for *every* open
+    entry on *every* save, so saving slowed by about 0.25 s per entry. The key
+    carries the file's mtime and size, so refreshed bars are picked up at once.
+    Callers must not modify what they get back.
+    """
+    try:
+        st = (Path(bars_dir) / f"{symbol}.parquet").stat()
+    except OSError:
+        return [], []
+    return _cached_closes(str(bars_dir), symbol, st.st_mtime_ns, st.st_size)
+
+
+@lru_cache(maxsize=256)
+def _cached_closes(bars_dir: str, symbol: str, mtime_ns: int, size: int
+                   ) -> tuple[list[tuple[str, float]], list]:
+    return _compute_adjusted_closes(Path(bars_dir), symbol)
+
+
+def _compute_adjusted_closes(bars_dir: Path, symbol: str
+                             ) -> tuple[list[tuple[str, float]], list]:
     """Closes with detected capital increases removed, plus the moves found.
 
     Without this, a capital increase reads as a loss. Measured on فملی: a window
@@ -295,6 +318,20 @@ def _adjusted_closes(bars_dir: Path, symbol: str
         return [], []
     moves = CA.scan(closes, vols=vols)
     return CA.adjust(closes, moves), moves
+
+
+def merge_resolved(data: dict, resolved: dict) -> dict:
+    """Copy finished outcomes from `resolved` into a possibly newer `data`.
+
+    Resolving is slow, so it runs on a snapshot outside the write lock. Only rows
+    that are still open here are replaced: an entry added meanwhile is kept, and
+    one deleted meanwhile does not come back.
+    """
+    done = {e.get("id"): e for e in (resolved.get("entries") or [])
+            if e.get("status") == "resolved"}
+    entries = [done.get(e.get("id"), e) if e.get("status") == "open" else e
+               for e in (data.get("entries") or [])]
+    return {**data, "entries": entries}
 
 
 def resolve(data: dict, *, bars_dir: Path | str | None = None,

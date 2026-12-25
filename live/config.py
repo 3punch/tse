@@ -161,8 +161,7 @@ DECISION_EVERY = 10          # bi-weekly, as in M5
 # Runtime
 # --------------------------------------------------------------------------
 POLL_SECONDS = 300           # 5-minute cadence
-MARKET_OPEN = (9, 0)         # Tehran, approximate
-MARKET_CLOSE = (12, 30)
+# Session hours live in `calendar_ir.SESSION_SCHEDULE`; they change by date.
 # Env override lets Compose keep the SQLite file in a dedicated bind-mounted
 # directory instead of overwriting the code tree. The rollback journal is used
 # because WAL sidecars are unreliable on Docker Desktop Windows bind mounts.

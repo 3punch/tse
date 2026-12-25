@@ -17,6 +17,8 @@ from collections import defaultdict, deque
 from hashlib import sha256
 from pathlib import Path
 
+from fastapi import HTTPException, Request
+
 from live.config import ROOT
 
 ENABLED = os.environ.get("TSE_AUTH_ENABLED", "0") == "1"
@@ -289,6 +291,32 @@ def current_user(request) -> dict:
         "authenticated": True,
         "multi_user": MULTI_USER,
     }
+
+
+def is_admin(request) -> bool:
+    """May this request change things every user shares?
+
+    With auth off there is one person and they own the server. `local` is the
+    operator from TSE_WEB_USER. A registered account needs `role = 'admin'`, read
+    from the database each time so that taking the role away works at once.
+    """
+    if not ENABLED:
+        return True
+    user = current_user(request)
+    if not user["authenticated"]:
+        return False
+    if user["user_id"] == "local":
+        return True
+    from live import user_store
+    row = user_store.get_user(user["user_id"])
+    return bool(row) and row.get("role") == "admin"
+
+
+def require_admin(request: Request) -> None:
+    """Route dependency for shared settings and server-wide jobs."""
+    if not is_admin(request):
+        raise HTTPException(status_code=403,
+                            detail="این کار روی همهٔ کاربران اثر دارد و فقط برای مدیر سرور است")
 
 
 def public_path(path: str) -> bool:

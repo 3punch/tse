@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
-from live import db, display_text, news_impact as NI, news_impact_auto as AUTO
+from live import auth, db, display_text, news_impact as NI, news_impact_auto as AUTO
 
 router = APIRouter()
 
@@ -118,7 +118,7 @@ def api_news_impact_auto_status():
     return JSONResponse(AUTO.status())
 
 
-@router.post("/api/news/impact-auto")
+@router.post("/api/news/impact-auto", dependencies=[Depends(auth.require_admin)])
 def api_news_impact_auto_set(payload: dict):
     value = (payload or {}).get("enabled")
     if not isinstance(value, bool):
@@ -128,7 +128,9 @@ def api_news_impact_auto_set(payload: dict):
 
 
 @router.post("/api/news/impact-analyze")
-def api_news_impact_analyze(payload: dict):
+def api_news_impact_analyze(request: Request, payload: dict):
+    """Analyse one headline. The stored result is shared by every user, so only
+    the admin may replace one that exists; others get the stored result."""
     data = payload or {}
     channel, message_id = data.get("channel"), data.get("message_id")
     if not isinstance(channel, str) or not isinstance(message_id, str) \
@@ -138,4 +140,5 @@ def api_news_impact_analyze(payload: dict):
                             status_code=422)
     return JSONResponse(NI.analyze_one(channel=channel,
                                        message_id=message_id,
-                                       force=bool(data.get("force", True))))
+                                       force=bool(data.get("force", True))
+                                       and auth.is_admin(request)))

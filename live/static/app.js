@@ -368,6 +368,7 @@ async function saveProfile() {
       body: JSON.stringify({ watchlist, controls: profileControls() }),
     });
     const d = await res.json();
+    if (res.ok) S.profile = d;
     $('analysis-msg').textContent = res.ok ? 'فهرست نماد ها ذخیره شد' : (d.errors || []).join(' · ');
   } catch (e) { $('analysis-msg').textContent = 'ذخیرهٔ فهرست نماد ها ممکن نشد'; }
 }
@@ -1112,7 +1113,17 @@ async function validateLab() {
 async function saveLab() {
   setLabErrors([]);
   try {
-    const d = await postJson('/api/scripts', labPayload());
+    let d;
+    try {
+      d = await postJson('/api/scripts', labPayload());
+    } catch (e) {
+      if (!(e.data && e.data.exists)) throw e;
+      if (!confirm('قاعده ای با این شناسه داری. جایگزین شود؟')) {
+        setLabErrors(['ذخیره نشد؛ شناسهٔ دیگری بنویس']);
+        return;
+      }
+      d = await postJson('/api/scripts', { ...labPayload(), overwrite: true });
+    }
     S.lab.items = null; await loadLab();
     setLabErrors([], 'ذخیره شد · ' + ((d.artifact || {}).rule_hash || ''));
   } catch (e) { setLabErrors((e.data && e.data.errors) || [e.message]); }
@@ -1965,11 +1976,10 @@ async function putProfilePayload(payload) {
 }
 
 async function profileCopy() {
-  if (!S.profile) S.profile = await get('/api/profile');
-  return {
-    watchlist: S.profile.watchlist || [], controls: S.profile.controls || {},
-    portfolio: S.profile.portfolio || [], alerts: S.profile.alerts || [],
-  };
+  // Read it fresh: another tab or phone may have changed it. Callers send back
+  // only the section they changed, so the others cannot be overwritten.
+  S.profile = await get('/api/profile');
+  return { portfolio: S.profile.portfolio || [], alerts: S.profile.alerts || [] };
 }
 
 async function loadWatch() {
@@ -2017,7 +2027,7 @@ async function loadPortfolio() {
       if (!b) return;
       const p = await profileCopy();
       p.portfolio = p.portfolio.filter(x => x.symbol !== b.dataset.delHold);
-      await putProfilePayload(p); loadPortfolio();
+      await putProfilePayload({ portfolio: p.portfolio }); loadPortfolio();
     };
   } catch (e) { $('portfolio-list').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
@@ -2043,7 +2053,7 @@ async function loadAlerts() {
       const p = await profileCopy();
       p.alerts = p.alerts.filter(x => !(x.symbol === symbol && x.kind === kind &&
         String(x.value) === value));
-      await putProfilePayload(p); loadAlerts();
+      await putProfilePayload({ alerts: p.alerts }); loadAlerts();
     };
   } catch (e) { $('alerts-list').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
@@ -2070,7 +2080,7 @@ async function addHolding() {
     p.portfolio.push({ symbol: $('hold-symbol').value,
       shares: Number($('hold-shares').value), avg_cost: Number($('hold-avg').value),
       date: $('hold-date').value || '' });
-    await putProfilePayload(p);
+    await putProfilePayload({ portfolio: p.portfolio });
     $('hold-shares').value = ''; $('hold-avg').value = '';
     loadPortfolio();
   } catch (e) { $('portfolio-note').textContent = e.message; }
@@ -2081,7 +2091,7 @@ async function addAlert() {
     const p = await profileCopy();
     p.alerts.push({ symbol: $('alert-symbol').value, kind: $('alert-kind').value,
       value: Number($('alert-value').value), note: '' });
-    await putProfilePayload(p);
+    await putProfilePayload({ alerts: p.alerts });
     $('alert-value').value = '';
     loadAlerts();
   } catch (e) { $('alerts-note').textContent = e.message; }
@@ -2095,6 +2105,9 @@ async function initAuth() {
       $('logout-btn').style.display = '';
       if (!d.authenticated) { location.href = '/login'; return false; }
     }
+    // The switch is shared by every user, so only the server's admin gets it.
+    // The state text beside it stays visible to everyone.
+    if (d.is_admin === false) $('news-impact-toggle').style.display = 'none';
   } catch (e) { /* auth may be disabled */ }
   return true;
 }

@@ -254,6 +254,22 @@ def get_user(user_id: str, *, path: Path | str | None = None) -> dict | None:
     return dict(row) if row else None
 
 
+def set_role(username: str, role: str, *, path: Path | str | None = None) -> dict:
+    """Make an account an admin, or an ordinary user again."""
+    if role not in ("user", "admin"):
+        raise UserError("نقش باید user یا admin باشد")
+    uname = normalize_username(username)
+    con = _connect(path)
+    try:
+        cur = con.execute("UPDATE users SET role = ? WHERE username = ?", (role, uname))
+        con.commit()
+    finally:
+        con.close()
+    if not cur.rowcount:
+        raise UserError("کاربری با این نام نیست")
+    return {"username": uname, "role": role}
+
+
 def list_users(*, path: Path | str | None = None) -> list[dict]:
     p = _path(path)
     if not p.exists():

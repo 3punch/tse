@@ -1,9 +1,17 @@
 {
-  "id": "YOUR_USERNAME/tse-news-eval",
+  "id": "threepunch/tse-news-eval",
   "title": "TSE Persian news impact evaluation",
-  "licenses": [{"name": "CC0-1.0"}],
+  "licenses": [
+    {
+      "name": "CC0-1.0"
+    }
+  ],
   "files": [
-    {"name": "eval_headlines.json"},
-    {"name": "config.json"}
+    {
+      "name": "eval_headlines.json"
+    },
+    {
+      "name": "config.json"
+    }
   ]
 }

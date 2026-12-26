@@ -148,7 +148,11 @@ def import_backlog(out_dir: Path, model: str) -> None:
         return
     import sqlite3
     preds = json.loads(preds_path.read_text(encoding="utf-8"))
-    src = "kaggle_" + model.replace(":", "_")
+    # Use the canonical 'model' source so the app's SOURCES filter (pending
+    # count, auto worker, single-headline view) sees imported results; keep
+    # Kaggle provenance in the model column instead.
+    src = "model"
+    provenance = "kaggle/" + model
     con = sqlite3.connect(str(ROOT / "runtime_db" / "paper.db"))
     con.execute("CREATE TABLE IF NOT EXISTS news_impact ("
                 "channel TEXT, message_id TEXT, symbol TEXT, source TEXT,"
@@ -178,14 +182,14 @@ def import_backlog(out_dir: Path, model: str) -> None:
                         " VALUES (?,?,?,?,?,?,?,?,?,?)",
                         (channel, key, x["symbol"], src, x["direction"],
                          x.get("magnitude", 0.5), x.get("confidence", 0.5),
-                         x.get("reason", ""), x.get("analysis", ""), model))
+                         x.get("reason", ""), x.get("analysis", ""), provenance))
             n += 1
         con.execute("INSERT OR REPLACE INTO news_impact_run"
                     " (channel,message_id,source,n_impacts,model) VALUES (?,?,?,?,?)",
-                    (channel, key, src, len(impacts), model))
+                    (channel, key, src, len(impacts), provenance))
     con.commit()
     con.close()
-    print(f"Imported {n} impacts from {len(preds)} headlines with source={src}")
+    print(f"Imported {n} impacts from {len(preds)} headlines with source={src}, model={provenance}")
 
 
 def main() -> None:

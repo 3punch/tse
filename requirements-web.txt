@@ -7,6 +7,8 @@
 fastapi==0.162.0
 uvicorn[standard]==0.54.0
 requests==2.34.2
+# Persian neural TTS voices (fa-IR-DilaraNeural / fa-IR-FaridNeural); no API key.
+edge-tts==7.4.2
 
 # Core data (pinned to the versions the research numbers were produced with)
 numpy==2.2.3

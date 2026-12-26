@@ -4,6 +4,7 @@
    ====================================================================== */
 const STUDIO = { rules: [], preview: null, notifications: [] };
 let NOTIFY_SUB = 'alerts';
+let _knownNotifIds = null;
 
 function studioMsg(text) {
   const el = $('studio-msg');
@@ -163,6 +164,23 @@ async function notifLoad() {
   try {
     const d = await getJSON('/api/alert-studio/notifications?limit=100');
     STUDIO.notifications = d.items || [];
+    if (_knownNotifIds === null) {
+      // Never read the existing backlog aloud when the page first opens.
+      _knownNotifIds = new Set(STUDIO.notifications.map(n => n.id).filter(Boolean));
+    } else {
+      const fresh = STUDIO.notifications.filter(n => n.id && !_knownNotifIds.has(n.id) && !n.read);
+      STUDIO.notifications.forEach(n => { if (n.id) _knownNotifIds.add(n.id); });
+      if (fresh.length && window.tseVoiceAlertsEnabled && window.tseVoiceAlertsEnabled()
+          && window.tseSpeak) {
+        if (fresh.length <= 2) {
+          [...fresh].reverse().forEach(n => {
+            window.tseSpeak(String(n.title || 'هشدار') + '. ' + String(n.body || ''), { alert: true });
+          });
+        } else {
+          window.tseSpeak('چند هشدار جدید (' + fresh.length + ' مورد) در پنل ثبت شد.', { alert: true });
+        }
+      }
+    }
     notifRender();
   } catch (e) { /* badge is optional; do not break the page */ }
 }

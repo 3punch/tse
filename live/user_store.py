@@ -46,6 +46,26 @@ def _path(override: Path | str | None = None) -> Path:
 # and issued implicit commits/DDL locks on every request.
 _SCHEMA_LOCK = threading.Lock()
 _SCHEMA_READY: set[str] = set()
+_DB_LOCKS_GUARD = threading.Lock()
+_DB_LOCKS: dict[str, threading.RLock] = {}
+
+
+def _db_lock(path: Path | str | None) -> threading.RLock:
+    """One re-entrant lock per database file inside this process.
+
+    On Windows, closing any file handle releases overlapping byte-range locks
+    for the whole process, which broke concurrent BEGIN IMMEDIATE writers with
+    `attempt to write a readonly database`. Holding a per-path lock until the
+    connection is fully closed keeps writers from opening/closing handles on
+    top of each other; cross-process safety still comes from BEGIN IMMEDIATE.
+    """
+    key = os.path.normcase(str(_path(path).resolve()))
+    with _DB_LOCKS_GUARD:
+        lk = _DB_LOCKS.get(key)
+        if lk is None:
+            lk = threading.RLock()
+            _DB_LOCKS[key] = lk
+        return lk
 
 _SCHEMA_STATEMENTS = (
     """
@@ -77,6 +97,10 @@ _SCHEMA_STATEMENTS = (
 
 
 def _init_schema(con: sqlite3.Connection) -> None:
+    # WAL avoids creating/deleting rollback journal files on every transaction,
+    # which intermittently raised SQLITE_READONLY on Windows under concurrency.
+    con.execute("PRAGMA journal_mode=WAL").fetchone()
+    con.execute("PRAGMA synchronous=NORMAL").fetchone()
     con.execute("BEGIN IMMEDIATE")
     try:
         for stmt in _SCHEMA_STATEMENTS:
@@ -322,13 +346,14 @@ def load_blob(user_id: str, kind: str, default: dict,
     p = _path(path)
     if not p.exists():
         return json.loads(json.dumps(default))
-    con = _connect(p)
-    try:
-        row = con.execute(
-            "SELECT data_json FROM user_blobs WHERE user_id = ? AND kind = ?",
-            (str(user_id), str(kind))).fetchone()
-    finally:
-        con.close()
+    with _db_lock(p):
+        con = _connect(p)
+        try:
+            row = con.execute(
+                "SELECT data_json FROM user_blobs WHERE user_id = ? AND kind = ?",
+                (str(user_id), str(kind))).fetchone()
+        finally:
+            con.close()
     if not row:
         return json.loads(json.dumps(default))
     try:
@@ -345,18 +370,19 @@ def save_blob(user_id: str, kind: str, data: dict,
     now = datetime.now(UTC).isoformat(timespec="seconds")
     clean = {k: v for k, v in data.items() if k not in ("degraded", "path")}
     payload = json.dumps(clean, ensure_ascii=False)
-    con = _connect(path)
-    try:
-        con.execute(
-            "INSERT INTO user_blobs(user_id, kind, data_json, updated_at)"
-            " VALUES (?,?,?,?)"
-            " ON CONFLICT(user_id, kind) DO UPDATE SET"
-            " data_json = excluded.data_json, updated_at = excluded.updated_at",
-            (str(user_id), str(kind), payload, now),
-        )
-        con.commit()
-    finally:
-        con.close()
+    with _db_lock(path):
+        con = _connect(path)
+        try:
+            con.execute(
+                "INSERT INTO user_blobs(user_id, kind, data_json, updated_at)"
+                " VALUES (?,?,?,?)"
+                " ON CONFLICT(user_id, kind) DO UPDATE SET"
+                " data_json = excluded.data_json, updated_at = excluded.updated_at",
+                (str(user_id), str(kind), payload, now),
+            )
+            con.commit()
+        finally:
+            con.close()
 
 
 def update_blob(user_id: str, kind: str, default: dict,
@@ -373,33 +399,34 @@ def update_blob(user_id: str, kind: str, default: dict,
     `change(data)` returns `(new_data, result)`; `new_data=None` means "nothing to
     save". If it raises, nothing is written. Keep it quick: other writers wait.
     """
-    con = _connect(path)
-    try:
-        con.execute("BEGIN IMMEDIATE")
-        row = con.execute(
-            "SELECT data_json FROM user_blobs WHERE user_id = ? AND kind = ?",
-            (str(user_id), str(kind))).fetchone()
-        data = None
-        if row:
-            try:
-                data = json.loads(row["data_json"])
-            except ValueError:
-                pass
-        if not isinstance(data, dict):
-            data = json.loads(json.dumps(default))
-        new, result = change(data)
-        if new is None:
-            con.rollback()
-            return data, result
-        clean = {k: v for k, v in new.items() if k not in ("degraded", "path")}
-        con.execute(
-            "INSERT INTO user_blobs(user_id, kind, data_json, updated_at)"
-            " VALUES (?,?,?,?)"
-            " ON CONFLICT(user_id, kind) DO UPDATE SET"
-            " data_json = excluded.data_json, updated_at = excluded.updated_at",
-            (str(user_id), str(kind), json.dumps(clean, ensure_ascii=False),
-             datetime.now(UTC).isoformat(timespec="seconds")))
-        con.commit()
-        return new, result
-    finally:
-        con.close()                       # an open transaction is rolled back
+    with _db_lock(path):
+        con = _connect(path)
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            row = con.execute(
+                "SELECT data_json FROM user_blobs WHERE user_id = ? AND kind = ?",
+                (str(user_id), str(kind))).fetchone()
+            data = None
+            if row:
+                try:
+                    data = json.loads(row["data_json"])
+                except ValueError:
+                    pass
+            if not isinstance(data, dict):
+                data = json.loads(json.dumps(default))
+            new, result = change(data)
+            if new is None:
+                con.rollback()
+                return data, result
+            clean = {k: v for k, v in new.items() if k not in ("degraded", "path")}
+            con.execute(
+                "INSERT INTO user_blobs(user_id, kind, data_json, updated_at)"
+                " VALUES (?,?,?,?)"
+                " ON CONFLICT(user_id, kind) DO UPDATE SET"
+                " data_json = excluded.data_json, updated_at = excluded.updated_at",
+                (str(user_id), str(kind), json.dumps(clean, ensure_ascii=False),
+                 datetime.now(UTC).isoformat(timespec="seconds")))
+            con.commit()
+            return new, result
+        finally:
+            con.close()                   # an open transaction is rolled back

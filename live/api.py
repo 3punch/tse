@@ -195,6 +195,7 @@ from live.api_bale import router as bale_router                  # noqa: E402
 from live.api_telegram import router as telegram_router          # noqa: E402
 from live.api_news_impact import router as news_impact_router    # noqa: E402
 from live.api_labs import router as labs_router                  # noqa: E402
+from live.api_tts import router as tts_router                    # noqa: E402
 
 app.include_router(features_router)
 app.include_router(arbitrage_router)
@@ -202,6 +203,7 @@ app.include_router(bale_router)
 app.include_router(telegram_router)
 app.include_router(news_impact_router)
 app.include_router(labs_router)
+app.include_router(tts_router)
 
 
 # Settings and jobs that every user shares. Anything that writes one user's own
@@ -226,12 +228,13 @@ _SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "SAMEORIGIN",
     "Referrer-Policy": "strict-origin-when-cross-origin",
-    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Permissions-Policy": "camera=(), microphone=(self), geolocation=()",
     "Content-Security-Policy": (
         "default-src 'self'; "
         "script-src 'self' 'unsafe-inline'; "
         "style-src 'self' 'unsafe-inline'; "
         "img-src 'self' data: blob:; "
+        "media-src 'self' blob:; "
         "font-src 'self' data:; "
         "connect-src 'self'; "
         "worker-src 'self'; "

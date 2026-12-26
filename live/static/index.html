@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#0b1017">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <script>(function(){try{var t=localStorage.getItem('tse-theme');if(t)document.documentElement.dataset.theme=t;var l=localStorage.getItem('tse-lang');if(l==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr';}}catch(e){}})();</script>
-<link rel="stylesheet" href="/static/app.css?v=20261223mvp97">
-<link rel="stylesheet" href="/static/dashboard.css?v=20261223mvp97">
-<link rel="stylesheet" href="/static/themes.css?v=20261223mvp97">
+<link rel="stylesheet" href="/static/app.css?v=20261226mvp98">
+<link rel="stylesheet" href="/static/dashboard.css?v=20261226mvp98">
+<link rel="stylesheet" href="/static/themes.css?v=20261226mvp98">
 </head>
 <body>
 <div class="shell dash-shell">
@@ -60,6 +60,14 @@
     <div class="notif-head">
       <b>اعلان های پنل</b>
       <button class="btn btn-sm" id="notif-read-all" type="button">خواندن همه</button>
+    </div>
+    <div class="row-actions" style="display:flex;align-items:center;gap:6px;padding:6px 10px;flex-wrap:wrap">
+      <button class="btn btn-sm" id="voice-alerts-toggle" type="button" aria-pressed="false">هشدار صوتی: خاموش</button>
+      <select class="btn btn-sm tts-voice-select" id="notif-tts-voice" aria-label="صدای گوینده">
+        <option value="dilara">دلارا (زنانه)</option>
+        <option value="farid">فرید (مردانه)</option>
+      </select>
+      <button class="btn btn-sm" id="voice-alerts-test" type="button">تست صدا</button>
     </div>
     <div id="notif-list"><p class="note">اعلانی نیست.</p></div>
   </div>
@@ -512,9 +520,17 @@
         <div class="glass">
           <div class="card-head">
             <h2>نبض بازار از تاریخچه</h2>
-            <span class="note" id="summary-asof"></span>
+            <div class="row-actions" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <button class="btn btn-sm" id="briefing-speak-btn" type="button">پخش خلاصه صوتی</button>
+              <select class="btn btn-sm tts-voice-select" id="briefing-tts-voice" aria-label="صدای گوینده">
+                <option value="dilara">دلارا (زنانه)</option>
+                <option value="farid">فرید (مردانه)</option>
+              </select>
+              <span class="note" id="summary-asof"></span>
+            </div>
           </div>
           <div class="card-body" id="market-summary"><p class="note">در حال بارگذاری…</p></div>
+          <div id="briefing-transcript" class="note" hidden style="margin:0 12px 12px;padding:10px;border-radius:8px;background:rgba(127,127,127,.1);line-height:1.9"></div>
         </div>
         <div class="glass screen-card wide">
           <div class="card-head">
@@ -1326,6 +1342,16 @@
             <button class="btn btn-sm primary" id="copilot-ask-btn" type="button">پرسش</button>
             <button class="btn btn-sm" id="copilot-mic-btn" type="button" hidden>گفتار</button>
           </div>
+          <div class="row-actions" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px">
+            <button class="btn btn-sm" id="copilot-speak-btn" type="button" disabled>پخش پاسخ</button>
+            <label class="note" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer">
+              <input type="checkbox" id="copilot-autospeak" checked> پخش خودکار پاسخ
+            </label>
+            <select class="btn btn-sm tts-voice-select" id="copilot-tts-voice" aria-label="صدای گوینده">
+              <option value="dilara">دلارا (زنانه)</option>
+              <option value="farid">فرید (مردانه)</option>
+            </select>
+          </div>
           <div class="row-actions" style="flex-wrap:wrap;margin-top:8px">
             <button class="btn btn-sm" type="button" data-copilot-q="فاز بازار الان چیه؟">فاز بازار الان چیه؟</button>
             <button class="btn btn-sm" type="button" data-copilot-q="کدام نماد ها ۳ روز پیاپی ورود پول و خبر منفی داشتند؟">رشد مثبت + خبر منفی</button>
@@ -1360,8 +1386,8 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
   }
 </script>
-<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261223mvp97"></script>
-<script src="/static/i18n.js?v=20261223mvp97"></script>
-<script src="/static/app.js?v=20261223mvp97"></script>
+<script src="/static/vendor/lightweight-charts.umd.min.js?v=20261226mvp98"></script>
+<script src="/static/i18n.js?v=20261226mvp98"></script>
+<script src="/static/app.js?v=20261226mvp98"></script>
 </body>
 </html>

@@ -22,6 +22,7 @@ OWN = {
     "/api/notes", "/api/alert-studio/", "/api/time-machine/",
     "/api/graph/propagate", "/api/codal/detective/analyze",
     "/api/macro/simulate", "/api/copilot/ask", "/api/news/impact-analyze",
+    "/api/tts",
 }
 
 

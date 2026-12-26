@@ -175,3 +175,4 @@ runtime_config/codal_news_cache.json
 runtime_config/news_impact_auto.json
 runtime_config/arbitrage_signals.jsonl
 ui_*.png
+runtime_config/tts_cache/

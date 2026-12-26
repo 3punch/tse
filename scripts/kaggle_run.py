@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 JOB = ROOT / "kaggle_job"
 DATASET_SLUG = "tse-news-eval"
-KERNEL_SLUG = "tse-news-impact-gpu-eval"
+KERNEL_SLUG = "tse-news-impact-larger-model-gpu-evaluation"
 KAGGLE = [sys.executable, "-m", "kaggle"]
 
 
@@ -53,7 +53,9 @@ def username() -> str:
     try:
         rows = json.loads(out)
         if rows and isinstance(rows, list):
-            return str(rows[0].get("owner") or rows[0].get("username") or "")
+            ref = str(rows[0].get("ref") or "")
+            return str(rows[0].get("owner") or rows[0].get("author")
+                       or rows[0].get("username") or (ref.split("/")[0] if "/" in ref else ""))
     except ValueError:
         pass
     raise RuntimeError("Cannot detect Kaggle username; set KAGGLE_USERNAME or use kaggle.json")

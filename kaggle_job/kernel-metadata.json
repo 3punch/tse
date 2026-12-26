@@ -1,12 +1,17 @@
 {
-  "id": "YOUR_USERNAME/tse-news-impact-gpu-eval",
-  "title": "TSE news impact: larger model GPU evaluation",
+  "id": "threepunch/tse-news-impact-larger-model-gpu-evaluation",
+  "title": "TSE News Impact Larger Model GPU Evaluation",
   "code_file": "news_impact_gpu_eval.ipynb",
   "language": "python",
   "kernel_type": "notebook",
   "is_private": true,
   "enable_gpu": true,
   "enable_internet": true,
-  "dataset_sources": ["YOUR_USERNAME/tse-news-eval"],
-  "keywords": ["persian", "finance", "llm", "ollama"]
+  "dataset_sources": [
+    "threepunch/tse-news-eval"
+  ],
+  "keywords": [
+    "persian",
+    "finance"
+  ]
 }

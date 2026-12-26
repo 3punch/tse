@@ -1,5 +1,0 @@
-"""
-trading_5m — سیستم معاملاتی ۵-دقیقه ای سهمی بورس تهران.
-ماژول ها: config_5m, data_preprocessing, feature_engineering, model_training,
-portfolio_allocator, backtester, main_5m
-"""

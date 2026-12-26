@@ -142,3 +142,35 @@ def api_news_impact_analyze(request: Request, payload: dict):
                                        message_id=message_id,
                                        force=bool(data.get("force", True))
                                        and auth.is_admin(request)))
+
+
+@router.post("/api/news/impacts/feedback")
+def api_news_impact_feedback(request: Request, payload: dict):
+    """Record the caller's verdict ("درست"/"نادرست") on one stored impact.
+
+    Per-user quality signal for the news-impact layer; it never enters the
+    trading engine and never alters the stored analysis.
+    """
+    data = payload or {}
+    channel = data.get("channel")
+    message_id = data.get("message_id")
+    symbol = data.get("symbol")
+    verdict = data.get("verdict")
+    if not all(isinstance(v, str) and v for v in (channel, message_id, symbol)):
+        return JSONResponse(
+            {"ok": False, "error": "channel, message_id and symbol are required"},
+            status_code=422)
+    if verdict not in NI.FEEDBACK_VERDICTS:
+        return JSONResponse(
+            {"ok": False, "error": "verdict must be 'correct' or 'wrong'"},
+            status_code=422)
+    uid = auth.current_user(request)["user_id"]
+    try:
+        with db.session() as con:
+            NI.init(con)
+            out = NI.record_feedback(
+                con, channel=channel, message_id=message_id, symbol=symbol,
+                verdict=verdict, user_id=uid, note=str(data.get("note") or ""))
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=422)
+    return JSONResponse(out)

@@ -69,8 +69,14 @@ trades.csv
 gitlab_upload/
 kickthebuddy/
 ktb_clone/
+# Historical duplicate checkouts live in git history (pre-2026-12 cleanup);
+# the canonical trees are src/tsegold (research CLI) and live/ (product).
 tse_gold/
+phase2-audit/
 tse-research-git-backup/
+
+# ---- generated single-file docs (scripts/build_all_documentation.py) ----
+ALL_DOCUMENTATION.html
 
 # ---- large binary firmware ----
 *.bin

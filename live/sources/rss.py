@@ -33,6 +33,9 @@ from datetime import datetime, timezone
 import requests
 
 from live import db
+import logging
+
+log = logging.getLogger(__name__)
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 
@@ -203,10 +206,10 @@ def fetch_detailed(feeds: list[dict] | None = None,
         sources.append(rec)
         if verbose:
             if rec["status"] in SUCCESS_STATUSES:
-                print(f"  {f['name']:16s} {rec['items']:3d} items,"
+                log.info(f"  {f['name']:16s} {rec['items']:3d} items,"
                       f" {rec['new']:3d} new")
             else:
-                print(f"  {f['name']:16s} FAIL {rec['status']}:"
+                log.warning(f"  {f['name']:16s} FAIL {rec['status']}:"
                       f" {str(rec['error'])[:44]}")
     return {"new": total, "sources": sources}
 
@@ -218,20 +221,22 @@ def fetch(feeds: list[dict] | None = None, verbose: bool = True) -> int:
 
 def check() -> None:
     db.init()
-    print("feed reachability")
+    log.info("feed reachability")
     for f in FEEDS:
         flag = "" if f["enabled"] else "  (disabled)"
         try:
             r = requests.get(f["url"], headers=HEADERS, timeout=12)
             n = len(_parse(r.text)) if r.status_code == 200 else 0
-            print(f"  {f['name']:16s} {f['category']:8s} {r.status_code} items={n:3d}{flag}")
+            log.info(f"  {f['name']:16s} {f['category']:8s} {r.status_code} items={n:3d}{flag}")
         except Exception as e:                                    # noqa: BLE001
-            print(f"  {f['name']:16s} {f['category']:8s} FAIL {type(e).__name__}{flag}")
+            log.warning(f"  {f['name']:16s} {f['category']:8s} FAIL {type(e).__name__}{flag}")
     with db.connect() as con:
-        print(f"\n  news_raw rows: {con.execute('SELECT COUNT(*) FROM news_raw').fetchone()[0]}")
+        log.info(f"\n  news_raw rows: {con.execute('SELECT COUNT(*) FROM news_raw').fetchone()[0]}")
 
 
 def main() -> None:
+    from live.logging_setup import configure as _logcfg
+    _logcfg()
     ap = argparse.ArgumentParser(description="RSS news ingestion")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--fetch", action="store_true")

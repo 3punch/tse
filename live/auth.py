@@ -9,6 +9,7 @@ runtime_config/users.db (live/user_store.py).
 from __future__ import annotations
 
 import hmac
+import logging
 import os
 import secrets
 import threading
@@ -28,6 +29,11 @@ ALLOW_LOCAL_ADMIN = os.environ.get("TSE_MULTI_USER_ALLOW_LOCAL_ADMIN", "0") == "
 COOKIE_SECURE = os.environ.get("TSE_COOKIE_SECURE", "0") == "1"
 USERNAME = os.environ.get("TSE_WEB_USER", "karbar")
 PASSWORD = os.environ.get("TSE_WEB_PASSWORD", "")
+# Raised from 6 to 12 (2026-12 review): existing deployments with a shorter
+# TSE_WEB_PASSWORD fail closed at startup until the operator rotates it.
+# Keep in sync with live/user_store.py password policy for registered users.
+MIN_PASSWORD_LEN = 12
+log = logging.getLogger(__name__)
 INSECURE_PASSWORDS = frozenset({
     "", "bourse1405", "change_this_password", "CHANGE_THIS_PASSWORD",
 })
@@ -70,10 +76,17 @@ def validate_runtime_config() -> None:
     if not ENABLED or MULTI_USER:
         return
     pw = str(PASSWORD or "")
-    if pw.strip() in INSECURE_PASSWORDS or len(pw) < 6:
+    if pw.strip() in INSECURE_PASSWORDS or len(pw) < MIN_PASSWORD_LEN:
         raise RuntimeError(
-            "TSE_WEB_PASSWORD must be set to a strong password (min 6 chars, "
+            f"TSE_WEB_PASSWORD must be set to a strong password "
+            f"(min {MIN_PASSWORD_LEN} chars, "
             "not a default placeholder) when TSE_AUTH_ENABLED=1"
+        )
+    if not COOKIE_SECURE:
+        log.warning(
+            "TSE_COOKIE_SECURE=0: the session cookie will be sent over plain "
+            "HTTP. Set TSE_COOKIE_SECURE=1 when serving over HTTPS (e.g. "
+            "behind a TLS reverse proxy); keep 0 only for localhost HTTP."
         )
 
 
@@ -137,7 +150,7 @@ def reset_rate_limits() -> None:
 
 def check_credentials(username: str, password: str) -> bool:
     pw = str(PASSWORD or "")
-    if pw.strip() in INSECURE_PASSWORDS or len(pw) < 6:
+    if pw.strip() in INSECURE_PASSWORDS or len(pw) < MIN_PASSWORD_LEN:
         return False
     return (hmac.compare_digest(str(username or ""), USERNAME) and
             hmac.compare_digest(str(password or ""), pw))

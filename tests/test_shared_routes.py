@@ -22,7 +22,7 @@ OWN = {
     "/api/notes", "/api/alert-studio/", "/api/time-machine/",
     "/api/graph/propagate", "/api/codal/detective/analyze",
     "/api/macro/simulate", "/api/copilot/ask", "/api/news/impact-analyze",
-    "/api/tts",
+    "/api/tts", "/api/news/impacts/feedback",
 }
 
 
@@ -41,7 +41,7 @@ def user(tmp_path, monkeypatch):
     auth._RATE_EVENTS.clear()
     c = TestClient(api.app)
     assert c.post("/api/auth/register", json={
-        "username": "ali", "password": "secret123"}).status_code == 200
+        "username": "ali", "password": "secret12345678"}).status_code == 200
     return c
 
 

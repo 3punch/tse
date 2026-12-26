@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from live import advisor, analysis, db
+from live import analysis, db
 
 
 def _seed(tmp_path: Path) -> Path:

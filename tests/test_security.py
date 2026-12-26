@@ -21,15 +21,15 @@ def test_validate_runtime_config_rejects_default_or_empty_password(monkeypatch):
     monkeypatch.setattr(auth, "ENABLED", True)
     monkeypatch.setattr(auth, "MULTI_USER", False)
 
-    for bad in ("", "bourse1405", "CHANGE_THIS_PASSWORD", "12345"):
+    for bad in ("", "bourse1405", "CHANGE_THIS_PASSWORD", "12345", "ElevenChars"):
         monkeypatch.setattr(auth, "PASSWORD", bad)
         with pytest.raises(RuntimeError, match="TSE_WEB_PASSWORD"):
             auth.validate_runtime_config()
         assert auth.check_credentials("karbar", bad) is False
 
-    monkeypatch.setattr(auth, "PASSWORD", "Str0ngPass!9")
+    monkeypatch.setattr(auth, "PASSWORD", "Str0ngPass!99")
     auth.validate_runtime_config()
-    assert auth.check_credentials("karbar", "Str0ngPass!9") is True
+    assert auth.check_credentials("karbar", "Str0ngPass!99") is True
 
 
 def test_multi_user_does_not_auto_enable_register_or_local_admin(tmp_path, monkeypatch):
@@ -39,16 +39,16 @@ def test_multi_user_does_not_auto_enable_register_or_local_admin(tmp_path, monke
     monkeypatch.setattr(auth, "ALLOW_REGISTER", False)
     monkeypatch.setattr(auth, "ALLOW_LOCAL_ADMIN", False)
     monkeypatch.setattr(auth, "USERNAME", "karbar")
-    monkeypatch.setattr(auth, "PASSWORD", "Str0ngPass!9")
+    monkeypatch.setattr(auth, "PASSWORD", "Str0ngPass!99")
     monkeypatch.setattr(auth, "_SECRET", b"sec-test-secret")
 
     client = TestClient(api.app)
     assert client.get("/api/auth/status").json()["allow_register"] is False
     assert client.post("/api/auth/register",
-                       json={"username": "bob", "password": "secret123"}).status_code == 403
+                       json={"username": "bob", "password": "secret12345678"}).status_code == 403
     # Local .env admin fallback is disabled in multi-user mode unless explicitly enabled
     assert client.post("/api/auth/login",
-                       json={"username": "karbar", "password": "Str0ngPass!9"}).status_code == 401
+                       json={"username": "karbar", "password": "Str0ngPass!99"}).status_code == 401
 
 
 def test_logout_and_password_change_revoke_previous_tokens(tmp_path, monkeypatch):
@@ -97,7 +97,7 @@ def test_login_rate_limiting(monkeypatch):
     monkeypatch.setattr(auth, "ENABLED", True)
     monkeypatch.setattr(auth, "MULTI_USER", False)
     monkeypatch.setattr(auth, "USERNAME", "karbar")
-    monkeypatch.setattr(auth, "PASSWORD", "Str0ngPass!9")
+    monkeypatch.setattr(auth, "PASSWORD", "Str0ngPass!99")
     monkeypatch.setattr(auth, "_SECRET", b"rate-limit-secret")
 
     client = TestClient(api.app)
@@ -106,7 +106,7 @@ def test_login_rate_limiting(monkeypatch):
         assert res.status_code == 401
 
     blocked = client.post("/api/auth/login",
-                          json={"username": "karbar", "password": "Str0ngPass!9"})
+                          json={"username": "karbar", "password": "Str0ngPass!99"})
     assert blocked.status_code == 429
 
 
@@ -114,7 +114,7 @@ def test_security_headers_and_https_cookie_flag(monkeypatch):
     monkeypatch.setattr(auth, "ENABLED", True)
     monkeypatch.setattr(auth, "MULTI_USER", False)
     monkeypatch.setattr(auth, "USERNAME", "karbar")
-    monkeypatch.setattr(auth, "PASSWORD", "Str0ngPass!9")
+    monkeypatch.setattr(auth, "PASSWORD", "Str0ngPass!99")
     monkeypatch.setattr(auth, "_SECRET", b"headers-secret")
 
     client = TestClient(api.app)
@@ -127,13 +127,13 @@ def test_security_headers_and_https_cookie_flag(monkeypatch):
 
     # Plain HTTP does not force Secure flag; forwarded HTTPS sets Secure
     r_http = client.post("/api/auth/login",
-                         json={"username": "karbar", "password": "Str0ngPass!9"})
+                         json={"username": "karbar", "password": "Str0ngPass!99"})
     assert r_http.status_code == 200
     assert "secure" not in r_http.headers.get("set-cookie", "").lower()
 
     r_https = client.post(
         "/api/auth/login",
-        json={"username": "karbar", "password": "Str0ngPass!9"},
+        json={"username": "karbar", "password": "Str0ngPass!99"},
         headers={"X-Forwarded-Proto": "https"},
     )
     assert r_https.status_code == 200

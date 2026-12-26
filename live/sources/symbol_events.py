@@ -30,6 +30,9 @@ import time
 
 from live import db
 from live.config import UNIVERSE
+import logging
+
+log = logging.getLogger(__name__)
 
 
 def _s(v, limit: int = 400) -> str:
@@ -65,11 +68,11 @@ def fetch(symbols: list[str] | None = None, limit: int = 100,
             df = get_symbol_events(sym, limit=limit, progress=False)
         except Exception as e:                                    # noqa: BLE001
             if verbose:
-                print(f"  {sym:10s} FAIL {type(e).__name__}: {str(e)[:50]}")
+                log.warning(f"  {sym:10s} FAIL {type(e).__name__}: {str(e)[:50]}")
             continue
         if df is None or len(df) == 0:
             if verbose:
-                print(f"  {sym:10s} 0 events")
+                log.info(f"  {sym:10s} 0 events")
             continue
         rows = []
         for _, r in df.iterrows():
@@ -92,7 +95,7 @@ def fetch(symbols: list[str] | None = None, limit: int = 100,
             new = con.total_changes - before
         total += new
         if verbose:
-            print(f"  {sym:10s} {len(df):3d} events, {new:3d} new  "
+            log.info(f"  {sym:10s} {len(df):3d} events, {new:3d} new  "
                   f"({time.time() - t0:.0f}s)")
     return total
 
@@ -100,20 +103,22 @@ def fetch(symbols: list[str] | None = None, limit: int = 100,
 def status() -> None:
     with db.connect() as con:
         n = con.execute("SELECT COUNT(*) FROM symbol_events").fetchone()[0]
-        print(f"  symbol_events rows : {n}")
+        log.info(f"  symbol_events rows : {n}")
         for r in con.execute("SELECT event_type, COUNT(*) c FROM symbol_events "
                              "GROUP BY event_type ORDER BY c DESC"):
-            print(f"    {r['event_type']:20s} {r['c']}")
+            log.info(f"    {r['event_type']:20s} {r['c']}")
         # The only two categories that block execution.
-        print("\n  tradability-relevant (last 10):")
+        log.info("\n  tradability-relevant (last 10):")
         for r in con.execute(
                 "SELECT symbol, gregorian, substr(title,1,62) t FROM symbol_events "
                 "WHERE title LIKE '%توقف%' OR title LIKE '%بازگشایی%' "
                 "ORDER BY gregorian DESC LIMIT 10"):
-            print(f"    {r['gregorian']}  {r['symbol']:8s} {r['t']}")
+            log.info(f"    {r['gregorian']}  {r['symbol']:8s} {r['t']}")
 
 
 def main() -> None:
+    from live.logging_setup import configure as _logcfg
+    _logcfg()
     ap = argparse.ArgumentParser(description="official per-symbol events")
     ap.add_argument("--fetch", action="store_true")
     ap.add_argument("--status", action="store_true")

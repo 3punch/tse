@@ -33,7 +33,7 @@ def join(tmp_path, monkeypatch):
 
     def _join(name: str) -> TestClient:
         c = TestClient(api.app)
-        r = c.post("/api/auth/register", json={"username": name, "password": "secret123"})
+        r = c.post("/api/auth/register", json={"username": name, "password": "secret12345678"})
         assert r.status_code == 200
         c.uid = r.json()["user_id"]
         return c

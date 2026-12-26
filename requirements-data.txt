@@ -1,3 +1,4 @@
+# Preferred: pip install -e ".[data]" (pyproject.toml).
 # Host-side data preparation only. Never install this in the web image:
 # the web service consumes finished parquet files and has no exchange API key.
 algotik-tse==1.8.1

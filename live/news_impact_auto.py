@@ -12,7 +12,6 @@ from __future__ import annotations
 import json
 import threading
 import time
-from pathlib import Path
 
 from live import news_impact as NI
 from live.config import ROOT

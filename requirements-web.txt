@@ -1,4 +1,7 @@
 # Minimal runtime for the FastAPI workbench + sandbox service.
+# NOTE: pyproject.toml [project].dependencies is the source of truth and
+# must mirror the pins below (guarded by tests/test_dependency_pins.py).
+# This file stays because the Docker image installs from it directly.
 # The research stack is intentionally minimal: catboost is included only so
 # the h3 model can be an INPUT signal for the LLM agent. optuna/torch/
 # transformers stay out. scorer.usable() still reports the actual scorer.

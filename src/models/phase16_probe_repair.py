@@ -6,6 +6,7 @@ next archived record. Count residual top/deep violations + cross."""
 import glob
 import sys
 
+import numpy as np
 import pandas as pd
 
 sys.stdout.reconfigure(encoding="utf-8")

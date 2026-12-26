@@ -102,10 +102,21 @@ function newsDate(value) {
 const SHORT = { gold: 'طلا', equal_weight: 'سبد مساوی', momentum_top1: 'مومنتوم', h3_top1: 'h3' };
 const COLORS = { gold: '#e0a91b', equal_weight: '#8895a7', momentum_top1: '#6f92f5', h3_top1: '#42c6b0' };
 
+const _etagCache = {};
 async function get(path) {
-  const res = await fetch(path, { headers: { Accept: 'application/json' } });
+  // Conditional GET: endpoints that send an ETag (e.g. /api/overview, polled
+  // every few seconds) answer 304 when nothing changed and we reuse the
+  // cached payload instead of re-downloading and re-parsing it.
+  const headers = { Accept: 'application/json' };
+  const cached = _etagCache[path];
+  if (cached && cached.etag) headers['If-None-Match'] = cached.etag;
+  const res = await fetch(path, { headers });
+  if (res.status === 304 && cached) return cached.data;
   if (!res.ok) throw new Error('دریافت اطلاعات ممکن نشد (' + res.status + ')');
-  return res.json();
+  const data = await res.json();
+  const etag = res.headers && res.headers.get ? res.headers.get('ETag') : null;
+  if (etag) _etagCache[path] = { etag, data };
+  return data;
 }
 // The features tab calls getJSON(); without this alias every panel swallowed
 // the ReferenceError in its catch block and showed "خوانده نشد" instead of data.
@@ -547,7 +558,81 @@ async function loadSymbol(sym) {
     if (isIntradayRange()) await loadIntraday(S.range);
     drawSymbolChart();
     renderTechnicalCharts(sym);
-  } catch (e) { $('symbol-chart-note').textContent = e.message; }
+    updateChartSummary();
+  } catch (e) {
+    $('symbol-chart-note').textContent = e.message;
+    const csEl = $('chart-summary');
+    if (csEl) csEl.textContent = '';
+  }
+}
+
+function chartTextSummary() {
+  // Screen-reader / print friendly one-liner for the canvas chart above:
+  // 30-session trend, latest RSI-14 band and the session change.
+  const d = S.detail;
+  if (!d) return '';
+  const bars = (d.candles || []).filter(b => Number.isFinite(b.px ?? b.close));
+  let text = '';
+  if (bars.length >= 2) {
+    const lastBar = bars[bars.length - 1];
+    const prevBar = bars[Math.max(0, bars.length - 31)];
+    const last = lastBar.px ?? lastBar.close;
+    const prev = prevBar.px ?? prevBar.close;
+    if (prev) {
+      const chg = (last / prev - 1) * 100;
+      const trend = chg > 1 ? 'روند ۳۰ جلسهٔ اخیر: صعودی' : chg < -1 ? 'روند ۳۰ جلسهٔ اخیر: نزولی' : 'روند ۳۰ جلسهٔ اخیر: خنثی';
+      text = trend + ' (' + pct(chg / 100) + ')';
+    }
+  }
+  const ind = (S.indicators && S.indicators.items) || [];
+  const rsi = ind.length ? ind[ind.length - 1].rsi14 : null;
+  if (Number.isFinite(rsi)) {
+    text += (text ? ' · ' : '') + 'RSI۱۴: ' + fa(Math.round(rsi)) +
+      (rsi >= 70 ? ' (ناحیهٔ اشباع خرید)' : rsi <= 30 ? ' (ناحیهٔ اشباع فروش)' : '');
+  }
+  const q = d.quote || {};
+  if (Number.isFinite(q.change_pct)) {
+    text += (text ? ' · ' : '') + 'تغییر جلسه: ' + pct(q.change_pct);
+  }
+  return text;
+}
+
+function updateChartSummary() {
+  const el = $('chart-summary');
+  if (!el) return;
+  el.textContent = chartTextSummary();
+}
+
+async function sendImpactFeedback(btn) {
+  try {
+    await postJson('/api/news/impacts/feedback', {
+      channel: btn.dataset.channel || '',
+      message_id: btn.dataset.messageId || '',
+      symbol: btn.dataset.symbol || '',
+      verdict: btn.dataset.feedback || '',
+    });
+    const wrap = btn.closest ? btn.closest('.impact-feedback') : null;
+    if (wrap) {
+      wrap.querySelectorAll('[data-feedback]').forEach(b => { b.disabled = true; });
+      const done = wrap.querySelector('.feedback-done');
+      if (done) done.textContent = 'بازخورد شما ثبت شد';
+    }
+  } catch (e) {
+    const wrap = btn.closest ? btn.closest('.impact-feedback') : null;
+    const done = wrap ? wrap.querySelector('.feedback-done') : null;
+    if (done) done.textContent = e.message;
+    else btn.title = e.message;
+  }
+}
+
+function impactFeedbackHtml(channel, messageId, symbol) {
+  if (!channel || !messageId || !symbol) return '';
+  return '<div class="impact-feedback"><span class="mut">این تحلیل اثر درست بود؟</span>' +
+    '<button type="button" class="badge neu" data-feedback="correct" data-channel="' + esc(channel) +
+    '" data-message-id="' + esc(messageId) + '" data-symbol="' + esc(symbol) + '">درست</button>' +
+    '<button type="button" class="badge neu" data-feedback="wrong" data-channel="' + esc(channel) +
+    '" data-message-id="' + esc(messageId) + '" data-symbol="' + esc(symbol) + '">نادرست</button>' +
+    '<span class="feedback-done mut"></span></div>';
 }
 
 function renderSymbolNews(d, host, note) {
@@ -575,6 +660,7 @@ function renderSymbolNews(d, host, note) {
             '</div>' +
             (n.impact_reason ? '<p>' + esc(n.impact_reason) + '</p>' : '') +
             (n.impact_analysis ? '<p class="mut">' + esc(n.impact_analysis) + '</p>' : '') +
+            impactFeedbackHtml(n.channel, n.message_id, d.symbol || '') +
             '</div>'
           : '';
         return '<div class="news-item"><div class="news-meta">' +
@@ -593,6 +679,8 @@ function renderSymbolNews(d, host, note) {
     : '<div class="empty">خبر مرتبطی برای این نماد ثبت نشده است.</div>';
   const sym = d.symbol || '';
   host.onclick = ev => {
+    const fb = ev.target.closest ? ev.target.closest('[data-feedback]') : null;
+    if (fb) { ev.stopPropagation(); sendImpactFeedback(fb); return; }
     const one = ev.target.closest('[data-analyze]');
     if (!one) return;
     ev.stopPropagation();

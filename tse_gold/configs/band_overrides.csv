@@ -1,2 +1,0 @@
-start_date,end_date,symbol,band_pct,note
-1900-01-01,,*,0.03,default; add one row for every period in which the regulator changed the band

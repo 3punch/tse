@@ -152,6 +152,7 @@ async function loadGlobalNews() {
       '</div>' +
       (x.reason ? '<p>' + esc(x.reason) + '</p>' : '') +
       (x.analysis ? '<p class="mut">' + esc(x.analysis) + '</p>' : '') +
+      impactFeedbackHtml(x.channel, x.message_id, x.symbol) +
       '</div>').join('');
     $('global-news').innerHTML = S.newsEvents.length
       ? S.newsEvents.map((e, i) => {
@@ -174,6 +175,8 @@ async function loadGlobalNews() {
         }).join('')
       : '<div class="empty">رویدادی استخراج نشده است</div>';
     $('global-news').onclick = ev => {
+      const fb = ev.target.closest ? ev.target.closest('[data-feedback]') : null;
+      if (fb) { ev.stopPropagation(); sendImpactFeedback(fb); return; }
       const one = ev.target.closest('[data-analyze]');
       if (one) {
         ev.stopPropagation();
@@ -940,6 +943,46 @@ async function addAlert() {
   } catch (e) { $('alerts-note').textContent = e.message; }
 }
 
+/* ---------------- system status panel ---------------- */
+function sysRow(label, ok, detail) {
+  const mark = ok === true ? '✓' : ok === false ? '✗' : '…';
+  const cls = ok === true ? 'up' : ok === false ? 'down' : 'mut';
+  return '<div class="sys-row"><span class="' + cls + '">' + mark + '</span><b>' +
+    esc(label) + '</b><span class="mut">' + esc(detail || '') + '</span></div>';
+}
+
+async function loadSystemStatus() {
+  const body = $('system-status-body');
+  if (!body) return;
+  try {
+    const s = await get('/api/system/status');
+    const dbSt = s.database || {}, fr = s.data_freshness || {};
+    const ol = s.ollama || {}, bk = s.backups || {}, cand = s.universe_candidates || {};
+    body.innerHTML =
+      sysRow('پایگاه داده', dbSt.ok,
+        'نماد ' + fa(dbSt.instruments ?? '—') + ' · پوشش روزانه ' + fa(dbSt.bars_daily ?? '—') + ' ردیف') +
+      sysRow('تازگی داده', fr.ok,
+        fr.ok ? ('جلسهٔ موردانتظار: ' + (fr.expected_session || '—')) : (fr.reason || 'دادهٔ امروز در دسترس نیست')) +
+      sysRow('استخراج خبر (Ollama)', ol.ok,
+        ol.ok ? 'متصل است' : 'در دسترس نیست؛ لایهٔ قواعد فارسی فعال است') +
+      sysRow('بکاپ runtime', bk.latest_at ? true : null,
+        bk.latest_at ? ('آخرین بکاپ: ' + String(bk.latest_at).slice(0, 16)) : 'هنوز بکاپی گرفته نشده است (دستور: make backup)') +
+      sysRow('صف بررسی نماد', null,
+        cand.count == null ? 'اطلاعاتی در دسترس نیست' : fa(cand.count) + ' نماد در صف گسترش یونیورس');
+    const note = $('system-status-note');
+    if (note) note.textContent = s.generated_at || '';
+  } catch (e) {
+    body.innerHTML = '<div class="err">' + esc(e.message) + '</div>';
+  }
+}
+
+function toggleSystemStatus() {
+  const panel = $('system-panel');
+  if (!panel) return;
+  panel.hidden = !panel.hidden;
+  if (!panel.hidden) loadSystemStatus();
+}
+
 /* ---------------- boot ---------------- */
 async function initAuth() {
   try {
@@ -1007,6 +1050,8 @@ function init() {
   $('export-analysis').addEventListener('click', exportAnalysis);
   $('export-codal').addEventListener('click', exportCodal);
   $('print-btn').addEventListener('click', printAll);
+  const sysBtn = $('system-status-btn');
+  if (sysBtn) sysBtn.addEventListener('click', toggleSystemStatus);
   $('logout-btn').addEventListener('click', logout);
   $('news-impact-toggle')?.addEventListener('click', async () => {
     const b = $('news-impact-toggle');

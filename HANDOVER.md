@@ -32,6 +32,8 @@ TSE_WEB_USER=karbar
 TSE_WEB_PASSWORD=<رمز-جدید>
 ```
 
+رمز عبور باید حداقل ۱۲ کاراکتر باشد؛ مقادیر کوتاه‌تر یا پیش‌فرض در استارتاپ رد می‌شوند.
+
 برای فعالسازی چندکاربره با دیتابیس مجزای `runtime_config/users.db` (مستندات کامل در `docs/MULTI_USER.md`):
 
 ```bash
@@ -50,6 +52,10 @@ docker compose restart web    # راهاندازی مجدد وب
 docker compose down           # توقف (دادهها میمانند)
 docker compose logs -f web    # مشاهدهٔ لاگ
 ```
+
+چهار سرویس بالا می‌آید: `web`، `collector` (جمع‌آوری قیمت جدا از وب)،
+`ollama` و `sandbox`. چک‌لیست سلامت سامانه در دکمهٔ «سامانه»ی داشبورد است و
+بکاپ کل وضعیت کاربر با `make backup` گرفته می‌شود.
 
 برای اجرای Ollama روی GPU (فقط NVIDIA):
 
@@ -92,8 +98,9 @@ PY
 
 ## ۶. شمارهٔ نسخه و ماژولهای فرانتاند
 
-فایلهای ثابت با `?v=20261226mvp98` و service worker با `tse-shell-v114` منتشر می شوند.
-کد فرانتاند به ۶ ماژول در `live/static/modules/` تفکیک شده و با دستور زیر به `live/static/app.js` باندل می شود:
+استامپ assetها (`?v=...` و نام cache در `sw.js`) از هش محتوای JS+CSS توسط
+`scripts/build_frontend.py` ساخته می شود و دستی bump نمی شود؛ `--check` آن در CI است.
+کد فرانتاند به ۷ ماژول در `live/static/modules/` تفکیک شده و با دستور زیر به `live/static/app.js` باندل می شود:
 
 ```bash
 python scripts/build_frontend.py
@@ -104,7 +111,7 @@ python scripts/build_frontend.py --check
 
 ## ۷. تستها
 
-آخرین اجرای کامل (شامل تستهای چندکاربره، قرارداد UI و تست اجرایی Node DOM): **بیش از ۱۲۷۰ تست پاس‌شده** با `pytest`.
+آخرین اجرای کامل (شامل تستهای چندکاربره، قرارداد UI و تست اجرایی Node DOM): **بیش از ۱۳۹۰ تست پاس‌شده** با `pytest`.
 پوشههای `reports/`، `docs/`، `scripts/` و فایلهای آزمایشی قدیمی جزو بستهٔ تحویل کارفرما نیستند.
 
 ---

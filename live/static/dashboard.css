@@ -745,3 +745,11 @@ tbody tr:hover { background: rgba(111,146,245,.055); }
     scroll-behavior: auto !important;
   }
 }
+
+/* 2026-12 review additions: chart text summary, impact feedback, sys panel */
+.chart-summary { margin: 8px 2px 0; font-size: 13px; color: var(--ink-2, #aeb9c6); }
+.impact-feedback { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+.impact-feedback button:disabled { opacity: .45; cursor: default; }
+.sys-row { display: flex; gap: 8px; align-items: baseline; padding: 6px 2px; border-top: 1px solid var(--line, #2a3441); font-size: 13px; }
+.sys-row:first-child { border-top: 0; }
+.system-panel { min-width: 320px; }

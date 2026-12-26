@@ -136,8 +136,9 @@ def _connect(path: Path | str | None = None) -> sqlite3.Connection:
 
 def hash_password(password: str) -> str:
     raw = str(password or "")
-    if len(raw) < 6 or len(raw) > 128:
-        raise UserError("رمز عبور باید بین ۶ تا ۱۲۸ کاراکتر باشد")
+    # Keep in sync with live/auth.py MIN_PASSWORD_LEN (raised 6 -> 12).
+    if len(raw) < 12 or len(raw) > 128:
+        raise UserError("رمز عبور باید بین ۱۲ تا ۱۲۸ کاراکتر باشد")
     salt = secrets.token_bytes(16)
     digest = hashlib.scrypt(raw.encode("utf-8"), salt=salt, n=16384, r=8, p=1)
     return f"scrypt${salt.hex()}${digest.hex()}"

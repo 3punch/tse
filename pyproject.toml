@@ -1,16 +1,55 @@
 [project]
 name = "tsegold"
 version = "0.1.0"
-description = "Gold-numeraire portfolio system for the Tehran Stock Exchange"
+description = "Gold-numeraire research CLI (src/tsegold) + همراه سرمایه live workbench (live/)"
 requires-python = ">=3.11"
+# Core dependencies = the web/workbench runtime. They mirror
+# requirements-web.txt exactly (the file the Docker image installs);
+# tests/test_dependency_pins.py fails if the two drift apart.
 dependencies = [
-    "numpy>=2.0",
+    "fastapi==0.162.0",
+    "uvicorn[standard]==0.54.0",
+    "requests==2.34.2",
+    "numpy==2.2.3",
+    "pandas==2.3.3",
+    "scipy==1.17.1",
+    "pyarrow==25.0.1",
+    "catboost==1.2.10",
+    "edge-tts==7.4.2",
     "pyyaml>=6.0",
-    "pydantic>=2.0",
-    "typer>=0.9",
-    "pytest>=8.0",
-    "tzdata>=2024.1",
     "jdatetime>=3.8",
+    "tzdata>=2024.1",
+]
+
+[project.optional-dependencies]
+# The workbench itself needs nothing beyond core.
+web = []
+# Optional research stack (mirrors requirements-research.txt). Never install
+# these in the web/runtime image.
+research = [
+    "scikit-learn==1.6.1",
+    "statsmodels==0.15.0",
+    "matplotlib==3.10.9",
+    "optuna==5.0.0",
+    "typer>=0.9",
+    "pydantic>=2.0",
+    "vectorbt==0.28.4",
+    "plotly>=4.12.0,<6.0.0",
+]
+# Everything needed to clone and run the test suite: core + dev tools +
+# the tsegold CLI deps. Deliberately excludes the heavy research extras
+# (optuna/vectorbt/statsmodels), which no test imports.
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.8",
+    "httpx>=0.28",
+    "pytest-cov>=5.0",
+    "typer>=0.9",
+    "pydantic>=2.0",
+]
+# Host-side data preparation only (see requirements-data.txt).
+data = [
+    "algotik-tse==1.8.1",
 ]
 
 [project.scripts]
@@ -34,6 +73,19 @@ markers = [
 line-length = 100
 target-version = "py311"
 
+[tool.ruff.lint]
+# E9/F63/F7/F82 (syntax/undefined names) were enforced in CI from the start;
+# F401 (unused imports) is now enforced on the product surface (live/,
+# tests/, src/tsegold) after the 2026-12 cleanup fixed all violations.
+select = ["E9", "F63", "F7", "F82", "F401"]
+
 [tool.ruff.lint.per-file-ignores]
 # typer's documented pattern is to call Option() in the signature
 "src/tsegold/cli.py" = ["B008"]
+# Legacy one-off research scripts (phases 4-16, trading experiments) keep
+# their historical imports; F401 there is tolerated until they are archived
+# out of tree. Product code under live/ is NOT exempt.
+"src/models/**" = ["F401"]
+"src/trading/**" = ["F401"]
+"src/trading_5m/**" = ["F401"]
+"src/data_processing/**" = ["F401"]

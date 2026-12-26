@@ -25,6 +25,7 @@ Pipeline
    - Unified dataset written to merged_stock_news_5m.parquet
 """
 
+import argparse
 import re
 import sys
 import json
@@ -1220,9 +1221,7 @@ def print_report(report: Dict[str, Any]) -> None:
     print("=" * 78 + "\n")
 
 
-def build_arg_parser() -> "argparse.ArgumentParser":
-    import argparse
-
+def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         description="Telegram news sentiment -> 5-minute TSE candle integration."
     )

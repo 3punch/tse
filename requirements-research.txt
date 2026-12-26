@@ -1,4 +1,5 @@
 # Optional research extras ONLY. Never install in the web/runtime image.
+# Preferred: pip install -e ".[research]" (pyproject.toml).
 # The project pins numpy==2.2.3 and pandas==2.3.3 in requirements.txt.
 # vectorbt 0.28.4 is the newest stable line compatible with those pins and
 # Python 3.11; vectorbt 1.2.2 requires numpy>=2.4.6 and pandas>=3.0.3.

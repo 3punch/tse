@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from live import db, history
+from live import history
 
 STATE: dict[str, Any] = {
     "running": False, "last_run": "", "last_error": "", "cycle_n": 0,

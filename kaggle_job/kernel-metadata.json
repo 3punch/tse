@@ -1,0 +1,12 @@
+{
+  "id": "YOUR_USERNAME/tse-news-impact-gpu-eval",
+  "title": "TSE news impact: larger model GPU evaluation",
+  "code_file": "news_impact_gpu_eval.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": ["YOUR_USERNAME/tse-news-eval"],
+  "keywords": ["persian", "finance", "llm", "ollama"]
+}

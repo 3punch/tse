@@ -1,0 +1,218 @@
+"""Push and run the TSE news-impact GPU evaluation notebook on Kaggle.
+
+Requires Kaggle CLI credentials (see https://www.kaggle.com/settings/api):
+  - ~/.kaggle/kaggle.json  (legacy {"username","key"}), OR
+  - ~/.kaggle/access_token / KAGGLE_API_TOKEN (new KGAT_ token), OR
+  - `kaggle auth login` (OAuth).
+
+Usage:
+    python scripts/kaggle_run.py --mode eval --model qwen3.5:14b
+    python scripts/kaggle_run.py --mode backlog --model qwen3.5:14b --import
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+JOB = ROOT / "kaggle_job"
+DATASET_SLUG = "tse-news-eval"
+KERNEL_SLUG = "tse-news-impact-gpu-eval"
+KAGGLE = [sys.executable, "-m", "kaggle"]
+
+
+def run(args: list[str], *, check: bool = True, quiet: bool = False) -> str:
+    res = subprocess.run(KAGGLE + args, capture_output=True, text=True, check=False)
+    if res.returncode and check:
+        raise RuntimeError(f"kaggle {' '.join(args)} failed:\n{res.stdout}\n{res.stderr}")
+    if not quiet:
+        print(res.stdout.strip())
+        if res.stderr.strip() and res.returncode:
+            print(res.stderr.strip(), file=sys.stderr)
+    return res.stdout.strip()
+
+
+def username() -> str:
+    env = os.environ.get("KAGGLE_USERNAME")
+    if env:
+        return env
+    legacy = Path.home() / ".kaggle" / "kaggle.json"
+    if legacy.exists():
+        try:
+            return json.loads(legacy.read_text(encoding="utf-8"))["username"]
+        except (OSError, ValueError, KeyError):
+            pass
+    # New KGAT_ token: infer the owner from any kernel returned by `list -m`.
+    out = run(["kernels", "list", "-m", "--format", "json", "--page-size", "1"], quiet=True)
+    try:
+        rows = json.loads(out)
+        if rows and isinstance(rows, list):
+            return str(rows[0].get("owner") or rows[0].get("username") or "")
+    except ValueError:
+        pass
+    raise RuntimeError("Cannot detect Kaggle username; set KAGGLE_USERNAME or use kaggle.json")
+
+
+def patch_notebook(mode: str, model: str, limit: int) -> None:
+    """Set MODE/MODEL/LIMIT in the notebook's first code cell before pushing."""
+    import re
+    nb_path = JOB / "news_impact_gpu_eval.ipynb"
+    nb = json.loads(nb_path.read_text(encoding="utf-8"))
+    src = "".join(nb["cells"][1]["source"])
+    src = re.sub(r"^MODE = .*$", f"MODE = '{mode}'", src, count=1, flags=re.M)
+    src = re.sub(r"^MODEL = .*$", f"MODEL = '{model}'", src, count=1, flags=re.M)
+    src = re.sub(r"^LIMIT = .*$", f"LIMIT = {int(limit)}", src, count=1, flags=re.M)
+    nb["cells"][1]["source"] = src.splitlines(keepends=True)
+    nb_path.write_text(json.dumps(nb, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def prepare_metadata(user: str, mode: str, model: str, limit: int) -> None:
+    patch_notebook(mode, model, limit)
+    dmeta = JOB / "dataset" / "dataset-metadata.json"
+    kmeta = JOB / "kernel-metadata.json"
+    ds = json.loads(dmeta.read_text(encoding="utf-8"))
+    ds["id"] = f"{user}/{DATASET_SLUG}"
+    dmeta.write_text(json.dumps(ds, ensure_ascii=False, indent=2), encoding="utf-8")
+    km = json.loads(kmeta.read_text(encoding="utf-8"))
+    km["id"] = f"{user}/{KERNEL_SLUG}"
+    km["dataset_sources"] = [f"{user}/{DATASET_SLUG}"]
+    kmeta.write_text(json.dumps(km, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # Backlog mode needs the pending headlines inside the dataset.
+    backlog = JOB / "dataset" / "backlog.json"
+    if mode == "backlog" and not backlog.exists():
+        import sqlite3
+        con = sqlite3.connect(str(ROOT / "runtime_db" / "paper.db"))
+        rows = con.execute(
+            "SELECT n.channel, n.message_id, n.text FROM news_raw n"
+            " WHERE (EXISTS (SELECT 1 FROM events e"
+            "   WHERE e.channel=n.channel AND e.message_id=n.message_id)"
+            "   OR EXISTS (SELECT 1 FROM news_symbols ns"
+            "   WHERE ns.channel=n.channel AND ns.message_id=n.message_id))"
+            " AND NOT EXISTS (SELECT 1 FROM news_impact_run r"
+            "   WHERE r.channel=n.channel AND r.message_id=n.message_id"
+            "   AND r.source IN ('model','lexicon'))"
+            " ORDER BY n.id DESC"
+        ).fetchall()
+        con.close()
+        payload = [{"channel": c, "message_id": m, "text": t} for c, m, t in rows]
+        backlog.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        ds["files"] = [{"name": "eval_headlines.json"}, {"name": "config.json"},
+                       {"name": "backlog.json"}]
+        dmeta.write_text(json.dumps(ds, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"Prepared backlog.json with {len(payload)} headlines")
+    elif mode != "backlog" and backlog.exists():
+        backlog.unlink()
+        ds["files"] = [{"name": "eval_headlines.json"}, {"name": "config.json"}]
+        dmeta.write_text(json.dumps(ds, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def push_dataset(user: str, *, exist_ok: bool) -> None:
+    slug = f"{user}/{DATASET_SLUG}"
+    cmd = ["datasets", "version", "-p", str(JOB / "dataset"), "-m", "refresh"] if exist_ok \
+        else ["datasets", "create", "-p", str(JOB / "dataset")]
+    try:
+        run(cmd)
+    except RuntimeError as exc:
+        if "already exists" in str(exc).lower():
+            run(["datasets", "version", "-p", str(JOB / "dataset"), "-m", "refresh"])
+        else:
+            raise
+
+
+def poll_kernel(slug: str, timeout: int = 11 * 3600) -> str:
+    start = time.time()
+    while time.time() - start < timeout:
+        status = run(["kernels", "status", slug], quiet=True).lower()
+        if any(s in status for s in ("complete", "error", "failed", "cancelled")):
+            print("Kernel status:", status)
+            return status
+        if "running" in status or "queued" in status:
+            print(f"[{int(time.time() - start)}s] {status}", flush=True)
+        time.sleep(60)
+    raise TimeoutError("Kernel did not finish within the timeout")
+
+
+def import_backlog(out_dir: Path, model: str) -> None:
+    preds_path = out_dir / "predictions.json"
+    if not preds_path.exists():
+        print("No predictions.json to import")
+        return
+    import sqlite3
+    preds = json.loads(preds_path.read_text(encoding="utf-8"))
+    src = "kaggle_" + model.replace(":", "_")
+    con = sqlite3.connect(str(ROOT / "runtime_db" / "paper.db"))
+    con.execute("CREATE TABLE IF NOT EXISTS news_impact ("
+                "channel TEXT, message_id TEXT, symbol TEXT, source TEXT,"
+                "direction TEXT, magnitude REAL, confidence REAL, reason TEXT,"
+                "analysis TEXT, model TEXT, created_at TEXT,"
+                "PRIMARY KEY (channel, message_id, symbol, source))")
+    con.execute("CREATE TABLE IF NOT EXISTS news_impact_run ("
+                "channel TEXT, message_id TEXT, source TEXT, analyzed_at TEXT,"
+                "n_impacts INTEGER, model TEXT,"
+                "PRIMARY KEY (channel, message_id, source))")
+    n = 0
+    backlog = JOB / "dataset" / "backlog.json"
+    by_mid = {}
+    if backlog.exists():
+        for r in json.loads(backlog.read_text(encoding="utf-8")):
+            by_mid[str(r["message_id"])] = r["channel"]
+    for key, impacts in preds.items():
+        channel = by_mid.get(str(key), "")
+        if not channel:
+            continue
+        con.execute("DELETE FROM news_impact WHERE channel=? AND message_id=? AND source=?",
+                    (channel, key, src))
+        for x in impacts:
+            con.execute("INSERT OR REPLACE INTO news_impact"
+                        " (channel,message_id,symbol,source,direction,magnitude,"
+                        " confidence,reason,analysis,model)"
+                        " VALUES (?,?,?,?,?,?,?,?,?,?)",
+                        (channel, key, x["symbol"], src, x["direction"],
+                         x.get("magnitude", 0.5), x.get("confidence", 0.5),
+                         x.get("reason", ""), x.get("analysis", ""), model))
+            n += 1
+        con.execute("INSERT OR REPLACE INTO news_impact_run"
+                    " (channel,message_id,source,n_impacts,model) VALUES (?,?,?,?,?)",
+                    (channel, key, src, len(impacts), model))
+    con.commit()
+    con.close()
+    print(f"Imported {n} impacts from {len(preds)} headlines with source={src}")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--mode", choices=("eval", "backlog"), default="eval")
+    ap.add_argument("--model", default="qwen3.5:14b")
+    ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--dataset-exists", action="store_true")
+    ap.add_argument("--import", dest="do_import", action="store_true",
+                    help="import backlog predictions into local news_impact")
+    ap.add_argument("--poll", action="store_true", help="wait for kernel completion")
+    args = ap.parse_args()
+
+    user = username()
+    prepare_metadata(user, args.mode, args.model, args.limit)
+    print(f"Kaggle user: {user}, mode: {args.mode}, model: {args.model}")
+    push_dataset(user, exist_ok=args.dataset_exists)
+    run(["kernels", "push", "-p", str(JOB), "--accelerator", "NvidiaTeslaT4"])
+    slug = f"{user}/{KERNEL_SLUG}"
+    print(f"Pushed {slug}")
+    if args.poll:
+        poll_kernel(slug)
+        out = ROOT / "kaggle_output"
+        out.mkdir(exist_ok=True)
+        run(["kernels", "output", slug, "-p", str(out)])
+        print("Outputs in", out)
+        if args.mode == "backlog" and args.do_import:
+            import_backlog(out, args.model)
+
+
+if __name__ == "__main__":
+    main()

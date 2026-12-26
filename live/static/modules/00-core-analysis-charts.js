@@ -103,6 +103,18 @@ const SHORT = { gold: 'طلا', equal_weight: 'سبد مساوی', momentum_top1
 const COLORS = { gold: '#e0a91b', equal_weight: '#8895a7', momentum_top1: '#6f92f5', h3_top1: '#42c6b0' };
 
 const _etagCache = {};
+// Browsers throw a bare TypeError ("Failed to fetch" / "NetworkError") when the
+// API process is down, blocked or dropped. Translate it once here so no panel
+// ever shows raw English browser text to a Persian-speaking user.
+function _netError(e) {
+  const msg = String((e && e.message) || e || '');
+  if (e instanceof TypeError || /Failed to fetch|NetworkError|Load failed|fetch failed/i.test(msg)) {
+    return Object.assign(
+      new Error('ارتباط با سرور برقرار نشد؛ مطمئن شوید سرویس وب در حال اجرا است، سپس دوباره تلاش کنید.'),
+      { network: true, cause: e });
+  }
+  return e;
+}
 async function get(path) {
   // Conditional GET: endpoints that send an ETag (e.g. /api/overview, polled
   // every few seconds) answer 304 when nothing changed and we reuse the
@@ -110,7 +122,9 @@ async function get(path) {
   const headers = { Accept: 'application/json' };
   const cached = _etagCache[path];
   if (cached && cached.etag) headers['If-None-Match'] = cached.etag;
-  const res = await fetch(path, { headers });
+  let res;
+  try { res = await fetch(path, { headers }); }
+  catch (e) { throw _netError(e); }
   if (res.status === 304 && cached) return cached.data;
   if (!res.ok) throw new Error('دریافت اطلاعات ممکن نشد (' + res.status + ')');
   const data = await res.json();
@@ -123,10 +137,13 @@ async function get(path) {
 const getJSON = get;
 
 async function postJson(path, body) {
-  const res = await fetch(path, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  let res;
+  try {
+    res = await fetch(path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch (e) { throw _netError(e); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const detail = data.detail || (data.errors || []).join(' · ') || res.statusText;

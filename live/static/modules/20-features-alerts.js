@@ -282,7 +282,7 @@ async function featSaveRules() {
     if (!res.ok) throw new Error(d.detail || 'خطا');
     await loadAlertKinds();
   } catch (e) {
-    $('alert-results').innerHTML = '<p class="note">ذخیره نشد: ' + featEsc(e.message) + '</p>';
+    $('alert-results').innerHTML = '<p class="note">ذخیره نشد: ' + featEsc(_netError(e).message) + '</p>';
   }
 }
 
@@ -530,7 +530,7 @@ async function loadFeatureView() {
         if (d.text) window.tseSpeak(d.text);
       } catch (e) {
         const tr = document.getElementById('briefing-transcript');
-        if (tr) { tr.textContent = e.message || 'خطا در آماده سازی صدا'; tr.hidden = false; }
+        if (tr) { tr.textContent = _netError(e).message || 'خطا در آماده سازی صدا'; tr.hidden = false; }
       } finally {
         bb.disabled = false;
         if (!window.tseIsSpeaking()) bb.textContent = oldLabel;

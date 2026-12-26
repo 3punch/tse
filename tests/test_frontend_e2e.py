@@ -200,3 +200,66 @@ vm.runInContext(appJs, ctx);
     assert res.returncode == 0, res.stdout + "\n" + res.stderr
     out = json.loads(res.stdout.strip().splitlines()[-1])
     assert out["ok"] is True and out["fetchedCount"] >= 8
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_network_failure_shows_persian_message_not_failed_to_fetch():
+    """A down API must never leak the browser's raw 'Failed to fetch' text."""
+    js_path = ROOT / "live" / "static" / "app.js"
+    script = r"""
+const fs = require('fs');
+const vm = require('vm');
+const appJs = fs.readFileSync(process.argv[1], 'utf8');
+function makeEl() {
+  return {
+    value: '', innerHTML: '', textContent: '', style: {}, hidden: false,
+    disabled: false, checked: false, dataset: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    setAttribute() {}, getAttribute: () => null, addEventListener() {},
+    querySelectorAll: () => [], querySelector: () => null,
+    closest: () => null, focus() {}, appendChild() {}, remove() {},
+  };
+}
+const els = new Map();
+const ctx = {
+  window: {}, document: {
+    documentElement: { dataset: {}, setAttribute() {}, style: {} },
+    body: { appendChild() {}, classList: { add() {}, remove() {}, toggle() {} } },
+    getElementById: id => { if (!els.has(id)) els.set(id, makeEl()); return els.get(id); },
+    querySelectorAll: () => [],
+    querySelector: () => null,
+    addEventListener() {},
+  },
+  localStorage: { getItem: () => null, setItem() {} },
+  navigator: {}, URLSearchParams, encodeURIComponent,
+  setTimeout: () => 1, clearTimeout: () => {}, setInterval: () => 1, clearInterval: () => {},
+  fetch: async () => { throw new TypeError('Failed to fetch'); },
+  console, Number, String, Array, Object, Math, JSON, Date, Promise, Error, Map, Set, RegExp,
+};
+ctx.window = ctx;
+vm.createContext(ctx);
+vm.runInContext(appJs, ctx);
+(async () => {
+  const errors = [];
+  for (const fn of [
+    () => ctx.get('/api/overview'),
+    () => ctx.postJson('/api/profile', {}),
+  ]) {
+    try { await fn(); errors.push('NO_ERROR'); }
+    catch (e) { errors.push(String(e.message)); }
+  }
+  await ctx.loadSystemStatus();
+  console.log(JSON.stringify({ errors, body: ctx.document.getElementById('system-status-body').innerHTML }));
+})().catch(err => { console.error(err); process.exit(1); });
+"""
+    res = subprocess.run(
+        ["node", "-e", script, str(js_path)],
+        capture_output=True, text=True, check=False,
+    )
+    assert res.returncode == 0, res.stdout + "\n" + res.stderr
+    out = json.loads(res.stdout.strip().splitlines()[-1])
+    for msg in out["errors"]:
+        assert "Failed to fetch" not in msg
+        assert "ارتباط با سرور برقرار نشد" in msg
+    assert "Failed to fetch" not in out["body"]
+    assert "ارتباط با سرور برقرار نشد" in out["body"]

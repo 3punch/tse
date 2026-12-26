@@ -88,7 +88,7 @@ async function studioCompile() {
   } catch (e) {
     STUDIO.preview = null;
     if (box) box.innerHTML = '';
-    studioMsg(e.message || 'تبدیل انجام نشد.');
+    studioMsg(_netError(e).message || 'تبدیل انجام نشد.');
   }
 }
 
@@ -109,7 +109,7 @@ async function studioSave() {
     studioMsg('ذخیره شد. از این به بعد در پنل خبردار می شوی.');
     await studioLoad();
     await studioPoll();
-  } catch (e) { studioMsg(e.message || 'ذخیره نشد.'); }
+  } catch (e) { studioMsg(_netError(e).message || 'ذخیره نشد.'); }
 }
 
 async function studioTest(id) {
@@ -117,7 +117,7 @@ async function studioTest(id) {
   try {
     const d = await postJson('/api/alert-studio/rules/' + encodeURIComponent(id) + '/test', {});
     studioMsg(d.would_fire ? 'الان شرط برقرار است؛ اگر ارزیابی بعدی اجرا شود اطلاع می دهد.' : 'الان شرط برقرار نیست.');
-  } catch (e) { studioMsg(e.message || 'تست انجام نشد.'); }
+  } catch (e) { studioMsg(_netError(e).message || 'تست انجام نشد.'); }
 }
 
 async function studioToggle(id, enabled) {
@@ -128,7 +128,7 @@ async function studioToggle(id, enabled) {
     });
     if (!res.ok) throw new Error((await res.json()).detail || 'خطا');
     await studioLoad();
-  } catch (e) { studioMsg(e.message || 'تغییر انجام نشد.'); }
+  } catch (e) { studioMsg(_netError(e).message || 'تغییر انجام نشد.'); }
 }
 
 async function studioDelete(id) {
@@ -136,7 +136,7 @@ async function studioDelete(id) {
     const res = await fetch('/api/alert-studio/rules/' + encodeURIComponent(id), { method: 'DELETE' });
     if (!res.ok) throw new Error((await res.json()).detail || 'خطا');
     await studioLoad();
-  } catch (e) { studioMsg(e.message || 'حذف انجام نشد.'); }
+  } catch (e) { studioMsg(_netError(e).message || 'حذف انجام نشد.'); }
 }
 
 function notifRender() {

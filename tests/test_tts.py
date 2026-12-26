@@ -133,7 +133,11 @@ def test_voice_ui_controls_and_csp_allow_blob_audio():
                    "id=\"voice-alerts-toggle\"", "id=\"voice-alerts-test\"",
                    "id=\"briefing-speak-btn\"", "tts-voice-select"):
         assert marker in html
-    assert "20261226mvp98" in html
+    # Asset stamps are content hashes (scripts/build_frontend.py): present
+    # and consistent is the contract, not one particular release string.
+    import re
+    stamps = set(re.findall(r"\?v=([A-Za-z0-9]+)", html))
+    assert len(stamps) == 1, f"asset stamps diverged: {stamps}"
 
     bundled = (ROOT / "live" / "static" / "app.js").read_text(encoding="utf-8")
     assert "window.tseSpeak" in bundled and "/api/tts/briefing-text" in bundled

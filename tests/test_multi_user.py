@@ -23,7 +23,7 @@ def test_registration_validation_and_duplicate_rejection(multi_client):
     assert c.get("/api/auth/status").json()["allow_register"] is True
 
     # Invalid username
-    r_bad_u = c.post("/api/auth/register", json={"username": "a!", "password": "password123"})
+    r_bad_u = c.post("/api/auth/register", json={"username": "a!", "password": "password123456"})
     assert r_bad_u.status_code == 422
 
     # Short password
@@ -31,19 +31,19 @@ def test_registration_validation_and_duplicate_rejection(multi_client):
     assert r_bad_p.status_code == 422
 
     # Success
-    r_ok = c.post("/api/auth/register", json={"username": "Alice", "password": "secret123"})
+    r_ok = c.post("/api/auth/register", json={"username": "Alice", "password": "secret12345678"})
     assert r_ok.status_code == 200
     assert r_ok.json()["username"] == "alice"
     assert auth.COOKIE in r_ok.cookies
 
     # Duplicate rejected
     c2 = multi_client()
-    r_dup = c2.post("/api/auth/register", json={"username": "alice", "password": "other123"})
+    r_dup = c2.post("/api/auth/register", json={"username": "alice", "password": "other1234567"})
     assert r_dup.status_code == 422
 
     # Login works with normalized username, fails with wrong password
     assert c2.post("/api/auth/login", json={"username": "alice", "password": "wrong"}).status_code == 401
-    r_login = c2.post("/api/auth/login", json={"username": "ALICE", "password": "secret123"})
+    r_login = c2.post("/api/auth/login", json={"username": "ALICE", "password": "secret12345678"})
     assert r_login.status_code == 200
     assert r_login.json()["user_id"] == r_ok.json()["user_id"]
 
@@ -54,15 +54,15 @@ def test_register_blocked_when_disabled(tmp_path, monkeypatch):
     monkeypatch.setattr(auth, "MULTI_USER", False)
     monkeypatch.setattr(auth, "ALLOW_REGISTER", False)
     c = TestClient(api.app)
-    assert c.post("/api/auth/register", json={"username": "bob", "password": "secret123"}).status_code == 403
+    assert c.post("/api/auth/register", json={"username": "bob", "password": "secret12345678"}).status_code == 403
 
 
 def test_strict_per_user_isolation_across_journal_notes_studio_and_profile(multi_client):
     alice = multi_client()
     bob = multi_client()
 
-    ra = alice.post("/api/auth/register", json={"username": "alice", "password": "alicepass"})
-    rb = bob.post("/api/auth/register", json={"username": "bob", "password": "bobpass"})
+    ra = alice.post("/api/auth/register", json={"username": "alice", "password": "alicepass123"})
+    rb = bob.post("/api/auth/register", json={"username": "bob", "password": "bobpass12345"})
     alice.cookies.update(ra.cookies)
     bob.cookies.update(rb.cookies)
 

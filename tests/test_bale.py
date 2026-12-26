@@ -125,8 +125,8 @@ def test_multi_user_isolation_for_bale(tmp_path, monkeypatch):
     monkeypatch.setenv("BALE_BOT_TOKEN", "123:test")
     sp = tmp_path / "bale.json"
     udb = tmp_path / "users.db"
-    u1 = user_store.create_user("reza", "pass1234", path=udb)["id"]
-    u2 = user_store.create_user("sara", "pass1234", path=udb)["id"]
+    u1 = user_store.create_user("reza", "pass12345678", path=udb)["id"]
+    u2 = user_store.create_user("sara", "pass12345678", path=udb)["id"]
 
     l1 = bale.create_link(u1, state_path=sp)
     client, sent = _make_client([{

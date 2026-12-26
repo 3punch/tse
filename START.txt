@@ -1,9 +1,11 @@
 همراه سرمایه — بستهٔ تحویل
 
-۱) cp .env.example .env  سپس TSE_WEB_PASSWORD را عوض کنید.
+۱) cp .env.example .env  سپس TSE_WEB_PASSWORD را عوض کنید (حداقل ۱۲ کاراکتر).
 ۲) docker compose up -d --build
 ۳) http://localhost:8000
 
 تب تحلیل من: فهرست خنثی نمادها بدون امتیاز یا رتبه.
+دکمهٔ «سامانه» در بالای داشبورد: پایگاه‌داده، تازگی داده، Ollama و بکاپ.
+بکاپ: make backup
 تب نمودارها: نمادهای بورسی + طلای ۱۸ عیار/دلار نمایشی + معرفی و خبر.
 جزئیات: HANDOVER.md   |   راهنما: README.md

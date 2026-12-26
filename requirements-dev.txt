@@ -1,4 +1,6 @@
 # Everything needed to clone the repo and run `pytest tests/ -q`.
+# Preferred: pip install -e ".[dev]" (pyproject.toml). Kept for
+# environments that only consume requirements files.
 # No catboost / torch / optuna: the web app honestly falls back to momentum.
 -r requirements-web.txt
 

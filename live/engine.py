@@ -19,6 +19,8 @@ credential in this project and none should be added.
 from __future__ import annotations
 
 import json
+import logging
+import os
 import threading
 import time
 from datetime import datetime
@@ -26,6 +28,8 @@ from datetime import datetime
 from live import broker, db, events, llm_agent, runtime, safety, scorer
 from live.config import HORIZON, POLL_SECONDS, UNIVERSE
 from live.sources import tsetmc
+
+log = logging.getLogger(__name__)
 
 _lock = threading.Lock()
 # News inference is network-bound and can take minutes; it must never run under
@@ -50,6 +54,10 @@ _state = {"last_cycle": None, "cycle_n": 0, "last_error": None, "running": False
           "news_tick": None}
 
 NEWS_EVERY = 600          # seconds between news refreshes (10 min)
+# Set TSE_ENGINE_COLLECT=0 when the standalone collector service
+# (live/collector.py, docker-compose `collector`) owns quote writes;
+# the cycle then scores/decides from the DB the collector filled.
+COLLECT_IN_CYCLE = os.environ.get("TSE_ENGINE_COLLECT", "1") == "1"
 EVENTS_PER_CYCLE = 80     # bound the LLM work inside one cycle
 NEWS_BUDGET_S = 240       # hard wall-clock ceiling for the whole news tick
 
@@ -326,11 +334,10 @@ def cycle(verbose: bool = True, llm_client=None, at=None) -> dict:
     news = _news_after_trading()
     result["news"] = news
     if verbose:
-        print(f"[{_state['last_cycle']}] cycle {_state['cycle_n']} "
-              f"scorer={result.get('scorer')} "
-              f"entered={len(result['entered'])} exited={len(result['exited'])} "
-              f"rejected={result['rejected']} news={news.get('fetched')}"
-              f"/{news.get('events')} ({time.time() - t0:.1f}s)")
+        log.info("cycle %s scorer=%s entered=%s exited=%s rejected=%s news=%s/%s (%.1fs)",
+                 _state["cycle_n"], result.get("scorer"), len(result["entered"]),
+                 len(result["exited"]), result["rejected"], news.get("fetched"),
+                 news.get("events"), time.time() - t0)
     return result
 
 
@@ -362,29 +369,34 @@ def _cycle_trading(llm_client=None, at=None) -> dict:
             "news_backend": cfg["news_backend"],
         }
 
-        # 1. prices
-        with db.connect() as con:
-            cache = {r["symbol"]: r["ins_code"]
-                     for r in con.execute("SELECT symbol, ins_code FROM instruments")}
-        rows = tsetmc.snapshot(UNIVERSE, ins_codes=cache)
-        ok = [r for r in rows if "error" not in r]
-        with db.session() as con:
-            for r in ok:
-                con.execute(
-                    "INSERT INTO instruments (ins_code, symbol, name, last_seen) "
-                    "VALUES (?,?,?,datetime('now','localtime')) "
-                    "ON CONFLICT(ins_code) DO UPDATE SET last_seen=excluded.last_seen",
-                    (r["ins_code"], r["symbol"], r.get("name")))
-                con.execute(
-                    "INSERT OR IGNORE INTO quotes (ins_code,d_even,h_even,open,high,low,"
-                    "close,last,ref,volume,value,trade_count,state) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (r["ins_code"], int(r["d_even"] or 0), int(r["h_even"] or 0),
-                     r["open"], r["high"], r["low"], r["close"], r["last"], r["ref"],
-                     r["volume"], r["value"], r["trade_count"], r["state"]))
-            con.execute("INSERT INTO collect_log (started_at,elapsed_s,n_ok,n_err) "
-                        "VALUES (datetime('now','localtime'),?,?,?)",
-                        (round(time.time() - t0, 2), len(ok), len(rows) - len(ok)))
+        # 1. prices — collected in-cycle unless an external collector
+        #    service owns quote writes (TSE_ENGINE_COLLECT=0).
+        if COLLECT_IN_CYCLE:
+            with db.connect() as con:
+                cache = {r["symbol"]: r["ins_code"]
+                         for r in con.execute("SELECT symbol, ins_code FROM instruments")}
+            rows = tsetmc.snapshot(UNIVERSE, ins_codes=cache)
+            ok = [r for r in rows if "error" not in r]
+            with db.session() as con:
+                for r in ok:
+                    con.execute(
+                        "INSERT INTO instruments (ins_code, symbol, name, last_seen) "
+                        "VALUES (?,?,?,datetime('now','localtime')) "
+                        "ON CONFLICT(ins_code) DO UPDATE SET last_seen=excluded.last_seen",
+                        (r["ins_code"], r["symbol"], r.get("name")))
+                    con.execute(
+                        "INSERT OR IGNORE INTO quotes (ins_code,d_even,h_even,open,high,low,"
+                        "close,last,ref,volume,value,trade_count,state) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (r["ins_code"], int(r["d_even"] or 0), int(r["h_even"] or 0),
+                         r["open"], r["high"], r["low"], r["close"], r["last"], r["ref"],
+                         r["volume"], r["value"], r["trade_count"], r["state"]))
+                con.execute("INSERT INTO collect_log (started_at,elapsed_s,n_ok,n_err) "
+                            "VALUES (datetime('now','localtime'),?,?,?)",
+                            (round(time.time() - t0, 2), len(ok), len(rows) - len(ok)))
+
+        else:
+            result["quotes_source"] = "external_collector"
 
         # 2. freshness gate — never score or decide on yesterday's data.
         with db.connect() as con:
@@ -548,7 +560,7 @@ def loop(stop: threading.Event | None = None, seconds: int = POLL_SECONDS) -> No
             cycle()
         except Exception as e:                                    # noqa: BLE001
             _state["last_error"] = f"{type(e).__name__}: {e}"
-            print(f"  cycle failed: {_state['last_error']}")
+            log.warning("cycle failed: %s", _state["last_error"])
         for _ in range(seconds):
             if stop and stop.is_set():
                 break

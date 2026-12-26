@@ -19,6 +19,9 @@ from datetime import datetime
 from live import db
 from live.config import POLL_SECONDS, UNIVERSE
 from live.sources import tsetmc
+import logging
+
+log = logging.getLogger(__name__)
 
 
 def _ins_code(con, symbol: str) -> str | None:
@@ -43,7 +46,7 @@ def collect_once(verbose: bool = True) -> tuple[int, int]:
             if "error" in r:
                 err += 1
                 if verbose:
-                    print(f"  {sym:10s} ERROR {r['error'][:60]}")
+                    log.warning(f"  {sym:10s} ERROR {r['error'][:60]}")
                 continue
             con.execute(
                 "INSERT INTO instruments (ins_code, symbol, name, last_seen) "
@@ -66,7 +69,7 @@ def collect_once(verbose: bool = True) -> tuple[int, int]:
             except Exception as e:                                # noqa: BLE001
                 err += 1
                 if verbose:
-                    print(f"  {sym:10s} DB ERROR {type(e).__name__}: {e}")
+                    log.warning(f"  {sym:10s} DB ERROR {type(e).__name__}: {e}")
         con.execute(
             # started_at is passed explicitly: the table was created before the
             # localtime fix, so its stored DEFAULT is still UTC and would write
@@ -77,7 +80,7 @@ def collect_once(verbose: bool = True) -> tuple[int, int]:
             (round(time.time() - t0, 2), ok, err),
         )
     if verbose:
-        print(f"  {ok} quotes stored, {err} errors, {time.time() - t0:.1f}s")
+        log.info(f"  {ok} quotes stored, {err} errors, {time.time() - t0:.1f}s")
     return ok, err
 
 
@@ -143,6 +146,8 @@ def main() -> None:
     ap.add_argument("--status", action="store_true", help="print table counts")
     args = ap.parse_args()
 
+    from live.logging_setup import configure as _logcfg
+    _logcfg()
     db.init()
 
     if args.status:
@@ -161,11 +166,11 @@ def main() -> None:
     print("ctrl-c to stop\n")
     while True:
         stamp = datetime.now().strftime("%H:%M:%S")
-        print(f"[{stamp}] collecting")
+        log.info(f"[{stamp}] collecting")
         try:
             collect_once()
         except Exception as e:                                    # noqa: BLE001
-            print(f"  cycle failed: {type(e).__name__}: {e}")
+            log.warning(f"  cycle failed: {type(e).__name__}: {e}")
         time.sleep(POLL_SECONDS)
 
 

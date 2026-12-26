@@ -69,8 +69,14 @@ trades.csv
 gitlab_upload/
 kickthebuddy/
 ktb_clone/
+# Historical duplicate checkouts live in git history (pre-2026-12 cleanup);
+# the canonical trees are src/tsegold (research CLI) and live/ (product).
 tse_gold/
+phase2-audit/
 tse-research-git-backup/
+
+# ---- generated single-file docs (scripts/build_all_documentation.py) ----
+ALL_DOCUMENTATION.html
 
 # ---- large binary firmware ----
 *.bin
@@ -147,12 +153,10 @@ final_5min/.git/
 
 # GitHub mirror: lightweight derived research outputs are part of the record.
 !runs/**/*.parquet
-!tse_gold/data/**/*.parquet
 
 # GitHub mirror: include small derived datasets omitted by the broad parquet rule.
 !data/interim/*.parquet
 !data/raw/tgju/*.parquet
-!merged_stock_news_5m.parquet
 
 # ---- handover workspace: never commit secrets, DB backups, or generated artifacts ----
 runtime_config/session_secret

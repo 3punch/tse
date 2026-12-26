@@ -9,7 +9,7 @@ import pytest
 
 from fastapi.testclient import TestClient
 
-from live import api, auth, db
+from live import api, db
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -33,7 +33,13 @@ def test_mvp_branding_and_four_tabs():
     assert 'id="lab-editor"' in sandbox and 'id="lab-run"' in sandbox
     assert "همراه سرمایه" in html
     assert api.app.title.startswith("همراه سرمایه")
-    assert "v=20261226mvp98" in html
+    # Asset stamps are content hashes derived by scripts/build_frontend.py;
+    # they must be present, identical everywhere and match the SW cache name.
+    stamps = set(re.findall(r"\?v=([A-Za-z0-9]+)", html))
+    assert len(stamps) == 1, f"asset stamps diverged: {stamps}"
+    stamp = stamps.pop()
+    sw = (ROOT / "live" / "static" / "sw.js").read_text(encoding="utf-8")
+    assert f"tse-shell-{stamp}" in sw
 
 
 def test_mvp_visual_controls_live_in_analysis():

@@ -35,6 +35,9 @@ import pandas as pd
 from live import db
 from live.config import INS_CODES, NEW_SYMBOLS, ROOT
 from live.sources import tsetmc
+import logging
+
+log = logging.getLogger(__name__)
 
 PANEL = ROOT / "data" / "processed" / "panel_v2.parquet"
 
@@ -88,7 +91,7 @@ def backfill(force: bool = False, verbose: bool = True, *,
 
         if not force and not missing:
             if verbose:
-                print(f"bars_daily complete: {before:,} rows; nothing to do")
+                log.info(f"bars_daily complete: {before:,} rows; nothing to do")
             return {"ok": True, "skipped": True, "rows_before": before,
                     "rows_after": before, "missing": 0}
 
@@ -130,11 +133,11 @@ def backfill(force: bool = False, verbose: bool = True, *,
            "missing_after": remaining, "date_range": list(rng),
            "sessions": sessions, "instruments": instruments}
     if verbose:
-        print(f"panel {len(panel):,} rows | missing {len(missing):,} | "
+        log.info(f"panel {len(panel):,} rows | missing {len(missing):,} | "
               f"inserted {out['inserted']:,} | bars_daily {after:,} rows, "
               f"{sessions:,} sessions ({rng[0]} .. {rng[1]})")
         if remaining:
-            print(f"  WARNING: {remaining:,} pairs still missing")
+            log.warning(f"  WARNING: {remaining:,} pairs still missing")
     return out
 
 
@@ -180,7 +183,7 @@ def backfill_watch(verbose: bool = True, *, db_path: Path | str | None = None,
     out = {"ok": True, "symbols": symbols_done, "inserted": inserted,
            "expected_symbols": len(NEW_SYMBOLS)}
     if verbose:
-        print(f"watch backfill: {len(symbols_done)}/{len(NEW_SYMBOLS)} symbols, "
+        log.info(f"watch backfill: {len(symbols_done)}/{len(NEW_SYMBOLS)} symbols, "
               f"{inserted:,} new daily bars")
     return out
 
@@ -278,14 +281,16 @@ def refresh_recent(days: int = 60, verbose: bool = True, *,
            "bars_written": inserted, "today_bars": today,
            "latest_session": latest, "days": days}
     if verbose:
-        print(f"refresh: {updated}/{len(instruments)} symbols, "
+        log.info(f"refresh: {updated}/{len(instruments)} symbols, "
               f"{inserted:,} bars written, {today} same-day bars, latest {latest}")
         if failed:
-            print("  failed: " + ", ".join(failed[:8]))
+            log.warning("  failed: " + ", ".join(failed[:8]))
     return out
 
 
 if __name__ == "__main__":
+    from live.logging_setup import configure as _logcfg
+    _logcfg()
     ap = argparse.ArgumentParser()
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--refresh", action="store_true",

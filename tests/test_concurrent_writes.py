@@ -28,7 +28,7 @@ def user(tmp_path, monkeypatch):
     monkeypatch.setattr(auth, "ALLOW_REGISTER", True)
     monkeypatch.setattr(auth, "_SECRET", b"concurrent-writes-secret")
     c = TestClient(api.app)
-    r = c.post("/api/auth/register", json={"username": "writer", "password": "secret123"})
+    r = c.post("/api/auth/register", json={"username": "writer", "password": "secret12345678"})
     assert r.status_code == 200
     return c
 

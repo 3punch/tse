@@ -30,7 +30,7 @@
 ```bash
 # 1) تنظیم رمز ورود (یک بار)
 cp .env.example .env
-# فایل .env را باز کنید و TSE_WEB_PASSWORD را عوض کنید
+# فایل .env را باز کنید و TSE_WEB_PASSWORD را عوض کنید (حداقل ۱۲ کاراکتر)
 
 # 2) اجرا
 docker compose up -d
@@ -40,13 +40,14 @@ docker compose up -d
 # نام کاربری و رمز همان چیزی است که در .env گذاشتید
 ```
 
-سه سرویس بالا میآیند:
+چهار سرویس بالا میآیند:
 
 | سرویس | نقش |
 |---|---|
 | `web` | رابط کاربری و API |
 | `ollama` | استخراج رویداد از خبرها (مدل محلی `qwen3.5:4b`) |
 | `sandbox` | اجرای ایزولهٔ اسکریپت — در نسخهٔ MVP از رابط مخفی است |
+| `collector` | جمع‌آوری قیمت از TSETMC و نوشتن در دیتابیس (جدا از پروسس وب) |
 
 اگر مدل Ollama روی ماشین میزبان نصب نباشد، استخراج خبر به لایهٔ قاعده ای فارسی
 سازگار می شود و وقفهای رخ نمیدهد.
@@ -136,6 +137,22 @@ docker compose down               # توقف
 ```bash
 curl http://localhost:8000/api/health
 ```
+
+چک‌لیست کامل سامانه (پایگاه‌داده، تازگی داده، اتصال Ollama، بکاپ و صف گسترش
+یونیورس) در دکمهٔ «سامانه» بالای داشبورد و در `GET /api/system/status` است.
+
+بکاپ گرفتن از همهٔ وضعیت کاربر (`runtime_db` و `runtime_config`):
+
+```bash
+make backup        # یا: python scripts/backup_runtime.py
+```
+
+بازیابی: فایل `backups/tse-backup-*.zip` را روی `runtime_db/` و
+`runtime_config/` باز کنید (manifest داخل زیپ quick-check هر دیتابیس را دارد)،
+بعد `docker compose restart web collector`.
+
+سطح لاگ هر دو پروسس وب و کالکتور با `TSE_LOG_LEVEL` (پیش‌فرض INFO) در `.env`
+تنظیم می‌شود.
 
 ---
 

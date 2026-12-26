@@ -18,8 +18,9 @@ def _parse(path: Path) -> ast.Module:
 
 
 def test_phase16_validator_and_scratch_helper_parse() -> None:
+    # The one-off root scratch helper (check_shetaran.py) was removed in the
+    # 2026-12 repo cleanup; the phase16 validator itself must still parse.
     _parse(ROOT / "src/models/phase16_validate.py")
-    _parse(ROOT / "check_shetaran.py")
 
 
 def test_phase16_thresholds_remain_explicit_and_conservative() -> None:

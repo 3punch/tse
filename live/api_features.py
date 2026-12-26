@@ -41,7 +41,7 @@ from live import bars as bars_mod
 from live import features_ta as ft
 from live import screener as screener_mod
 from live import user_store
-from live.config import BARS_DIR, ROOT, UNIVERSE, product_universe
+from live.config import BARS_DIR, ROOT, product_universe
 
 router = APIRouter()
 
@@ -1372,7 +1372,6 @@ def api_capital_actions(symbol: str | None = None, limit: int = 200):
 @router.get("/api/capital-actions/{symbol}")
 def api_capital_actions_symbol(symbol: str, limit: int = 50):
     """One symbol's history, plus whether its series is comparable over time."""
-    from live import capital_actions as ca
     from live import journal as jmod
 
     sym = _require_symbol(symbol)

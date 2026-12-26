@@ -32,6 +32,9 @@ import os
 from pathlib import Path
 
 from live import db
+import logging
+
+log = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parent.parent
 SESSION = ROOT / ".telegram.session"
@@ -115,10 +118,10 @@ async def fetch(channels: list[str], limit: int = 50, verbose: bool = True) -> i
                             "VALUES (?,?,?,?,?)", rows)
                         stored += con.total_changes - before
                 if verbose:
-                    print(f"  {ch:18s} {len(rows):3d} messages")
+                    log.info(f"  {ch:18s} {len(rows):3d} messages")
             except Exception as e:                                # noqa: BLE001
                 if verbose:
-                    print(f"  {ch:18s} FAIL {type(e).__name__}: {str(e)[:50]}")
+                    log.warning(f"  {ch:18s} FAIL {type(e).__name__}: {str(e)[:50]}")
     finally:
         await client.disconnect()
     return stored
@@ -131,15 +134,17 @@ def status() -> None:
         per = con.execute(
             "SELECT channel, COUNT(*) c FROM news_raw GROUP BY channel "
             "ORDER BY c DESC LIMIT 5").fetchall()
-    print(f"  news_raw rows : {n}")
-    print(f"  latest post   : {last}")
+    log.info(f"  news_raw rows : {n}")
+    log.info(f"  latest post   : {last}")
     if per:
-        print("  by channel    :", ", ".join(f"{r['channel']}={r['c']}" for r in per))
-    print(f"  credentials   : {'yes' if have_credentials() else 'NO — see module docstring'}")
-    print(f"  session file  : {'exists' if SESSION.exists() else 'not created yet'}")
+        log.info("  by channel    :", ", ".join(f"{r['channel']}={r['c']}" for r in per))
+    log.info(f"  credentials   : {'yes' if have_credentials() else 'NO — see module docstring'}")
+    log.info(f"  session file  : {'exists' if SESSION.exists() else 'not created yet'}")
 
 
 def main() -> None:
+    from live.logging_setup import configure as _logcfg
+    _logcfg()
     ap = argparse.ArgumentParser(description="Telegram news ingestion")
     ap.add_argument("--check", action="store_true", help="report state, do not connect")
     ap.add_argument("--fetch", type=int, metavar="N", help="fetch N messages per channel")

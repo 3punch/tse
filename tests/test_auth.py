@@ -12,7 +12,7 @@ from live import api, auth
 def auth_on(monkeypatch):
     monkeypatch.setattr(auth, "ENABLED", True)
     monkeypatch.setattr(auth, "USERNAME", "karbar")
-    monkeypatch.setattr(auth, "PASSWORD", "secret")
+    monkeypatch.setattr(auth, "PASSWORD", "secret12345678")
     monkeypatch.setattr(auth, "_SECRET", b"test-secret")
     return TestClient(api.app)
 
@@ -36,7 +36,7 @@ def test_login_logout_and_tamper(auth_on):
     assert bad.status_code == 401
 
     ok = auth_on.post("/api/auth/login",
-                      json={"username": "karbar", "password": "secret"})
+                      json={"username": "karbar", "password": "secret12345678"})
     assert ok.status_code == 200
     assert auth.COOKIE in ok.cookies
     auth_on.cookies.update(ok.cookies)

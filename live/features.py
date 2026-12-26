@@ -30,6 +30,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import logging
+
+log = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -140,7 +143,7 @@ def _daily_history(symbols: list[str]) -> dict[str, pd.DataFrame]:
         try:
             _write_daily_cache(out, sigs)
         except Exception as exc:                                  # noqa: BLE001
-            print(f"[features] daily cache not written "
+            log.info(f"[features] daily cache not written "
                   f"({type(exc).__name__}); continuing without it", flush=True)
         return out
 
@@ -282,7 +285,7 @@ def build(verbose: bool = False, include_live: bool = True,
     allf = _all_features(include_live, as_of=as_of)
     latest = allf.groupby("symbol").tail(1)
     if verbose:
-        print(f"features for {len(latest)} symbols, session "
+        log.info(f"features for {len(latest)} symbols, session "
               f"{latest['session_date'].max().date()}")
     return latest.reset_index(drop=True)
 
@@ -313,9 +316,9 @@ def verify() -> None:
         ref = hist[hist["session_date"] == target].set_index("symbol")
         mine = mine_all[mine_all["session_date"] == target].set_index("symbol")
         common = sorted(set(ref.index) & set(mine.index))
-        print(f"\nsession {pd.Timestamp(target).date()}  symbols {len(common)}")
+        log.info(f"\nsession {pd.Timestamp(target).date()}  symbols {len(common)}")
         if not common:
-            print("  FAIL: no overlapping symbols")
+            log.warning("  FAIL: no overlapping symbols")
             continue
         bad = []
         for f in FEATURES:
@@ -325,13 +328,15 @@ def verify() -> None:
                 bad.append((f, float(np.nanmax(np.abs(a - b)))))
         if bad:
             for f, d in bad:
-                print(f"  MISMATCH {f:20s} max abs diff {d:.3e}")
+                log.info(f"  MISMATCH {f:20s} max abs diff {d:.3e}")
         else:
-            print(f"  PASS  all {len(FEATURES)} features match "
+            log.info(f"  PASS  all {len(FEATURES)} features match "
                   f"(rtol 1e-5, atol 1e-9)")
 
 
 def main() -> None:
+    from live.logging_setup import configure as _logcfg
+    _logcfg()
     ap = argparse.ArgumentParser()
     ap.add_argument("--verify", action="store_true")
     ap.add_argument("--show", action="store_true")

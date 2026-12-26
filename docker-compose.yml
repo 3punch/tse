@@ -38,6 +38,11 @@ services:
       # writable runtime mount so h3 does not silently degrade to momentum.
       TSE_FEATURE_CACHE_DIR: /app/runtime/cache
       SANDBOX_TIMEOUT_S: "${SANDBOX_TIMEOUT_S:-10}"
+      TSE_LOG_LEVEL: "${TSE_LOG_LEVEL:-INFO}"
+      # The dedicated `collector` service below owns quote writes; the web
+      # process only scores/decides/news. Set TSE_ENGINE_COLLECT=1 (and stop
+      # the collector) to return to the old embedded collection.
+      TSE_ENGINE_COLLECT: "${TSE_ENGINE_COLLECT:-0}"
       BALE_BOT_TOKEN: "${BALE_BOT_TOKEN:-}"
       BALE_BOT_USERNAME: "${BALE_BOT_USERNAME:-}"
       TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}"
@@ -68,7 +73,6 @@ services:
       - ./scripts:/app/scripts:ro
       - ./docs:/app/docs:ro
       - ./README.md:/app/README.md:ro
-      - ./ALL_DOCUMENTATION.html:/app/ALL_DOCUMENTATION.html:ro
     networks:
       - frontend
       - egress
@@ -83,6 +87,32 @@ services:
       timeout: 10s
       retries: 5
       start_period: 90s
+    restart: unless-stopped
+
+  # Quote collector: polls TSETMC and writes quotes/collect_log to the
+  # shared SQLite book. Split out of the web process (2026-12) so a slow or
+  # crashing exchange scrape can no longer stall the API; the engine's
+  # freshness gate still refuses to decide on stale data. Egress only.
+  collector:
+    build:
+      context: .
+      target: web
+    image: tse-workbench:latest
+    command: ["python", "-m", "live.collector"]
+    environment:
+      TSE_DB_PATH: /app/runtime/paper.db
+      TSE_LOG_LEVEL: "${TSE_LOG_LEVEL:-INFO}"
+    volumes:
+      - ./runtime_db:/app/runtime
+      - ./live:/app/live:ro
+    networks:
+      - egress
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sqlite3,sys; from datetime import datetime; c=sqlite3.connect('file:/app/runtime/paper.db?mode=ro',uri=True); r=c.execute('SELECT started_at FROM collect_log ORDER BY id DESC LIMIT 1').fetchone(); sys.exit(0 if r and (datetime.now()-datetime.fromisoformat(r[0])).total_seconds()<600 else 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
     restart: unless-stopped
 
   ollama:

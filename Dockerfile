@@ -2,12 +2,16 @@
 # Data, models, paper.db and user settings are NEVER copied into the image;
 # they are bind-mounted so the image stays small and state survives restarts.
 
-FROM python:3.13-slim AS base
+# Pinned patch version for reproducible builds; bump deliberately (the
+# research numbers were produced on 3.11/3.13 with the pins below).
+FROM python:3.13.5-slim AS base
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app:/app/src
 WORKDIR /app
 
+# requirements-web.txt is the image lockfile; pyproject.toml [project]
+# dependencies mirror it and tests/test_dependency_pins.py guards drift.
 COPY requirements-web.txt ./
 RUN pip install --no-cache-dir -r requirements-web.txt
 

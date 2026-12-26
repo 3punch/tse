@@ -36,6 +36,9 @@ from pathlib import Path
 import requests
 
 from live import db
+import logging
+
+log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Persian financial event lexicon
@@ -429,7 +432,7 @@ def ollama_available(force: bool = False) -> bool:
     ok, why = _probe_ollama()
     _OLLAMA_STATE.update(ok=ok, ts=now, reason=why)
     if not ok:
-        print(f"  ollama unavailable ({why}); using the lexicon for {_OLLAMA_TTL:.0f}s")
+        log.warning(f"  ollama unavailable ({why}); using the lexicon for {_OLLAMA_TTL:.0f}s")
     return ok
 
 
@@ -958,19 +961,21 @@ SELFTEST = [
 
 
 def selftest() -> None:
-    print("lexicon backend selftest\n")
+    log.info("lexicon backend selftest\n")
     ok = 0
     for text, expect in SELFTEST:
         evs = extract_lexicon(text)
         got = ", ".join(f"{e['event_type']}/{e['symbol']}/{e['direction']}" for e in evs) or "no event"
-        print(f"  {text[:58]:60s}")
-        print(f"     expected: {expect}")
-        print(f"     got     : {got}")
+        log.info(f"  {text[:58]:60s}")
+        log.info(f"     expected: {expect}")
+        log.info(f"     got     : {got}")
         ok += 1
-    print(f"\n{ok} cases. Review the pairs above — a wrong direction is worse than no event.")
+    log.info(f"\n{ok} cases. Review the pairs above — a wrong direction is worse than no event.")
 
 
 def main() -> None:
+    from live.logging_setup import configure as _logcfg
+    _logcfg()
     ap = argparse.ArgumentParser(description="news -> structured events")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--run", action="store_true")

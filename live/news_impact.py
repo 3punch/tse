@@ -25,6 +25,9 @@ from pathlib import Path
 from typing import Any
 
 from live import db
+import logging
+
+log = logging.getLogger(__name__)
 
 RUN_SOURCE = "model"
 SOURCE_LEXICON = "lexicon"
@@ -51,6 +54,18 @@ DDL = (
     )""",
     """CREATE INDEX IF NOT EXISTS ix_news_impact_symbol
        ON news_impact(symbol, direction)""",
+    """CREATE TABLE IF NOT EXISTS news_impact_feedback (
+        channel     TEXT NOT NULL,
+        message_id  TEXT NOT NULL,
+        symbol      TEXT NOT NULL,
+        user_id     TEXT NOT NULL,
+        verdict     TEXT NOT NULL,   -- 'correct' | 'wrong'
+        note        TEXT NOT NULL DEFAULT '',
+        created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        PRIMARY KEY (channel, message_id, symbol, user_id)
+    )""",
+    """CREATE INDEX IF NOT EXISTS ix_news_impact_feedback_target
+       ON news_impact_feedback(channel, message_id, symbol)""",
     """CREATE TABLE IF NOT EXISTS news_impact_run (
         channel     TEXT NOT NULL,
         message_id  TEXT NOT NULL,
@@ -336,7 +351,7 @@ def analyze(*, client=None, limit: int | None = None, batch_size: int = 4,
         if not available:
             fallback_mode = True
             if verbose:
-                print("  ollama unavailable; using deterministic lexicon fallback",
+                log.warning("  ollama unavailable; using deterministic lexicon fallback",
                       flush=True)
         else:
             client = _ollama_client
@@ -459,7 +474,7 @@ def analyze(*, client=None, limit: int | None = None, batch_size: int = 4,
                 time.sleep(0.5 * (2 ** attempt))
         out["analyzed"] += written
         if verbose:
-            print(f"  analysed {out['analyzed']}/{len(rows)} headlines, "
+            log.info(f"  analysed {out['analyzed']}/{len(rows)} headlines, "
                   f"{out['impacts']} impacts", flush=True)
     return out
 
@@ -602,3 +617,43 @@ def analyze_one(*, channel: str, message_id: str, client=None,
         finally:
             if con is not None:
                 con.close()
+
+
+FEEDBACK_VERDICTS = ("correct", "wrong")
+
+
+def record_feedback(con, *, channel: str, message_id: str, symbol: str,
+                    verdict: str, user_id: str, note: str = "") -> dict:
+    """Store one user's verdict on a stored impact and return tallies.
+
+    Feedback is display-quality data only: it never feeds the trading
+    engine and never rewrites the stored analysis. One row per
+    (headline, symbol, user); re-submitting replaces the previous verdict.
+    The caller owns the transaction (use ``db.session()``).
+    """
+    if verdict not in FEEDBACK_VERDICTS:
+        raise ValueError("verdict must be 'correct' or 'wrong'")
+    init(con)
+    exists = con.execute(
+        "SELECT 1 FROM news_impact WHERE channel=? AND message_id=? AND symbol=?",
+        (channel, message_id, symbol)).fetchone()
+    if exists is None:
+        raise ValueError("no stored impact for this headline and symbol")
+    con.execute(
+        "INSERT INTO news_impact_feedback"
+        " (channel, message_id, symbol, user_id, verdict, note)"
+        " VALUES (?,?,?,?,?,?)"
+        " ON CONFLICT(channel, message_id, symbol, user_id) DO UPDATE SET"
+        " verdict=excluded.verdict, note=excluded.note,"
+        " created_at=datetime('now','localtime')",
+        (channel, message_id, symbol, str(user_id), verdict,
+         str(note or "")[:500]))
+    counts = {"correct": 0, "wrong": 0}
+    for row in con.execute(
+            "SELECT verdict, COUNT(*) FROM news_impact_feedback"
+            " WHERE channel=? AND message_id=? AND symbol=?"
+            " GROUP BY verdict", (channel, message_id, symbol)):
+        if row[0] in counts:
+            counts[row[0]] = int(row[1])
+    return {"ok": True, "channel": channel, "message_id": message_id,
+            "symbol": symbol, "verdict": verdict, "counts": counts}

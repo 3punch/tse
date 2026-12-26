@@ -128,8 +128,8 @@ def test_multi_user_and_bale_telegram_independence(tmp_path, monkeypatch):
     tg_sp = tmp_path / "telegram.json"
     bale_sp = tmp_path / "bale.json"
     udb = tmp_path / "users.db"
-    u1 = user_store.create_user("reza", "pass1234", path=udb)["id"]
-    u2 = user_store.create_user("sara", "pass1234", path=udb)["id"]
+    u1 = user_store.create_user("reza", "pass12345678", path=udb)["id"]
+    u2 = user_store.create_user("sara", "pass12345678", path=udb)["id"]
 
     # User 1 connects Telegram; User 2 connects Bale — blobs stay strictly separate.
     l_tg = telegram.create_link(u1, state_path=tg_sp)

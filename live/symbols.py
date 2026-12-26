@@ -28,12 +28,13 @@ Also fixes a wrong alias in `events.SYMBOL_ALIASES`: میدکو was mapped to
 from __future__ import annotations
 
 import argparse
-import re
 import sqlite3
 import time
 
 from live import db, events as E
-from live.config import UNIVERSE
+import logging
+
+log = logging.getLogger(__name__)
 
 # Unambiguous multi-word company names. These are safe on a bare match.
 COMPANY: dict[str, list[str]] = {
@@ -193,11 +194,11 @@ def rebuild(verbose: bool = True) -> dict:
            "links": n_links, "symbols_covered": by_symbol,
            "strict_links": strict, "by_source": by_source}
     if verbose:
-        print(f"news_raw {len(news):,} headlines | linked {n_headlines:,} "
+        log.info(f"news_raw {len(news):,} headlines | linked {n_headlines:,} "
               f"({n_headlines / max(1, len(news)):.1%}) | {n_links:,} links "
               f"| strict (>=0.55) {strict:,}")
         for k, v in sorted(by_source.items()):
-            print(f"  {k:<16}{v:>6}")
+            log.info(f"  {k:<16}{v:>6}")
     return out
 
 
@@ -326,7 +327,7 @@ def clean_deterministic_links(verbose: bool = True) -> dict:
                 removed += 1
     out = {"checked": len(rows), "removed": removed}
     if verbose:
-        print(f"checked {out['checked']} legacy links, removed {removed}")
+        log.info(f"checked {out['checked']} legacy links, removed {removed}")
     return out
 
 
@@ -351,7 +352,7 @@ def relink_llm(limit: int | None = None, batch_size: int = 8,
         if available:
             break
         if verbose:
-            print(f"  ollama probe failed ({E._OLLAMA_STATE.get('reason', '')}), "
+            log.warning(f"  ollama probe failed ({E._OLLAMA_STATE.get('reason', '')}), "
                   f"retry {attempt + 1}/4")
         time.sleep(10 * (attempt + 1))
     if not available:
@@ -482,16 +483,18 @@ def relink_llm(limit: int | None = None, batch_size: int = 8,
                 if "locked" not in str(exc).lower() or attempt == 2:
                     raise
                 if verbose:
-                    print(f"  database locked, retry {attempt + 1}/3")
+                    log.info(f"  database locked, retry {attempt + 1}/3")
                 time.sleep(5 * (attempt + 1))
         out["relinked"] += changed
         if verbose:
-            print(f"  relinked {out['relinked']}/{min(start + batch, len(rows))} "
+            log.info(f"  relinked {out['relinked']}/{min(start + batch, len(rows))} "
                   f"headlines, {out['links']} links")
     return out
 
 
 if __name__ == "__main__":
+    from live.logging_setup import configure as _logcfg
+    _logcfg()
     ap = argparse.ArgumentParser()
     ap.add_argument("--clean-links", action="store_true",
                     help="remove legacy links rejected by the new guards")

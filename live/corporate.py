@@ -8,7 +8,7 @@ derived ratio, and the raw row. Nothing here changes scores or places orders.
 from __future__ import annotations
 
 import json
-from datetime import date, datetime
+from datetime import datetime
 
 from live import bourse, db
 from live.config import INS_CODES, UNIVERSE

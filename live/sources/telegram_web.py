@@ -36,6 +36,9 @@ import time
 import requests
 
 from live import db
+import logging
+
+log = logging.getLogger(__name__)
 
 HEADERS = {
     "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -214,10 +217,10 @@ def fetch_detailed(channels: list[str] | None = None,
             if rec["status"] in SUCCESS_STATUSES:
                 extra = (f"  ({rec['path']})" if rec["path"] == "rsshub"
                          else "")
-                print(f"  {ch:18s} {rec['items']:3d} posts,"
+                log.info(f"  {ch:18s} {rec['items']:3d} posts,"
                       f" {rec['new']:3d} new{extra}")
             else:
-                print(f"  {ch:18s} FAIL {rec['status']}:"
+                log.warning(f"  {ch:18s} FAIL {rec['status']}:"
                       f" {str(rec['error'])[:50]}")
     return {"new": total, "sources": sources}
 
@@ -229,21 +232,23 @@ def fetch(channels: list[str] | None = None, verbose: bool = True) -> int:
 
 def check() -> None:
     db.init()
-    print("channel reachability (t.me/s preview)")
+    log.info("channel reachability (t.me/s preview)")
     for group, chans in CHANNELS.items():
         for ch in chans:
             try:
                 rows = fetch_web(ch)
                 latest = max((r["posted_at"] or "" for r in rows), default="")
-                print(f"  {ch:18s} {group:8s} {len(rows):3d} posts  latest {latest[:16]}")
+                log.info(f"  {ch:18s} {group:8s} {len(rows):3d} posts  latest {latest[:16]}")
             except Exception as e:                                # noqa: BLE001
-                print(f"  {ch:18s} {group:8s} FAIL {type(e).__name__}")
+                log.warning(f"  {ch:18s} {group:8s} FAIL {type(e).__name__}")
     with db.connect() as con:
         n = con.execute("SELECT COUNT(*) FROM news_raw").fetchone()[0]
-        print(f"\n  news_raw rows: {n}")
+        log.info(f"\n  news_raw rows: {n}")
 
 
 def main() -> None:
+    from live.logging_setup import configure as _logcfg
+    _logcfg()
     ap = argparse.ArgumentParser(description="Telegram via public web preview")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--fetch", action="store_true")

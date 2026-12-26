@@ -99,8 +99,8 @@ def test_time_machine_replay_challenge_and_isolation(tmp_path):
     _seed_5m_parquet(bdir, "فولاد", days=2)
     db_path = _seed_db(tmp_path)
     udb = tmp_path / "users.db"
-    u1 = user_store.create_user("uone", "pass1234", path=udb)["id"]
-    u2 = user_store.create_user("utwo", "pass1234", path=udb)["id"]
+    u1 = user_store.create_user("uone", "pass12345678", path=udb)["id"]
+    u2 = user_store.create_user("utwo", "pass12345678", path=udb)["id"]
 
     sess = time_machine.start_session(
         u1, challenge=True, bars_dir=bdir, db_path=db_path, users_db_path=udb, rng_seed=7)
@@ -390,8 +390,8 @@ def test_premortem_user_isolation_and_retention_pruning(tmp_path, monkeypatch):
     # 3. Pre-mortem user isolation (reads only caller's journal & is read-only)
     udb = tmp_path / "users.db"
     monkeypatch.setattr(user_store, "USERS_DB_PATH", udb)
-    u1 = user_store.create_user("alice", "pass1234", path=udb)
-    u2 = user_store.create_user("bob", "pass1234", path=udb)
+    u1 = user_store.create_user("alice", "pass12345678", path=udb)
+    u2 = user_store.create_user("bob", "pass12345678", path=udb)
     monkeypatch.setattr(auth, "ENABLED", True)
     monkeypatch.setattr(auth, "MULTI_USER", True)
     monkeypatch.setattr(AF, "_jrn_load", lambda uid: {

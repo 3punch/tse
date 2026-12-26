@@ -394,6 +394,7 @@
   }
 
   /* ---- 10. Safe Data Copilot (text + browser speech) ---- */
+  let _lastCopilotAnswer = '';
   async function _askCopilot(qOverride) {
     const input = $('copilot-input');
     const q = qOverride || (input && input.value) || '';
@@ -413,6 +414,13 @@
       }
       box.innerHTML = '<div class="studio-preview"><p>' + esc(d.answer) + '</p>' + tbl +
         '<p class="note">منبع: ' + esc((d.sources || []).join(' · ')) + '</p></div>';
+      _lastCopilotAnswer = String(d.answer || '');
+      const sb = $('copilot-speak-btn');
+      if (sb) sb.disabled = !_lastCopilotAnswer.trim();
+      const auto = $('copilot-autospeak');
+      if (auto && auto.checked && _lastCopilotAnswer.trim() && window.tseSpeak) {
+        window.tseSpeak(_lastCopilotAnswer);
+      }
     } catch (e) {
       box.innerHTML = '<p class="note">' + esc(e.message || 'خطا') + '</p>';
     }
@@ -462,6 +470,15 @@
   on('debate-run-btn', 'click', _runDebate);
 
   on('copilot-ask-btn', 'click', () => _askCopilot());
+  on('copilot-speak-btn', 'click', () => {
+    if (!window.tseSpeak) return;
+    if (window.tseIsSpeaking && window.tseIsSpeaking()) window.tseStop();
+    else if (_lastCopilotAnswer) window.tseSpeak(_lastCopilotAnswer);
+  });
+  if (window.tseSubscribe) window.tseSubscribe(speaking => {
+    const b = $('copilot-speak-btn');
+    if (b) b.textContent = speaking ? 'توقف صدا' : 'پخش پاسخ';
+  });
   document.querySelectorAll('[data-copilot-q]').forEach(b =>
     b.addEventListener('click', () => _askCopilot(b.getAttribute('data-copilot-q'))));
 

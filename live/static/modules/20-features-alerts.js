@@ -367,3 +367,175 @@ async function loadFeatureView() {
   on('alert-eval', 'click', featEvaluate);
 })();
 
+/* ======================================================================
+   Persian voice player (server neural TTS with browser speechSynthesis fallback)
+   ====================================================================== */
+(function ttsWire() {
+  const LS_VOICE = 'tse_tts_voice';
+  const LS_ALERTS = 'tse_voice_alerts';
+  const st = { queue: [], playing: false, audio: null, url: null, gen: 0, currentText: '' };
+  const _subs = [];
+
+  window.tseSubscribe = function (fn) { if (typeof fn === 'function') _subs.push(fn); };
+  function emit() {
+    _subs.forEach(fn => { try { fn(st.playing); } catch (e) { /* listener isolation */ } });
+  }
+  function currentVoice() {
+    const v = localStorage.getItem(LS_VOICE);
+    return v === 'farid' ? 'farid' : 'dilara';
+  }
+  function syncVoiceSelects() {
+    const v = currentVoice();
+    document.querySelectorAll('.tts-voice-select').forEach(el => { el.value = v; });
+  }
+  function cleanupAudio() {
+    if (st.audio) {
+      st.audio.onended = null;
+      st.audio.onerror = null;
+      try { st.audio.pause(); } catch (e) { /* ignore */ }
+      st.audio = null;
+    }
+    if (st.url) {
+      try { URL.revokeObjectURL(st.url); } catch (e) { /* ignore */ }
+      st.url = null;
+    }
+  }
+  function finishStep(gen) {
+    if (gen !== st.gen) return;
+    cleanupAudio();
+    if (st.queue.length) _next(gen);
+    else { st.playing = false; st.currentText = ''; emit(); }
+  }
+
+  function _browserSpeak(text, done) {
+    if (!('speechSynthesis' in window)) { done(); return; }
+    let finished = false;
+    const timer = setTimeout(() => { if (!finished) { finished = true; done(); } },
+      Math.min(60000, Math.max(4000, text.length * 220)));
+    const once = () => { if (!finished) { finished = true; clearTimeout(timer); done(); } };
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'fa-IR';
+      u.rate = 0.95;
+      const vs = window.speechSynthesis.getVoices() || [];
+      const fa = vs.find(v => v.lang && v.lang.toLowerCase().indexOf('fa') === 0);
+      if (fa) u.voice = fa;
+      u.onend = once;
+      u.onerror = once;
+      window.speechSynthesis.speak(u);
+    } catch (e) { once(); }
+  }
+
+  async function _next(gen) {
+    const item = st.queue.shift();
+    if (!item) { st.playing = false; st.currentText = ''; emit(); return; }
+    st.currentText = item.text;
+    st.playing = true;
+    emit();
+    const done = () => finishStep(gen);
+    try {
+      const r = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ text: item.text, voice: currentVoice() }),
+      });
+      if (gen !== st.gen) return;
+      if (r.ok) {
+        const blob = await r.blob();
+        if (gen !== st.gen) return;
+        st.url = URL.createObjectURL(blob);
+        const a = new Audio(st.url);
+        st.audio = a;
+        a.onended = done;
+        a.onerror = () => { cleanupAudio(); if (gen === st.gen) _browserSpeak(item.text, done); };
+        await a.play().catch(() => { cleanupAudio(); if (gen === st.gen) _browserSpeak(item.text, done); });
+        return;
+      }
+    } catch (e) { /* network/server unavailable: use browser voice below */ }
+    if (gen === st.gen) _browserSpeak(item.text, done);
+  }
+
+  window.tseSpeak = function (text, opts) {
+    const t = String(text || '').trim();
+    if (!t) return;
+    const alertMode = !!(opts && opts.alert);
+    if (!alertMode) window.tseStop();
+    // Avoid speaking the exact same alert twice while it is queued or playing.
+    if (st.currentText === t || st.queue.some(q => q.text === t)) return;
+    if (st.queue.length >= 5) st.queue.shift();
+    st.queue.push({ text: t });
+    if (!st.playing) { st.playing = true; _next(st.gen); }
+  };
+
+  window.tseStop = function () {
+    st.gen += 1;
+    st.queue = [];
+    st.playing = false;
+    st.currentText = '';
+    cleanupAudio();
+    if ('speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+    }
+    emit();
+  };
+  window.tseIsSpeaking = function () { return st.playing; };
+  window.tseVoiceAlertsEnabled = function () { return localStorage.getItem(LS_ALERTS) === '1'; };
+
+  function syncAlertsBtn() {
+    const b = document.getElementById('voice-alerts-toggle');
+    if (!b) return;
+    const on = window.tseVoiceAlertsEnabled();
+    b.textContent = on ? 'هشدار صوتی: روشن' : 'هشدار صوتی: خاموش';
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
+  syncVoiceSelects();
+  syncAlertsBtn();
+  document.querySelectorAll('.tts-voice-select').forEach(el => {
+    el.addEventListener('change', () => {
+      localStorage.setItem(LS_VOICE, el.value === 'farid' ? 'farid' : 'dilara');
+      syncVoiceSelects();
+    });
+  });
+  const vb = document.getElementById('voice-alerts-toggle');
+  if (vb) vb.addEventListener('click', () => {
+    const next = !window.tseVoiceAlertsEnabled();
+    localStorage.setItem(LS_ALERTS, next ? '1' : '0');
+    syncAlertsBtn();
+    if (!next) window.tseStop();
+  });
+  const tb = document.getElementById('voice-alerts-test');
+  if (tb) tb.addEventListener('click', () => {
+    window.tseSpeak('تست هشدار صوتی. قیمت فولاد به محدودهٔ هدف شما رسید و هشدار برای شما ثبت شد.');
+  });
+
+  const bb = document.getElementById('briefing-speak-btn');
+  if (bb) {
+    window.tseSubscribe(speaking => {
+      bb.textContent = speaking ? 'توقف پخش' : 'پخش خلاصه صوتی';
+    });
+    bb.addEventListener('click', async () => {
+      if (window.tseIsSpeaking()) { window.tseStop(); return; }
+      const oldLabel = bb.textContent;
+      bb.disabled = true;
+      bb.textContent = 'در حال آماده سازی…';
+      try {
+        const r = await fetch('/api/tts/briefing-text', { credentials: 'same-origin' });
+        if (!r.ok) throw new Error('خلاصهٔ صوتی فعلاً در دسترس نیست.');
+        const d = await r.json();
+        const tr = document.getElementById('briefing-transcript');
+        if (tr) { tr.textContent = d.text || ''; tr.hidden = !d.text; }
+        if (d.text) window.tseSpeak(d.text);
+      } catch (e) {
+        const tr = document.getElementById('briefing-transcript');
+        if (tr) { tr.textContent = e.message || 'خطا در آماده سازی صدا'; tr.hidden = false; }
+      } finally {
+        bb.disabled = false;
+        if (!window.tseIsSpeaking()) bb.textContent = oldLabel;
+      }
+    });
+  }
+})();
+

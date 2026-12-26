@@ -2619,11 +2619,184 @@ async function loadFeatureView() {
 })();
 
 /* ======================================================================
+   Persian voice player (server neural TTS with browser speechSynthesis fallback)
+   ====================================================================== */
+(function ttsWire() {
+  const LS_VOICE = 'tse_tts_voice';
+  const LS_ALERTS = 'tse_voice_alerts';
+  const st = { queue: [], playing: false, audio: null, url: null, gen: 0, currentText: '' };
+  const _subs = [];
+
+  window.tseSubscribe = function (fn) { if (typeof fn === 'function') _subs.push(fn); };
+  function emit() {
+    _subs.forEach(fn => { try { fn(st.playing); } catch (e) { /* listener isolation */ } });
+  }
+  function currentVoice() {
+    const v = localStorage.getItem(LS_VOICE);
+    return v === 'farid' ? 'farid' : 'dilara';
+  }
+  function syncVoiceSelects() {
+    const v = currentVoice();
+    document.querySelectorAll('.tts-voice-select').forEach(el => { el.value = v; });
+  }
+  function cleanupAudio() {
+    if (st.audio) {
+      st.audio.onended = null;
+      st.audio.onerror = null;
+      try { st.audio.pause(); } catch (e) { /* ignore */ }
+      st.audio = null;
+    }
+    if (st.url) {
+      try { URL.revokeObjectURL(st.url); } catch (e) { /* ignore */ }
+      st.url = null;
+    }
+  }
+  function finishStep(gen) {
+    if (gen !== st.gen) return;
+    cleanupAudio();
+    if (st.queue.length) _next(gen);
+    else { st.playing = false; st.currentText = ''; emit(); }
+  }
+
+  function _browserSpeak(text, done) {
+    if (!('speechSynthesis' in window)) { done(); return; }
+    let finished = false;
+    const timer = setTimeout(() => { if (!finished) { finished = true; done(); } },
+      Math.min(60000, Math.max(4000, text.length * 220)));
+    const once = () => { if (!finished) { finished = true; clearTimeout(timer); done(); } };
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'fa-IR';
+      u.rate = 0.95;
+      const vs = window.speechSynthesis.getVoices() || [];
+      const fa = vs.find(v => v.lang && v.lang.toLowerCase().indexOf('fa') === 0);
+      if (fa) u.voice = fa;
+      u.onend = once;
+      u.onerror = once;
+      window.speechSynthesis.speak(u);
+    } catch (e) { once(); }
+  }
+
+  async function _next(gen) {
+    const item = st.queue.shift();
+    if (!item) { st.playing = false; st.currentText = ''; emit(); return; }
+    st.currentText = item.text;
+    st.playing = true;
+    emit();
+    const done = () => finishStep(gen);
+    try {
+      const r = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ text: item.text, voice: currentVoice() }),
+      });
+      if (gen !== st.gen) return;
+      if (r.ok) {
+        const blob = await r.blob();
+        if (gen !== st.gen) return;
+        st.url = URL.createObjectURL(blob);
+        const a = new Audio(st.url);
+        st.audio = a;
+        a.onended = done;
+        a.onerror = () => { cleanupAudio(); if (gen === st.gen) _browserSpeak(item.text, done); };
+        await a.play().catch(() => { cleanupAudio(); if (gen === st.gen) _browserSpeak(item.text, done); });
+        return;
+      }
+    } catch (e) { /* network/server unavailable: use browser voice below */ }
+    if (gen === st.gen) _browserSpeak(item.text, done);
+  }
+
+  window.tseSpeak = function (text, opts) {
+    const t = String(text || '').trim();
+    if (!t) return;
+    const alertMode = !!(opts && opts.alert);
+    if (!alertMode) window.tseStop();
+    // Avoid speaking the exact same alert twice while it is queued or playing.
+    if (st.currentText === t || st.queue.some(q => q.text === t)) return;
+    if (st.queue.length >= 5) st.queue.shift();
+    st.queue.push({ text: t });
+    if (!st.playing) { st.playing = true; _next(st.gen); }
+  };
+
+  window.tseStop = function () {
+    st.gen += 1;
+    st.queue = [];
+    st.playing = false;
+    st.currentText = '';
+    cleanupAudio();
+    if ('speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+    }
+    emit();
+  };
+  window.tseIsSpeaking = function () { return st.playing; };
+  window.tseVoiceAlertsEnabled = function () { return localStorage.getItem(LS_ALERTS) === '1'; };
+
+  function syncAlertsBtn() {
+    const b = document.getElementById('voice-alerts-toggle');
+    if (!b) return;
+    const on = window.tseVoiceAlertsEnabled();
+    b.textContent = on ? 'هشدار صوتی: روشن' : 'هشدار صوتی: خاموش';
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
+  syncVoiceSelects();
+  syncAlertsBtn();
+  document.querySelectorAll('.tts-voice-select').forEach(el => {
+    el.addEventListener('change', () => {
+      localStorage.setItem(LS_VOICE, el.value === 'farid' ? 'farid' : 'dilara');
+      syncVoiceSelects();
+    });
+  });
+  const vb = document.getElementById('voice-alerts-toggle');
+  if (vb) vb.addEventListener('click', () => {
+    const next = !window.tseVoiceAlertsEnabled();
+    localStorage.setItem(LS_ALERTS, next ? '1' : '0');
+    syncAlertsBtn();
+    if (!next) window.tseStop();
+  });
+  const tb = document.getElementById('voice-alerts-test');
+  if (tb) tb.addEventListener('click', () => {
+    window.tseSpeak('تست هشدار صوتی. قیمت فولاد به محدودهٔ هدف شما رسید و هشدار برای شما ثبت شد.');
+  });
+
+  const bb = document.getElementById('briefing-speak-btn');
+  if (bb) {
+    window.tseSubscribe(speaking => {
+      bb.textContent = speaking ? 'توقف پخش' : 'پخش خلاصه صوتی';
+    });
+    bb.addEventListener('click', async () => {
+      if (window.tseIsSpeaking()) { window.tseStop(); return; }
+      const oldLabel = bb.textContent;
+      bb.disabled = true;
+      bb.textContent = 'در حال آماده سازی…';
+      try {
+        const r = await fetch('/api/tts/briefing-text', { credentials: 'same-origin' });
+        if (!r.ok) throw new Error('خلاصهٔ صوتی فعلاً در دسترس نیست.');
+        const d = await r.json();
+        const tr = document.getElementById('briefing-transcript');
+        if (tr) { tr.textContent = d.text || ''; tr.hidden = !d.text; }
+        if (d.text) window.tseSpeak(d.text);
+      } catch (e) {
+        const tr = document.getElementById('briefing-transcript');
+        if (tr) { tr.textContent = e.message || 'خطا در آماده سازی صدا'; tr.hidden = false; }
+      } finally {
+        bb.disabled = false;
+        if (!window.tseIsSpeaking()) bb.textContent = oldLabel;
+      }
+    });
+  }
+})();
+
+/* ======================================================================
    Smart alert studio — Persian text -> validated rule -> panel notice.
    LLM never executes code; it only returns JSON that is validated server-side.
    ====================================================================== */
 const STUDIO = { rules: [], preview: null, notifications: [] };
 let NOTIFY_SUB = 'alerts';
+let _knownNotifIds = null;
 
 function studioMsg(text) {
   const el = $('studio-msg');
@@ -2783,6 +2956,23 @@ async function notifLoad() {
   try {
     const d = await getJSON('/api/alert-studio/notifications?limit=100');
     STUDIO.notifications = d.items || [];
+    if (_knownNotifIds === null) {
+      // Never read the existing backlog aloud when the page first opens.
+      _knownNotifIds = new Set(STUDIO.notifications.map(n => n.id).filter(Boolean));
+    } else {
+      const fresh = STUDIO.notifications.filter(n => n.id && !_knownNotifIds.has(n.id) && !n.read);
+      STUDIO.notifications.forEach(n => { if (n.id) _knownNotifIds.add(n.id); });
+      if (fresh.length && window.tseVoiceAlertsEnabled && window.tseVoiceAlertsEnabled()
+          && window.tseSpeak) {
+        if (fresh.length <= 2) {
+          [...fresh].reverse().forEach(n => {
+            window.tseSpeak(String(n.title || 'هشدار') + '. ' + String(n.body || ''), { alert: true });
+          });
+        } else {
+          window.tseSpeak('چند هشدار جدید (' + fresh.length + ' مورد) در پنل ثبت شد.', { alert: true });
+        }
+      }
+    }
     notifRender();
   } catch (e) { /* badge is optional; do not break the page */ }
 }
@@ -3432,6 +3622,7 @@ function tgLoad() { return _msgLoad('tg'); }
   }
 
   /* ---- 10. Safe Data Copilot (text + browser speech) ---- */
+  let _lastCopilotAnswer = '';
   async function _askCopilot(qOverride) {
     const input = $('copilot-input');
     const q = qOverride || (input && input.value) || '';
@@ -3451,6 +3642,13 @@ function tgLoad() { return _msgLoad('tg'); }
       }
       box.innerHTML = '<div class="studio-preview"><p>' + esc(d.answer) + '</p>' + tbl +
         '<p class="note">منبع: ' + esc((d.sources || []).join(' · ')) + '</p></div>';
+      _lastCopilotAnswer = String(d.answer || '');
+      const sb = $('copilot-speak-btn');
+      if (sb) sb.disabled = !_lastCopilotAnswer.trim();
+      const auto = $('copilot-autospeak');
+      if (auto && auto.checked && _lastCopilotAnswer.trim() && window.tseSpeak) {
+        window.tseSpeak(_lastCopilotAnswer);
+      }
     } catch (e) {
       box.innerHTML = '<p class="note">' + esc(e.message || 'خطا') + '</p>';
     }
@@ -3500,6 +3698,15 @@ function tgLoad() { return _msgLoad('tg'); }
   on('debate-run-btn', 'click', _runDebate);
 
   on('copilot-ask-btn', 'click', () => _askCopilot());
+  on('copilot-speak-btn', 'click', () => {
+    if (!window.tseSpeak) return;
+    if (window.tseIsSpeaking && window.tseIsSpeaking()) window.tseStop();
+    else if (_lastCopilotAnswer) window.tseSpeak(_lastCopilotAnswer);
+  });
+  if (window.tseSubscribe) window.tseSubscribe(speaking => {
+    const b = $('copilot-speak-btn');
+    if (b) b.textContent = speaking ? 'توقف صدا' : 'پخش پاسخ';
+  });
   document.querySelectorAll('[data-copilot-q]').forEach(b =>
     b.addEventListener('click', () => _askCopilot(b.getAttribute('data-copilot-q'))));
 

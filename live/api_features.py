@@ -392,11 +392,55 @@ async def api_watchlist_put(request: Request, payload: dict):
         raise HTTPException(status_code=422, detail="; ".join(errors[:5]))
     doc = {"symbols": clean,
            "updated_at": datetime.now().isoformat(timespec="seconds")}
-    if uid == "local":
-        _write_json(WATCHLIST_PATH, doc)
-    else:
-        user_store.save_blob(uid, "watchlist", doc)
+    _update_doc(
+        uid, "watchlist", {"symbols": []},
+        lambda: _read_json(WATCHLIST_PATH, {"symbols": []}),
+        lambda d: _write_json(WATCHLIST_PATH, d),
+        lambda _cur: (doc, clean))
     return JSONResponse({"ok": True, "symbols": clean})
+
+
+def change_watchlist(uid: str, *, add: str | None = None, remove: str | None = None,
+                     users_db_path: Path | str | None = None) -> tuple[str, list[str]]:
+    """Add or remove one symbol atomically (shared by the bots and the API).
+
+    Returns `(status, symbols)` where status is added/present/unknown/full for
+    `add` or removed/absent for `remove`. Unlike a full-list PUT, two concurrent
+    `/watch` commands never erase each other.
+    """
+    def change(data: dict):
+        raw = data.get("symbols") if isinstance(data, dict) else []
+        cur: list[str] = []
+        for s in (raw or []):
+            s = str(s).strip()
+            if s and s not in cur:
+                cur.append(s)
+        if add is not None:
+            if add not in _universe():
+                return None, ("unknown", cur)
+            if add in cur:
+                return None, ("present", cur)
+            if len(cur) >= MAX_WATCHLIST:
+                return None, ("full", cur)
+            nxt = cur + [add]
+            status = "added"
+        elif remove is not None:
+            if remove not in cur:
+                return None, ("absent", cur)
+            nxt = [s for s in cur if s != remove]
+            status = "removed"
+        else:
+            return None, ("absent", cur)
+        doc = {**data, "symbols": nxt,
+               "updated_at": datetime.now().isoformat(timespec="seconds")}
+        return doc, (status, nxt)
+
+    _, result = _update_doc(
+        uid, "watchlist", {"symbols": []},
+        lambda: _read_json(WATCHLIST_PATH, {"symbols": []}),
+        lambda d: _write_json(WATCHLIST_PATH, d),
+        change, users_db_path=users_db_path)
+    return result
 
 
 # --------------------------------------------------------------------------

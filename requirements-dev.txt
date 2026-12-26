@@ -3,5 +3,7 @@
 -r requirements-web.txt
 
 pytest>=8.0
-ruff>=0.8
+# Pinned so a new ruff release cannot turn CI red on unchanged code.
+# To upgrade: change the version and run the lint steps in .github/workflows/ci.yml.
+ruff==0.17.1
 httpx>=0.28

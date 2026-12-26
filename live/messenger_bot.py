@@ -463,22 +463,24 @@ class MessengerBot:
                 from live import api_features as AF
                 if text.startswith("/watch "):
                     sym = text.split(maxsplit=1)[1].strip()
-                    watch = self._user_watchlist(uid, users_db_path=users_db_path)
-                    if sym and sym not in watch:
-                        watch.append(sym)
-                        if uid == "local":
-                            AF._write_json(AF.WATCHLIST_PATH, {"symbols": watch})
-                        else:
-                            user_store.save_blob(uid, "watchlist", {"symbols": watch}, path=users_db_path)
-                    reply = f"نماد «{sym}» به واچ لیست اضافه شد."
+                    status, _ = AF.change_watchlist(
+                        uid, add=sym, users_db_path=users_db_path)
+                    if status == "added":
+                        reply = f"نماد «{sym}» به واچ لیست اضافه شد."
+                    elif status == "present":
+                        reply = f"نماد «{sym}» از قبل در واچ لیست است."
+                    elif status == "full":
+                        reply = f"ظرفیت واچ لیست ({AF.MAX_WATCHLIST} نماد) پر است."
+                    else:
+                        reply = f"نماد «{sym}» در فهرست نمادهای قابل پشتیبانی نیست."
                 elif text.startswith("/unwatch "):
                     sym = text.split(maxsplit=1)[1].strip()
-                    watch = [s for s in self._user_watchlist(uid, users_db_path=users_db_path) if s != sym]
-                    if uid == "local":
-                        AF._write_json(AF.WATCHLIST_PATH, {"symbols": watch})
+                    status, _ = AF.change_watchlist(
+                        uid, remove=sym, users_db_path=users_db_path)
+                    if status == "removed":
+                        reply = f"نماد «{sym}» از واچ لیست حذف شد."
                     else:
-                        user_store.save_blob(uid, "watchlist", {"symbols": watch}, path=users_db_path)
-                    reply = f"نماد «{sym}» از واچ لیست حذف شد."
+                        reply = f"نماد «{sym}» در واچ لیست نبود."
                 else:
                     from live import data_copilot
                     q_txt = text[4:].strip() if text.startswith("/ask") else text

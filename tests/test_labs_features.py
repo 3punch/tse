@@ -169,11 +169,11 @@ def test_codal_detective_text_and_scan():
 
 
 def test_orderbook_recorder_radar_and_bookmap(tmp_path):
-    from datetime import datetime, timedelta, timezone
+    from datetime import UTC, datetime
 
     db_path = _seed_db(tmp_path)
     # Use current dates: the recorder prunes snapshots older than 30 days.
-    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    day = datetime.now(UTC).strftime("%Y-%m-%d")
     con = db.connect(db_path)
     # Record 2 snapshots showing a large bid wall vanishing (>70% drop)
     orderbook_recorder.record_snapshot(

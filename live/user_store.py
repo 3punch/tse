@@ -14,6 +14,7 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -40,40 +41,72 @@ def _path(override: Path | str | None = None) -> Path:
     return Path(override) if override else USERS_DB_PATH
 
 
+# Run DDL once per database per process inside a single BEGIN IMMEDIATE
+# transaction. Running executescript on every connect raced concurrent writers
+# and issued implicit commits/DDL locks on every request.
+_SCHEMA_LOCK = threading.Lock()
+_SCHEMA_READY: set[str] = set()
+
+_SCHEMA_STATEMENTS = (
+    """
+    CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        username TEXT UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'user',
+        session_version INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS user_blobs (
+        user_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, kind)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS revoked_tokens (
+        token_hash TEXT PRIMARY KEY,
+        expires_at INTEGER NOT NULL
+    )
+    """,
+)
+
+
+def _init_schema(con: sqlite3.Connection) -> None:
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        for stmt in _SCHEMA_STATEMENTS:
+            con.execute(stmt)
+        cols = {r["name"] for r in con.execute("PRAGMA table_info(users)").fetchall()}
+        if "session_version" not in cols:
+            con.execute(
+                "ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1")
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+
+
 def _connect(path: Path | str | None = None) -> sqlite3.Connection:
     p = _path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(p, timeout=30)
     con.row_factory = sqlite3.Row
-    con.execute("PRAGMA foreign_keys = ON")
-    con.executescript(
-        """
-        CREATE TABLE IF NOT EXISTS users (
-            id TEXT PRIMARY KEY,
-            username TEXT UNIQUE NOT NULL,
-            password_hash TEXT NOT NULL,
-            role TEXT NOT NULL DEFAULT 'user',
-            session_version INTEGER NOT NULL DEFAULT 1,
-            created_at TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS user_blobs (
-            user_id TEXT NOT NULL,
-            kind TEXT NOT NULL,
-            data_json TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            PRIMARY KEY (user_id, kind)
-        );
-        CREATE TABLE IF NOT EXISTS revoked_tokens (
-            token_hash TEXT PRIMARY KEY,
-            expires_at INTEGER NOT NULL
-        );
-        """
-    )
-    cols = {r["name"] for r in con.execute("PRAGMA table_info(users)").fetchall()}
-    if "session_version" not in cols:
-        con.execute(
-            "ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1")
-        con.commit()
+    try:
+        con.execute("PRAGMA foreign_keys = ON")
+        key = os.path.normcase(str(p.resolve()))
+        if key not in _SCHEMA_READY:
+            with _SCHEMA_LOCK:
+                if key not in _SCHEMA_READY:
+                    _init_schema(con)
+                    _SCHEMA_READY.add(key)
+    except Exception:
+        con.close()
+        raise
     return con
 
 

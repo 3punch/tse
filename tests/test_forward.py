@@ -116,13 +116,22 @@ def test_kill_a_after_thirty_losing_trades(fdb):
     con.close()
 
 
-def test_tick_never_touches_protected_book(fdb):
+def test_tick_never_touches_protected_book(fdb, monkeypatch):
     path, connect = fdb
+    monkeypatch.setattr(
+        forward.advisor, "build_report",
+        lambda con, params: {"candidates": [], "actual_scorer": "h3", "rule_hash": "r"})
     con = connect(path)
+    con.execute("INSERT INTO quotes (ins_code,d_even,h_even,last) VALUES (?,?,?,?)",
+                (INS_CODES["فولاد"], 20261207, 1, 1000.0))
+    con.commit()
     before = [con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
               for t in ("orders", "fills", "positions")]
-    out = forward.tick(con)
-    assert out["ok"] is True
+    # Pass an explicit night timestamp inside the 20:00-01:00 decision window so
+    # the test exercises a real tick without depending on wall-clock Tehran time.
+    night = datetime(2026, 12, 7, 22, 0, tzinfo=ZoneInfo("Asia/Tehran"))
+    out = forward.tick(con, now=night)
+    assert out["ok"] is True and out["decision"]["recorded"] is True
     after = [con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
              for t in ("orders", "fills", "positions")]
     assert before == after == [0, 0, 0]

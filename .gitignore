@@ -153,12 +153,10 @@ final_5min/.git/
 
 # GitHub mirror: lightweight derived research outputs are part of the record.
 !runs/**/*.parquet
-!tse_gold/data/**/*.parquet
 
 # GitHub mirror: include small derived datasets omitted by the broad parquet rule.
 !data/interim/*.parquet
 !data/raw/tgju/*.parquet
-!merged_stock_news_5m.parquet
 
 # ---- handover workspace: never commit secrets, DB backups, or generated artifacts ----
 runtime_config/session_secret

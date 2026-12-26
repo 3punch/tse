@@ -164,9 +164,12 @@ async def lifespan(app: FastAPI):
         events.start_keepalive(_stop)
         from live import data_refresh
         data_refresh.start(_stop)
-        news_impact_auto.start(_stop)
         bale.start(_stop)
         telegram.start(_stop)
+    # News-impact auto analysis is independent of the other background workers:
+    # it is cheap, sleeps until enabled, and is the engine behind the UI toggle
+    # and the "re-analyse" retry path. Never gate it on TSE_BACKGROUND_WORKERS.
+    news_impact_auto.start(_stop)
     yield
     _stop.set()
 

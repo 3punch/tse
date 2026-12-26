@@ -40,12 +40,14 @@ function syncImpactToggle(d) {
   b.classList.toggle('primary', on);
   if (note) {
     const cnt = d.analysis ? fa(d.analysis.analyzed_headlines || 0) + ' خبر تحلیل شده' : '';
+    const pending = d.analysis && d.analysis.pending != null
+      ? ' · ' + fa(d.analysis.pending) + ' در انتظار' : '';
     if (on) {
       const mode = d.last_fallback ? ' · حالت واژگانی (مدل پاسخ نداد · دوباره تلاش می شود)' : '';
       const err = d.last_error && !d.last_fallback ? ' · خطا: ' + d.last_error : '';
-      note.textContent = 'فعال' + (cnt ? ' · ' + cnt : '') + mode + err;
+      note.textContent = 'فعال' + (cnt ? ' · ' + cnt : '') + pending + mode + err;
     } else {
-      note.textContent = cnt;
+      note.textContent = cnt + pending;
     }
   }
   if (on && !_impactPollTimer) {

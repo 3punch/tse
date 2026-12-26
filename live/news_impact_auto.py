@@ -1,10 +1,9 @@
-"""Optional automatic impact analysis, off by default.
+"""Automatic impact analysis of visible market headlines.
 
-The API starts one daemon that sleeps until the user enables analysis. While
-enabled, it analyses a small batch of unprocessed headlines per cycle; turning
-the switch off stops the next cycle. The state is persisted so a restart does
-not silently re-enable a long GPU job, and no ad-hoc background shell is
-needed.
+The API starts one daemon that analyses a small batch of unprocessed,
+market-linked headlines per cycle. The switch is persisted so the operator can
+turn it off (e.g. on a small CPU box), while a fresh install analyses news out
+of the box. No ad-hoc background shell is needed.
 """
 
 from __future__ import annotations
@@ -19,7 +18,7 @@ from live.config import ROOT
 STATE_PATH = ROOT / "runtime_config" / "news_impact_auto.json"
 POLL_S = 30
 BATCH = 4
-DEFAULT = {"enabled": False, "updated_at": "", "last_run": "",
+DEFAULT = {"enabled": True, "updated_at": "", "last_run": "",
            "last_error": "", "last_fallback": False, "runs": 0, "headlines": 0}
 
 _lock = threading.RLock()
@@ -86,8 +85,11 @@ def tick() -> dict:
         state = load()
         if not state["enabled"]:
             return {"skipped": True, "reason": "disabled"}
+        # only_linked=True targets headlines actually visible in the news feed
+        # (events / news_symbols). With False the worker burned its 30-second
+        # cycles on unrelated general news and never reached market headlines.
         result = NI.analyze(limit=BATCH, batch_size=BATCH,
-                            only_linked=False)
+                            only_linked=True)
         with _lock:
             state = load()
             state["last_run"] = time.strftime("%Y-%m-%d %H:%M:%S")

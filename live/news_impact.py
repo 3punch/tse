@@ -34,7 +34,10 @@ SOURCE_LEXICON = "lexicon"
 SOURCE_RETRY = "retry"          # model failed; headline stays eligible for retry
 FALLBACK_MODEL = "lexicon-fallback"
 SOURCES = (RUN_SOURCE, SOURCE_LEXICON)
-RETRY_COOLDOWN_SQL = "datetime('now','localtime','-10 minutes')"
+# A failed model attempt is a retry marker, not a completed run. 60 s lets the
+# auto worker retry promptly once Ollama comes back, without hammering a down
+# service every 30 s (the old 10-minute cooldown silently stalled re-analysis).
+RETRY_COOLDOWN_SQL = "datetime('now','localtime','-60 seconds')"
 ALLOWED_DIRECTIONS = {"positive", "negative"}
 
 DDL = (
@@ -330,9 +333,37 @@ def status(*, db_path: Path | str | None = None) -> dict:
             "SELECT direction, COUNT(*) FROM news_impact WHERE source IN (?,?) "
             "GROUP BY direction", SOURCES)}
         return {"ok": True, "analyzed_headlines": runs, "impacts": impacts,
-                "by_direction": by_direction}
+                "by_direction": by_direction, "pending": pending_count(con)}
     finally:
         con.close()
+
+
+def pending_count(con: sqlite3.Connection | None = None) -> int:
+    """Visible headlines (events or symbol links) not yet analysed.
+
+    The auto worker analyses `only_linked=True` headlines, so this is the real
+    remaining backlog shown in the UI — not the thousands of unrelated raw
+    general-news items in `news_raw`.
+    """
+    own = con is None
+    if own:
+        con = db.connect()
+    try:
+        init(con)
+        return int(con.execute(
+            "SELECT COUNT(*) FROM ("
+            " SELECT channel, message_id FROM events"
+            " UNION"
+            " SELECT channel, message_id FROM news_symbols"
+            ") v WHERE NOT EXISTS ("
+            " SELECT 1 FROM news_impact_run r"
+            " WHERE r.channel=v.channel AND r.message_id=v.message_id"
+            " AND r.source IN (?,?))", SOURCES).fetchone()[0])
+    except sqlite3.Error:
+        return 0
+    finally:
+        if own:
+            con.close()
 
 
 def analyze(*, client=None, limit: int | None = None, batch_size: int = 4,

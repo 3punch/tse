@@ -4,9 +4,10 @@ The resolution rule is the part worth testing hardest, because it produces the
 number the user will believe about themselves. Every test here pins a decision
 that could otherwise be quietly flattering:
 
-* a return that lost to gold must be reported as losing to gold
+* avoiding a falling stock must score as a good decision, not a loss
 * a window that has not elapsed must stay open, not resolve at zero
-* a missing benchmark must be None, not zero
+* there is no benchmark on this page: the symbol move and the signed
+  decision outcome are separate numbers, and the legacy gold keys stay None
 """
 
 from __future__ import annotations
@@ -159,7 +160,7 @@ def test_the_journal_has_a_hard_cap(monkeypatch):
 # ---------------------------------------------------------------------------
 # resolution
 # ---------------------------------------------------------------------------
-def test_a_resolved_entry_reports_return_and_excess_vs_gold(bars):
+def test_a_resolved_entry_reports_decision_and_symbol_return(bars):
     data, _ = J.add(J.load(), _entry(), now=pd.Timestamp("2024-01-01 12:00").to_pydatetime())
     data, counts = J.resolve(data, bars_dir=bars)
     e = data["entries"][0]
@@ -168,26 +169,91 @@ def test_a_resolved_entry_reports_return_and_excess_vs_gold(bars):
     assert e["entry_price"] == 101.0
     assert e["exit_price"] == 106.0
     assert e["return_pct"] == pytest.approx((106 / 101 - 1) * 100, abs=1e-3)
-    # gold is flat, so excess == return
-    assert e["gold_return_pct"] == pytest.approx(0.0, abs=1e-6)
-    assert e["excess_pct"] == pytest.approx(e["return_pct"], abs=1e-3)
+    # a buy_paper decision earns exactly what the symbol did
+    assert e["symbol_return_pct"] == pytest.approx(e["return_pct"], abs=1e-3)
+    # no benchmark any more: the legacy gold keys stay None, never zero
+    assert e["gold_return_pct"] is None
+    assert e["excess_pct"] is None
 
 
-def test_a_gain_that_lost_to_gold_is_reported_as_behind(tmp_path):
-    """The whole point: +2% while gold does +9% is not a win."""
-    d = tmp_path / "b"
+def test_avoiding_a_falling_stock_is_a_positive_decision(tmp_path):
+    """The sign fix: رد کردن must not be scored like a buy.
+
+    The stock falls 20% after the decision. The old rule stored that as a
+    -20% "return" for a decision whose whole point was staying out.
+    """
+    d = tmp_path / "fall"
     d.mkdir()
-    _store(d, "عیار", [1000.0 * (1.03 ** i) for i in range(20)])   # +3%/session
-    _store(d, "فولاد", [100.0 * (1.002 ** i) for i in range(20)])  # +0.2%/session
-    data, _ = J.add(J.load(), _entry(exit_condition=1.0),
+    _store(d, "عیار", [1000.0] * 20)
+    _store(d, "فولاد", [100.0 * (0.96 ** i) for i in range(20)])
+    data, _ = J.add(J.load(), _entry(action="avoid", exit_condition=None,
+                                     reason="نقدشوندگی پایین و روند نزولی روشن"),
                     now=pd.Timestamp("2024-01-01 12:00").to_pydatetime())
     data, _ = J.resolve(data, bars_dir=d)
     e = data["entries"][0]
-    assert e["return_pct"] > 0, "the position itself gained"
-    assert e["excess_pct"] < 0, "...but it lost to gold, and must say so"
+    assert e["symbol_return_pct"] < 0, "the symbol itself fell"
+    assert e["return_pct"] == pytest.approx(-e["symbol_return_pct"], abs=1e-3), \
+        "avoiding the fall is a good decision outcome"
     s = J.summary(data)
-    assert s["lost_to_gold"] == 1 and s["beat_gold"] == 0
+    assert s["positive_count"] == 1 and s["negative_count"] == 0
 
+
+def test_avoiding_a_rising_stock_is_a_missed_decision(tmp_path):
+    d = tmp_path / "rise"
+    d.mkdir()
+    _store(d, "عیار", [1000.0] * 20)
+    _store(d, "فولاد", [100.0 * (1.04 ** i) for i in range(20)])
+    data, _ = J.add(J.load(), _entry(action="avoid", exit_condition=None,
+                                     reason="به نظرم سهم بیش از حد داغ شده است"),
+                    now=pd.Timestamp("2024-01-01 12:00").to_pydatetime())
+    data, _ = J.resolve(data, bars_dir=d)
+    e = data["entries"][0]
+    assert e["symbol_return_pct"] > 0
+    assert e["return_pct"] == pytest.approx(-e["symbol_return_pct"], abs=1e-3)
+
+
+def test_legacy_avoid_rows_are_repaired_exactly_once():
+    """Rows resolved under the old rule have no symbol_return_pct and scored
+    avoid like a buy. resolve() backfills them once (guarded by the missing
+    key) and never touches them again."""
+    data = {"entries": [{
+        "id": "old1", "symbol": "فولاد", "action": "avoid", "status": "resolved",
+        "return_pct": -10.0, "gold_return_pct": 3.0, "excess_pct": -13.0,
+        "decided_at": "2024-01-01T12:00:00", "reason": "دلیل قدیمی برای فروش",
+    }]}
+    data, counts = J.resolve(data, bars_dir=None)
+    e = data["entries"][0]
+    assert counts["migrated"] == 1
+    assert e["symbol_return_pct"] == -10.0, "the old return WAS the symbol move"
+    assert e["return_pct"] == 10.0, "avoiding a -10% fall is +10, not -10"
+    _, counts2 = J.resolve(data, bars_dir=None)
+    assert counts2["migrated"] == 0
+    assert data["entries"][0]["return_pct"] == 10.0
+
+
+def test_watch_rows_do_not_count_toward_the_verdict():
+    """A watched name rising is not money made. Only committed decisions
+    (buy_paper + avoid) feed the headline mean and the conclusive verdict."""
+    entries = (
+        [{"symbol": "فولاد", "action": "watch", "status": "resolved",
+          "return_pct": 5.0, "symbol_return_pct": 5.0} for _ in range(10)]
+        + [{"symbol": "فولاد", "action": "buy_paper", "status": "resolved",
+            "return_pct": -3.0, "symbol_return_pct": -3.0}]
+    )
+    s = J.summary({"entries": entries})
+    assert s["committed_resolved"] == 1
+    assert s["mean_return_pct"] == -3.0
+    assert s["conclusive"] is False and s["verdict"] == "not_conclusive"
+    assert s["by_action"]["watch"]["resolved"] == 10
+    assert s["mean_symbol_return_pct"] == pytest.approx((10 * 5 - 3) / 11, abs=1e-3)
+
+
+def test_ten_positive_committed_decisions_are_conclusive_and_positive():
+    entries = [{"symbol": "فولاد", "action": "buy_paper", "status": "resolved",
+                "return_pct": 2.0, "symbol_return_pct": 2.0} for _ in range(10)]
+    s = J.summary({"entries": entries})
+    assert s["conclusive"] is True and s["verdict"] == "positive"
+    assert s["positive_count"] == 10 and s["negative_count"] == 0
 
 def test_a_window_that_has_not_elapsed_stays_open(bars):
     data, _ = J.add(J.load(), _entry(horizon_sessions=30),
@@ -206,16 +272,17 @@ def test_a_decision_made_after_the_last_session_stays_open(bars):
     assert counts["waiting"] == 1 and data["entries"][0]["status"] == "open"
 
 
-def test_a_missing_benchmark_reports_none_not_zero(tmp_path):
+def test_resolve_needs_no_benchmark_store(tmp_path):
+    """There is no benchmark to miss any more: a symbol store alone resolves."""
     d = tmp_path / "nogold"
     d.mkdir()
-    _store(d, "فولاد", [100.0 + i for i in range(20)])   # no عیار store
+    _store(d, "فولاد", [100.0 + i for i in range(20)])   # no عیار store at all
     data, _ = J.add(J.load(), _entry(), now=pd.Timestamp("2024-01-01 12:00").to_pydatetime())
-    data, _ = J.resolve(data, bars_dir=d)
+    data, counts = J.resolve(data, bars_dir=d)
     e = data["entries"][0]
-    assert e["status"] == "resolved"
-    assert e["gold_return_pct"] is None
-    assert e["excess_pct"] is None, "'we could not measure' is not 'no difference'"
+    assert counts["resolved"] == 1 and e["status"] == "resolved"
+    assert e["symbol_return_pct"] == pytest.approx((106 / 101 - 1) * 100, abs=1e-3)
+    assert e["gold_return_pct"] is None and e["excess_pct"] is None
 
 
 def test_an_exit_condition_that_triggered_is_recorded(tmp_path):

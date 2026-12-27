@@ -603,18 +603,34 @@ def test_journal_analytics_and_market_insights_ui_wiring():
     js = JS.read_text(encoding="utf-8")
     for ident in (
         "journal-tag", "journal-analytics-box", "journal-replay-box",
-        "journal-qa-input", "journal-qa-ask", "journal-qa-answer",
+        "journal-precheck",
         "snapshot-panel", "cross-asset-sessions", "cross-asset-load",
         "cross-asset-chart", "cross-asset-stats",
     ):
         assert f'id="{ident}"' in html
-    for fn in ("journalAnalyticsLoad", "journalReplay", "journalQaAsk",
+    for fn in ("journalAnalyticsLoad", "journalReplay", "journalPrecheck",
                "loadSnapshot", "loadCrossAsset"):
         assert fn in js
-    for route in ("/api/journal/analytics", "/api/journal/qa",
+    for route in ("/api/journal/analytics",
                   "/api/journal/replay/", "/api/market/cross-asset",
                   "/api/market/snapshot/"):
         assert route in js
+
+
+def test_journal_page_is_the_before_decision_page_without_gold():
+    """The rewrite: «قبل از تصمیم» framing, and the gold comparison, the
+    Q&A card and the time-machine card are gone from this page."""
+    html = HTML.read_text(encoding="utf-8")
+    section = html[html.index('id="section-journal"'):html.index('id="section-notes"')]
+    assert "journal-precheck" in section
+    for banned in ("tm-card", "journal-qa-input", "ماشین زمان",
+                   "نسبت به طلا", "جلوتر از طلا", "عقب تر از طلا"):
+        assert banned not in section, f"journal page still shows: {banned}"
+    js = _journal_js()
+    for banned in ("mean_excess_pct", "beat_gold", "lost_to_gold",
+                   "journalQaAsk", "coin_flip", "excess_pct"):
+        assert banned not in js, f"journal JS still uses: {banned}"
+    assert "function journalPrecheck" in js
 
 
 def test_news_analysis_shows_explicit_no_impact_feedback():

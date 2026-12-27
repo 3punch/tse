@@ -71,13 +71,13 @@ def test_tiltmeter_and_what_if_counterfactual():
     entries = [
         {"id": "1", "symbol": "فولاد", "action": "buy_paper",
          "discipline_tag": "planned", "condition_broken": False,
-         "return_pct": 12.0, "excess_pct": 10.0, "status": "resolved"},
+         "return_pct": 12.0, "status": "resolved"},
         {"id": "2", "symbol": "فولاد", "action": "buy_paper",
          "discipline_tag": "fomo", "condition_broken": True,
-         "return_pct": -8.0, "excess_pct": -10.0, "status": "resolved"},
+         "return_pct": -8.0, "status": "resolved"},
         {"id": "3", "symbol": "وبملت", "action": "buy_paper",
          "discipline_tag": "revenge", "condition_broken": False,
-         "return_pct": -4.0, "excess_pct": -6.0, "status": "resolved"},
+         "return_pct": -4.0, "status": "resolved"},
     ]
     tilt = JA.tiltmeter(entries)
     assert tilt["score"] == 33.3
@@ -86,10 +86,14 @@ def test_tiltmeter_and_what_if_counterfactual():
 
     wi = JA.what_if_discipline(entries)
     assert wi["removed_count"] == 2
-    assert wi["actual_mean_excess_pct"] == -2.0
-    assert wi["disciplined_mean_excess_pct"] == 10.0
-    assert wi["delta_excess_pct"] == 12.0
+    assert wi["actual_mean_return_pct"] == 0.0
+    assert wi["disciplined_mean_return_pct"] == 12.0
+    assert wi["delta_return_pct"] == 12.0
     assert wi["enough"] is True
+    assert "excess" not in str(wi), "the what-if no longer scores against gold"
+    planned_tag = next(t for t in tilt["by_tag"] if t["tag"] == "planned")
+    assert planned_tag["mean_return_pct"] == 12.0
+    assert planned_tag["positive_count"] == 1
 
 
 def test_coin_flip_and_replay_and_qa(bars):
@@ -107,13 +111,16 @@ def test_coin_flip_and_replay_and_qa(bars):
     assert cf["ready"] is True
     assert cf["trials"] == 40
     assert cf["conclusive"] is False
-    assert cf["random_mean_excess_pct"] is not None
+    assert cf["random_mean_return_pct"] is not None
+    assert cf["actual_mean_return_pct"] == 10.0
 
     rep = JA.replay_entry(data["entries"][0], bars_dir=bars)
     assert rep["ok"] is True
     assert len(rep["bars"]) >= 4
     assert rep["entry"]["mae_pct"] == -10.0
     assert rep["entry"]["mfe_pct"] == 20.0
+    assert rep["entry"]["symbol_return_pct"] == 10.0
+    assert "excess_pct" not in rep["entry"]
 
     qa_det = JA.journal_qa("عملکردم چطور بوده؟", data, use_llm=False)
     assert qa_det["ok"] is True and qa_det["engine"] == "deterministic"

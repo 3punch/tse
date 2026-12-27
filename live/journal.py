@@ -29,12 +29,18 @@ Design rules
 * **The reason is required.** An entry without a stated reason is a price alert
   with extra steps; the whole value is comparing what you believed to what
   happened.
-* **No "did I win".** Outcome is expressed as:
-      - the position's own return, and
-      - the same return minus the gold sleeve (the benchmark this project uses
-        everywhere else, so the number is comparable with `forward.py`).
-  A gain that lost to gold is reported as losing to gold.
-* **Not-conclusive is a first-class result.** Under 10 resolved entries the
+* **No "did I win" against an outside benchmark.** Outcome is expressed as
+  the *decision's* own result, signed by what the user actually decided:
+      - `buy_paper` / `watch`: what the symbol did (exit/entry - 1)
+      - `avoid`: the mirror image (-(exit/entry - 1)). Avoiding a falling
+        stock is a good decision and must not be scored as a loss; missing a
+        rising one is a bad one and must not be scored as a gain.
+  The raw symbol move is always kept separately as `symbol_return_pct` so the
+  user can see what the stock did, apart from what their decision earned.
+  There is deliberately no gold comparison and no money amount on this page:
+  the benchmark here is the user's own stated rule and reason.
+* **Not-conclusive is a first-class result.** Under 10 resolved *committed*
+  decisions (buy_paper + avoid; `watch` is tracking, not a commitment) the
   summary says "not enough", not an encouraging number.
 """
 
@@ -57,6 +63,8 @@ JOURNAL_PATH = Path(os.environ.get(
 
 MAX_ENTRIES = 1000
 MIN_RESOLVED_FOR_SUMMARY = 10
+# Kept for backward-compatible imports. The journal no longer scores
+# against gold; `forward.py` still uses its own benchmark.
 GOLD_SYMBOL = "عیار"
 
 ACTIONS = {
@@ -219,6 +227,9 @@ def add(data: dict, entry: dict, *, now: datetime | None = None) -> tuple[dict, 
         "exit_session": None,
         "exit_price": None,
         "return_pct": None,
+        "symbol_return_pct": None,
+        # Legacy keys, kept so old rows/files stay readable. Nothing writes
+        # a gold comparison any more; they stay None.
         "gold_return_pct": None,
         "excess_pct": None,
         "mae_pct": None,
@@ -323,14 +334,25 @@ def _compute_adjusted_closes(bars_dir: Path, symbol: str
 def merge_resolved(data: dict, resolved: dict) -> dict:
     """Copy finished outcomes from `resolved` into a possibly newer `data`.
 
-    Resolving is slow, so it runs on a snapshot outside the write lock. Only rows
-    that are still open here are replaced: an entry added meanwhile is kept, and
-    one deleted meanwhile does not come back.
+    Resolving is slow, so it runs on a snapshot outside the write lock. Rows
+    still open here take the snapshot's outcome, and a legacy row missing
+    `symbol_return_pct` takes its one-time backfilled shape. An entry added
+    meanwhile is kept, and one deleted meanwhile does not come back.
     """
     done = {e.get("id"): e for e in (resolved.get("entries") or [])
             if e.get("status") == "resolved"}
-    entries = [done.get(e.get("id"), e) if e.get("status") == "open" else e
-               for e in (data.get("entries") or [])]
+    entries = []
+    for e in (data.get("entries") or []):
+        snap = done.get(e.get("id"))
+        if e.get("status") == "open" and snap is not None:
+            entries.append(snap)
+        elif (snap is not None and "symbol_return_pct" not in e
+              and "symbol_return_pct" in snap):
+            # One-time legacy backfill (see resolve()): the snapshot row is
+            # the same finished decision with its avoid-sign repaired.
+            entries.append(snap)
+        else:
+            entries.append(e)
     return {**data, "entries": entries}
 
 
@@ -339,22 +361,36 @@ def resolve(data: dict, *, bars_dir: Path | str | None = None,
     """Fill in outcomes for open entries using stored daily closes.
 
     The rule, stated once so it can be argued with:
-      entry  = the first session strictly after `decided_at` that has a close
-                (you cannot act on a session that already ended)
-      exit   = entry + horizon_sessions, or the last available session
-      return = exit/entry - 1
-      excess = return - the gold sleeve's return over the same two sessions
+      entry          = the first session strictly after `decided_at` that has
+                       a close (you cannot act on a session that already ended)
+      exit           = entry + horizon_sessions (waited for, never clamped)
+      symbol_return  = exit/entry - 1            (what the stock did)
+      return         = decision outcome, signed by intent:
+                         buy_paper / watch ->  symbol_return
+                         avoid             -> -symbol_return
+      MAE / MFE      = worst / best point of the *symbol's* path in the
+                       window, relative to entry (same for every action)
 
-    Gold is `عیار`, the same benchmark `forward.py` uses, so a number here can
-    be compared to a number there. If gold is missing the excess is reported as
-    None rather than as zero — "we could not measure" is not "no difference".
+    No gold, no money: the score is the user's decision against their own
+    stated reason and exit condition.
+
+    Legacy backfill: rows resolved before this rule existed have no
+    `symbol_return_pct` and scored `avoid` like a buy. Those rows are
+    repaired in place here exactly once (guarded by the missing key):
+    their old return becomes the symbol move and, for `avoid`, the sign
+    flips. Nothing else about a finished row is ever rewritten.
     """
     d = Path(bars_dir) if bars_dir else None
     entries = list(data.get("entries") or [])
-    counts = {"resolved": 0, "waiting": 0, "unresolvable": 0}
-    gold, gold_moves = _adjusted_closes(d, GOLD_SYMBOL) if d else ([], [])
-    gold_map = dict(gold)
-    gold_sessions = [s for s, _ in gold]
+    counts = {"resolved": 0, "waiting": 0, "unresolvable": 0, "migrated": 0}
+
+    for e in entries:
+        if e.get("status") == "resolved" and "symbol_return_pct" not in e \
+                and e.get("return_pct") is not None:
+            e["symbol_return_pct"] = e["return_pct"]
+            if e.get("action") == "avoid":
+                e["return_pct"] = round(-float(e["return_pct"]), 4)
+            counts["migrated"] += 1
 
     for e in entries:
         if e.get("status") != "open":
@@ -378,12 +414,12 @@ def resolve(data: dict, *, bars_dir: Path | str | None = None,
             counts["waiting"] += 1
             continue
         exit_session, exit_price = after[horizon]
-        ret = exit_price / entry_price - 1 if entry_price else None
-
-        gold_ret = None
-        if entry_session in gold_map and exit_session in gold_map:
-            g0, g1 = gold_map[entry_session], gold_map[exit_session]
-            gold_ret = g1 / g0 - 1 if g0 else None
+        symbol_ret = exit_price / entry_price - 1 if entry_price else None
+        # Signed by intent: avoiding a fall is a good outcome, avoiding a
+        # rise is a missed one. Scoring `avoid` like a buy (the old rule)
+        # reported a correctly avoided crash as a loss.
+        ret = (-symbol_ret if (symbol_ret is not None
+                               and e.get("action") == "avoid") else symbol_ret)
 
         window = after[:horizon + 1]
         win_closes = [c for _, c in window]
@@ -404,9 +440,10 @@ def resolve(data: dict, *, bars_dir: Path | str | None = None,
             "exit_session": exit_session,
             "exit_price": round(exit_price, 4),
             "return_pct": round(ret * 100, 4) if ret is not None else None,
-            "gold_return_pct": round(gold_ret * 100, 4) if gold_ret is not None else None,
-            "excess_pct": round((ret - gold_ret) * 100, 4)
-            if (ret is not None and gold_ret is not None) else None,
+            "symbol_return_pct": round(symbol_ret * 100, 4)
+            if symbol_ret is not None else None,
+            "gold_return_pct": None,
+            "excess_pct": None,
             "mae_pct": mae_pct,
             "mfe_pct": mfe_pct,
             "condition_broken": broken,
@@ -425,14 +462,28 @@ def resolve(data: dict, *, bars_dir: Path | str | None = None,
 # Summary — the part a user reads
 # --------------------------------------------------------------------------
 def summary(data: dict) -> dict:
-    """Aggregate the journal, refusing to flatter a small sample."""
+    """Aggregate the journal, refusing to flatter a small sample.
+
+    Headline numbers describe *committed* decisions only (`buy_paper` and
+    `avoid`): their signed decision outcome (`return_pct`). A `watch` row is
+    tracking — what the watched name did is reported under `by_action` and
+    `mean_symbol_return_pct`, and never counts as money the user "made".
+    """
     entries = list(data.get("entries") or [])
     done = [e for e in entries if e.get("status") == "resolved"]
-    excess = [e["excess_pct"] for e in done if e.get("excess_pct") is not None]
-    rets = [e["return_pct"] for e in done if e.get("return_pct") is not None]
+    committed = [e for e in done
+                 if e.get("action") in ("buy_paper", "avoid")
+                 and e.get("return_pct") is not None]
+    rets = [float(e["return_pct"]) for e in committed]
+    sym_rets = [float(e["symbol_return_pct"]) for e in done
+                if e.get("symbol_return_pct") is not None]
     maes = [e["mae_pct"] for e in done if e.get("mae_pct") is not None]
     mfes = [e["mfe_pct"] for e in done if e.get("mfe_pct") is not None]
     broken = [e for e in done if e.get("condition_broken")]
+
+    def _mean(rows: list[dict], key: str) -> float | None:
+        vals = [float(r[key]) for r in rows if r.get(key) is not None]
+        return round(sum(vals) / len(vals), 3) if vals else None
 
     by_action: dict[str, dict] = {}
     for action in ACTIONS:
@@ -440,44 +491,43 @@ def summary(data: dict) -> dict:
         by_action[action] = {
             "label": ACTIONS[action],
             "resolved": len(rows),
-            "mean_excess_pct": round(sum(
-                e["excess_pct"] for e in rows if e.get("excess_pct") is not None
-            ) / max(1, len([e for e in rows if e.get("excess_pct") is not None])), 3)
-            if any(e.get("excess_pct") is not None for e in rows) else None,
+            "mean_return_pct": _mean(rows, "return_pct"),
+            "mean_symbol_return_pct": _mean(rows, "symbol_return_pct"),
         }
 
-    enough = len(excess) >= MIN_RESOLVED_FOR_SUMMARY
-    mean_excess = round(sum(excess) / len(excess), 3) if excess else None
+    enough = len(rets) >= MIN_RESOLVED_FOR_SUMMARY
+    mean_return = round(sum(rets) / len(rets), 3) if rets else None
     return {
         "ok": True,
         "entries": len(entries),
         "resolved": len(done),
+        "committed_resolved": len(committed),
         "open": sum(1 for e in entries if e.get("status") == "open"),
         "unresolvable": sum(1 for e in entries if e.get("status") == "unresolvable"),
-        "mean_return_pct": round(sum(rets) / len(rets), 3) if rets else None,
-        "mean_excess_pct": mean_excess,
+        "mean_return_pct": mean_return,
+        "mean_symbol_return_pct": (round(sum(sym_rets) / len(sym_rets), 3)
+                                   if sym_rets else None),
         "mean_mae_pct": round(sum(maes) / len(maes), 3) if maes else None,
         "mean_mfe_pct": round(sum(mfes) / len(mfes), 3) if mfes else None,
-        "beat_gold": sum(1 for x in excess if x > 0),
-        "lost_to_gold": sum(1 for x in excess if x < 0),
+        "positive_count": sum(1 for x in rets if x > 0),
+        "negative_count": sum(1 for x in rets if x < 0),
         "conditions_broken": len(broken),
         "by_action": by_action,
         "conclusive": enough,
         "min_for_conclusion": MIN_RESOLVED_FOR_SUMMARY,
-        "verdict": _verdict(mean_excess, len(excess)),
-        "notice": _notice(len(excess)),
+        "verdict": _verdict(mean_return, len(rets)),
+        "notice": _notice(len(rets)),
     }
 
-
-def _verdict(mean_excess: float | None, n: int) -> str:
+def _verdict(mean_return: float | None, n: int) -> str:
     if n < MIN_RESOLVED_FOR_SUMMARY:
         return "not_conclusive"
-    if mean_excess is None:
+    if mean_return is None:
         return "not_measurable"
-    if mean_excess > 0:
-        return "ahead_of_gold"
-    if mean_excess < 0:
-        return "behind_gold"
+    if mean_return > 0:
+        return "positive"
+    if mean_return < 0:
+        return "negative"
     return "even"
 
 
@@ -486,7 +536,7 @@ def _notice(n: int) -> str:
         return ("هنوز تصمیمی به نتیجه نرسیده است. ژورنال با گذشت زمان معنا پیدا "
                 "می کند، نه در همان روز. این ابزار معامله نمی کند و سفارشی ثبت نمی کند.")
     if n < MIN_RESOLVED_FOR_SUMMARY:
-        return (f"فقط {n} تصمیم به نتیجه رسیده. زیر {MIN_RESOLVED_FOR_SUMMARY} "
+        return (f"فقط {n} تصمیمِ متعهد به نتیجه رسیده. زیر {MIN_RESOLVED_FOR_SUMMARY} "
                 f"نتیجه، هیچ میانگینی معنا ندارد و عدد اینجا فقط برای پیگیری است.")
-    return ("نتیجه نسبت به طلا سنجیده می شود، نه نسبت به صفر. سودی که از طلا "
-            "عقب بماند در این دفتر باخت حساب می شود. این ابزار فقط کاغذی است.")
+    return ("نتیجه، تصمیم خودت است که با دلیل و شرط خروجی که همان روز نوشتی "
+            "سنجیده می شود؛ نه با طلا و نه با مبلغ پول. این ابزار فقط کاغذی است.")

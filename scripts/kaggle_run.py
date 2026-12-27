@@ -6,8 +6,8 @@ Requires Kaggle CLI credentials (see https://www.kaggle.com/settings/api):
   - `kaggle auth login` (OAuth).
 
 Usage:
-    python scripts/kaggle_run.py --mode eval --model qwen3.5:14b
-    python scripts/kaggle_run.py --mode backlog --model qwen3.5:14b --import
+    python scripts/kaggle_run.py --mode eval --model qwen3:14b
+    python scripts/kaggle_run.py --mode backlog --model qwen3:14b --import
 """
 
 from __future__ import annotations
@@ -195,7 +195,7 @@ def import_backlog(out_dir: Path, model: str) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=("eval", "backlog"), default="eval")
-    ap.add_argument("--model", default="qwen3.5:14b")
+    ap.add_argument("--model", default="qwen3:14b")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--dataset-exists", action="store_true")
     ap.add_argument("--import", dest="do_import", action="store_true",

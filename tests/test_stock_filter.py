@@ -82,7 +82,7 @@ def test_sorting_has_no_composite_score():
 
 
 def test_filter_route_and_csv_export(tmp_path, monkeypatch):
-    from live import api_features as AF, config
+    from live import config
     from live import db
 
     path = tmp_path / "paper.db"
@@ -95,8 +95,8 @@ def test_filter_route_and_csv_export(tmp_path, monkeypatch):
         con.execute("INSERT INTO quotes (ins_code,d_even,h_even,last,ref,value,volume,trade_count) "
                     "VALUES (?,?,?,?,?,?,?,?)",
                     (config.INS_CODES["فولاد"], 20261215, 1, 105.0, 100.0, 2e10, 1000.0, 12))
-    monkeypatch.setattr(AF, "_build_rows", lambda tf: (
-        [{"symbol": "فولاد", "ret_5": 0.09, "ret_20": 0.21}], []))
+    monkeypatch.setattr(SF, "history_returns", lambda: (
+        {"فولاد": {"symbol": "فولاد", "ret_5": 0.09, "ret_20": 0.21}}, []))
 
     c = TestClient(api.app)
     r = c.get("/api/filter", params={"window": "5d", "direction": "above", "growth_pct": 5})

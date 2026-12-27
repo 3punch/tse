@@ -232,10 +232,30 @@ def apply_filters(
     }
 
 
+def history_returns(symbols: list[str] | None = None) -> tuple[dict[str, dict], list[str]]:
+    """5- and 20-session returns from the cached daily bars (no full screener)."""
+    from live import features
+
+    syms = list(symbols or UNIVERSE)
+    try:
+        frames = features._daily_history(syms)
+    except Exception as exc:                                      # noqa: BLE001
+        return {}, [f"history: {type(exc).__name__}"]
+    out: dict[str, dict] = {}
+    for sym, df in frames.items():
+        if df is None or getattr(df, "empty", True) or "close" not in df:
+            continue
+        closes = df["close"].dropna()
+        ret_5 = (float(closes.iloc[-1] / closes.iloc[-6] - 1)
+                 if len(closes) >= 6 and closes.iloc[-6] else None)
+        ret_20 = (float(closes.iloc[-1] / closes.iloc[-21] - 1)
+                  if len(closes) >= 21 and closes.iloc[-21] else None)
+        out[str(sym)] = {"symbol": str(sym), "ret_5": ret_5, "ret_20": ret_20}
+    return out, []
+
+
 def current_candidates() -> tuple[list[dict[str, Any]], list[str]]:
     """Read the live DB and cached local-history rows (no writes, no network)."""
-    from live.api_features import _build_rows
-
     marks = ",".join("?" for _ in UNIVERSE)
     with db.connect() as con:
         rows = con.execute(
@@ -248,5 +268,6 @@ def current_candidates() -> tuple[list[dict[str, Any]], list[str]]:
         ).fetchall()
         quotes = [dict(r) for r in rows]
         trad = {sym: broker.tradability(con, sym)[0] for sym in UNIVERSE}
-    history, failures = _build_rows("1d")
-    return build_candidates(quotes, history, tradability=trad), list(failures or [])
+    hist_map, failures = history_returns()
+    history = list(hist_map.values())
+    return build_candidates(quotes, history, tradability=trad), failures

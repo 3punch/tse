@@ -361,6 +361,50 @@ def api_stock_filter(
     })
 
 
+@router.get("/api/forecast/context")
+def api_forecast_context(symbol: str | None = None):
+    """History and default scenario sliders; fast and free of LLM calls."""
+    from live import forecast as FC
+
+    sym = _require_symbol(str(symbol or _universe()[0]))
+    try:
+        ctx = FC.symbol_context(sym)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    ctx.pop("_vol20", None)
+    return JSONResponse({
+        "ok": True,
+        **ctx,
+        "horizons": list(FC.HORIZONS),
+        "default_scenarios": FC.default_scenarios(),
+        "max_scenarios": FC.MAX_SCENARIOS,
+        "model": FC.OLLAMA_MODEL,
+        "notice": FC.NOTICE,
+    })
+
+
+@router.post("/api/forecast/analyze")
+def api_forecast_analyze(payload: dict | None = None):
+    """Start a background LLM analysis; poll /api/forecast/analyze/{job_id}."""
+    from live import forecast as FC
+
+    try:
+        job_id = FC.start_job(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return JSONResponse({"ok": True, "job_id": job_id, "status": "queued"})
+
+
+@router.get("/api/forecast/analyze/{job_id}")
+def api_forecast_status(job_id: str):
+    from live import forecast as FC
+
+    out = FC.job_status(job_id)
+    if out is None:
+        raise HTTPException(status_code=404, detail="این درخواست تحلیل پیدا نشد یا منقضی شده است")
+    return JSONResponse(out)
+
+
 @router.get("/api/market/summary")
 def api_market_summary(timeframe: str = "1d"):
     rows, failures = _build_rows(timeframe)

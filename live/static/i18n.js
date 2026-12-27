@@ -9,6 +9,7 @@ window.TSE_I18N = {
     'نمودار ها': 'Charts',
     'بازار': 'Market',
     'فیلتر سهم ها': 'Stock filter',
+    'پیشبینی من': 'My forecast',
     'آزمایشگاه': 'Lab',
     'نمودار های بیشتر': 'More charts',
     'یادداشت ها': 'Notes',

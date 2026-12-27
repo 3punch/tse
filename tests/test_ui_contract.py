@@ -408,8 +408,8 @@ def test_chart_overlays_are_limited_to_the_selected_range():
 def test_nav_order_matches_owner_request():
     html = HTML.read_text(encoding="utf-8")
     tabs = re.findall(r'<button data-view="([^"]+)"', html)
-    assert tabs == ["charts", "features", "market", "filter", "notify",
-                    "notes", "news", "calendar", "breadth"]
+    assert tabs == ["charts", "features", "market", "filter", "forecast",
+                    "notify", "notes", "news", "calendar", "breadth"]
 
 
 def test_every_section_has_a_nav_button_and_vice_versa():
@@ -466,8 +466,8 @@ def test_print_button_prepares_every_tab():
     assert "function printAll()" in js
     assert "function makePrintCanvasImages()" in js
     assert "$('print-btn').addEventListener('click', printAll);" in js
-    for view in ("charts", "features", "market", "filter", "notify",
-                 "notes", "news", "calendar", "breadth"):
+    for view in ("charts", "features", "market", "filter", "forecast",
+                 "notify", "notes", "news", "calendar", "breadth"):
         assert f"'{view}'" in js[js.index("const PRINT_VIEWS"):js.index("function printDelay")]
     assert "@media print" in css
     assert "#section-charts, #section-market" not in css
@@ -595,3 +595,20 @@ def test_stock_filter_tab_exposes_four_explicit_controls():
     assert "/api/filter?" in js
     assert "/api/export/filter.csv?" in js
     assert "فیلتر" in section
+
+
+def test_forecast_tab_exposes_chart_sliders_and_custom_scenario():
+    html = HTML.read_text(encoding="utf-8")
+    js = JS.read_text(encoding="utf-8")
+    section = html[html.index('id="section-forecast"'):html.index('<!-- ============ news ============ -->')]
+    for ident in ("forecast-symbol", "forecast-horizon", "forecast-run",
+                  "forecast-chart", "forecast-summary", "forecast-scenarios",
+                  "forecast-new-label", "forecast-add", "forecast-narrative"):
+        assert f'id="{ident}"' in section
+    assert "name === 'forecast'" in js
+    assert "function loadForecastView()" in js
+    assert "/api/forecast/context?" in js
+    assert "/api/forecast/analyze" in js
+    assert "forecastRenderScenarios" in js
+    assert "localStorage" in js
+    assert 'id="forecast-disclaimer"' in section

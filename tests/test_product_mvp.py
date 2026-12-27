@@ -19,8 +19,8 @@ def test_mvp_branding_and_four_tabs():
     tabs = re.findall(r'<button data-view="([^"]+)"', html)
     # The owner asked for this exact order. Keep it pinned: a tab moving or
     # being renamed is a visible regression, not an acceptable variation.
-    expected = ["charts", "features", "market", "filter", "notify",
-                "notes", "news", "calendar", "breadth"]
+    expected = ["charts", "features", "market", "filter", "forecast",
+                "notify", "notes", "news", "calendar", "breadth"]
     assert tabs == expected, f"tab order changed: {tabs}"
     assert '<button data-view="features">نمودار های بیشتر</button>' in html
     for t in expected:

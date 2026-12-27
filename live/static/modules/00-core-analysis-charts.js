@@ -172,6 +172,7 @@ function openView(name, preferSymbol) {
     loadSymbolsList(); loadOverview();
   }
   if (name === 'filter') loadFilterView();
+  if (name === 'forecast') loadForecastView();
   if (name === 'market') {
     loadMarketSymbols(preferSymbol); loadMarketStatus(); loadScreener(); loadHeatmap();
     loadArbitrage(); loadIndex(); loadCrossAsset();

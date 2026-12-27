@@ -180,7 +180,7 @@ def reason_for(candidate: dict) -> tuple[str, list[str]]:
     flags = set(candidate.get("risk_flags") or [])
     flags.update(candidate.get("data_quality_flags") or [])
     warnings = [_WARNINGS[f] for f in sorted(flags) if f in _WARNINGS]
-    return " ".join(parts), warnings
+    return " · ".join(parts), warnings
 
 
 def _alternative(risk: str) -> str:

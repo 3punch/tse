@@ -237,7 +237,7 @@ async function forecastRun() {
   const token = ++FC.token;
   const btn = $('forecast-run');
   if (btn) { btn.disabled = true; btn.textContent = 'در حال تحلیل…'; }
-  forecastSetStatus('در حال تحلیل… ممکن است تا یک دقیقه طول بکشد');
+  forecastSetStatus('در حال تحلیل… ممکن است تا دو دقیقه طول بکشد');
   try {
     const started = await postJson('/api/forecast/analyze', {
       symbol: FC.symbol, horizon: FC.horizon,

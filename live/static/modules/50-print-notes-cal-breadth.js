@@ -1,5 +1,5 @@
 /* ---------------- print everything ---------------- */
-const PRINT_VIEWS = ['charts', 'features', 'market', 'notify',
+const PRINT_VIEWS = ['charts', 'features', 'market', 'filter', 'notify',
                      'notes', 'news', 'calendar', 'breadth'];
 let _printRestore = null;
 let _printCanvasImgs = [];

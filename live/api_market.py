@@ -208,6 +208,34 @@ def _csv_response(text: str, filename: str) -> Response:
                  "Cache-Control": "no-store"})
 
 
+@router.get("/api/export/filter.csv")
+def api_export_filter(
+    sector: str | None = None,
+    window: str | None = None,
+    direction: str | None = None,
+    growth_pct: float | None = None,
+    price_min: float | None = None,
+    price_max: float | None = None,
+    watchlist: str | None = None,
+    exclude_halted: bool = False,
+    sort: str | None = None,
+    descending: bool = True,
+):
+    from live import stock_filter as SF
+
+    try:
+        controls = SF.parse_controls(
+            sector=sector, window=window, direction=direction,
+            growth_pct=growth_pct, price_min=price_min, price_max=price_max,
+            watchlist=watchlist, exclude_halted=exclude_halted,
+            sort=sort, descending=descending)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    candidates, _ = SF.current_candidates()
+    result = SF.apply_filters(candidates, controls)
+    return _csv_response(export.filter_csv(result), "filter.csv")
+
+
 @router.get("/api/export/codal.csv")
 def api_export_codal(symbols: str | None = None, days: int = 7):
     if not 1 <= days <= 30:

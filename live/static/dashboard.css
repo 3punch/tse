@@ -404,6 +404,19 @@ tbody tr:hover { background: rgba(255, 255, 255, .025); }
 .vis-reason { font-size: 11px; margin-top: 6px; }
 .vis-warn { font-size: 11px; color: var(--down); margin-top: 4px; }
 
+/* ---------- stock filter ---------- */
+.filter-head, .filter-row {
+  display: grid; gap: 8px; align-items: center; padding: 8px 10px;
+  grid-template-columns: 1.1fr 2fr 0.9fr 0.9fr 0.9fr 0.9fr 1.1fr;
+}
+.filter-head { font-size: 11px; color: var(--ink-2); background: var(--surface-2); border-radius: var(--ui-radius-md); }
+.filter-row { font-size: 12px; border-block-end: 1px solid var(--line); cursor: pointer; }
+.filter-row:hover { background: rgba(111,146,245,.06); }
+.filter-row:last-child { border-block-end: none; }
+.filter-sym { font-weight: 700; }
+.filter-sec { font-size: 11px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-tags { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11px; color: var(--ink-2); margin-top: 10px; }
+
 /* ==========================================================================
    همراه سرمایه — professional design system layer
    This layer restyles the product shell only. It never changes data, logic

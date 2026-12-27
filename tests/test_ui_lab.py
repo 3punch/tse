@@ -52,10 +52,10 @@ const mk = id => ({
 globalThis.document = {
   getElementById: id => { if(!els.has(id)) els.set(id, mk(id)); return els.get(id); },
   querySelectorAll: sel => {
-    if (sel === '#dash-nav button') return ['charts','market','notify','news'].map(v=>{
+    if (sel === '#dash-nav button') return ['charts','market','filter','notify','news'].map(v=>{
       const e = mk('nav-'+v); e.dataset.view = v; return e;
     });
-    if (sel === '.dash-view') return ['charts','market','notify','news'].map(v=>{
+    if (sel === '.dash-view') return ['charts','market','filter','notify','news'].map(v=>{
       const e = mk('section-'+v); e.id = 'section-'+v; return e;
     });
     if (sel === '#chart-ranges button') return ['20','60','120','240','1500'].map(r=>{
@@ -266,11 +266,14 @@ def test_dashboard_markup_and_ids_are_present():
                     f"vazirmatn-{subset}-{weight}.woff2")
             assert font.is_file() and font.stat().st_size > 10_000
     assert "\u200c" not in html and "\u200c" not in js   # no half-space in UI text
-    for view in ("charts", "market", "notify", "news"):
+    for view in ("charts", "market", "filter", "notify", "news"):
         assert 'id="section-' + view + '"' in html
         assert 'data-view="' + view + '"' in html
     for ident in (
         "watchlist", "save-watchlist", "analysis-msg", "export-codal",
+        "filter-sector", "filter-window", "filter-direction", "filter-growth",
+        "filter-price-min", "filter-price-max", "filter-run", "filter-result",
+        "filter-count", "filter-export", "filter-more", "filter-extra",
         "chart-symbol", "symbol-chart", "symbol-profile",
         "symbol-news", "symbol-news-note", "freshness-panel",
         "market-symbol", "market-load", "market-status",
@@ -292,7 +295,7 @@ def test_dashboard_markup_and_ids_are_present():
         assert f'id="{ident}"' in html
     for fn in ("openView", "drawSymbolChart", "loadProfile", "saveProfile",
                "loadLeague", "loadSensitivity", "loadLab", "runLab",
-               "loadGlobalNews", "loadCodalNews"):
+               "loadGlobalNews", "loadCodalNews", "loadFilterView"):
         assert f"function {fn}" in js or f"async function {fn}" in js
     for token in ("UNVALIDATED", "ac-universe", "trading-toggle"):
         assert token not in js

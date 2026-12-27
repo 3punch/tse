@@ -8,6 +8,7 @@ window.TSE_I18N = {
     'داشبورد رصد و بررسی · فقط کاغذی': 'Monitoring dashboard · paper only',
     'نمودار ها': 'Charts',
     'بازار': 'Market',
+    'فیلتر سهم ها': 'Stock filter',
     'آزمایشگاه': 'Lab',
     'نمودار های بیشتر': 'More charts',
     'یادداشت ها': 'Notes',

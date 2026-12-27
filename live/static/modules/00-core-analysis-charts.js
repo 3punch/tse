@@ -167,7 +167,11 @@ function openView(name, preferSymbol) {
   for (const b of buttons) b.classList.toggle('active', b.dataset.view === name);
   const views = document.querySelectorAll('.dash-view');
   for (const v of views) v.classList.toggle('active', v.id === 'section-' + name);
-  if (name === 'charts') { loadSymbolsList(); loadOverview(); }
+  if (name === 'charts') {
+    if (preferSymbol) S.selected = preferSymbol;
+    loadSymbolsList(); loadOverview();
+  }
+  if (name === 'filter') loadFilterView();
   if (name === 'market') {
     loadMarketSymbols(preferSymbol); loadMarketStatus(); loadScreener(); loadHeatmap();
     loadArbitrage(); loadIndex(); loadCrossAsset();

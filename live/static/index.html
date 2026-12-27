@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#0b1017">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <script>(function(){try{var t=localStorage.getItem('tse-theme');if(t)document.documentElement.dataset.theme=t;var l=localStorage.getItem('tse-lang');if(l==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr';}}catch(e){}})();</script>
-<link rel="stylesheet" href="/static/app.css?v=3a9354126184">
-<link rel="stylesheet" href="/static/dashboard.css?v=3a9354126184">
-<link rel="stylesheet" href="/static/themes.css?v=3a9354126184">
+<link rel="stylesheet" href="/static/app.css?v=0fe6213bd28d">
+<link rel="stylesheet" href="/static/dashboard.css?v=0fe6213bd28d">
+<link rel="stylesheet" href="/static/themes.css?v=0fe6213bd28d">
 </head>
 <body>
 <div class="shell dash-shell">
@@ -27,6 +27,7 @@
       <button data-view="charts" class="active">نمودار ها</button>
       <button data-view="features">نمودار های بیشتر</button>
       <button data-view="market">بازار</button>
+      <button data-view="filter">فیلتر سهم ها</button>
       <button data-view="notify">خبرم کن</button>
       <button data-view="notes">یادداشت ها</button>
       <button data-view="news">اخبار</button>
@@ -879,6 +880,84 @@
       </div>
     </section>
 
+    <!-- ============ filter ============ -->
+    <section class="dash-view" id="section-filter">
+      <header class="view-head">
+        <div class="view-head-main">
+          <span class="view-kicker">شرط صریح · دادهٔ ثبت شده</span>
+          <h1>فیلتر سهم ها</h1>
+          <p>صنعت، بازهٔ رشد، حد رشد و محدودهٔ قیمت را خودت تعیین کن؛ جدول دقیقاً همان نماد هایی را نشان می دهد که با شرط تو می خوانند.</p>
+        </div>
+        <div class="view-head-aside"><span class="view-chip">فقط کاغذی</span></div>
+      </header>
+
+      <div class="hero-note info" id="filter-notice">
+        <span id="filter-notice-text"></span>
+      </div>
+
+      <div class="dash-grid">
+        <div class="glass wide">
+          <div class="card-head"><h2>چه سهم هایی می خواهم ببینم؟</h2><span class="note" id="filter-msg"></span></div>
+          <div class="card-body">
+            <div class="controls">
+              <label>صنعت
+                <select id="filter-sector"><option value="">همه صنعت ها</option></select>
+              </label>
+              <label>بازهٔ رشد
+                <select id="filter-window">
+                  <option value="1d" selected>امروز</option>
+                  <option value="5d">۵ جلسه</option>
+                  <option value="20d">۲۰ جلسه</option>
+                </select>
+              </label>
+              <label>شرط رشد
+                <select id="filter-direction">
+                  <option value="above" selected>بیشتر از</option>
+                  <option value="below">کمتر از</option>
+                </select>
+              </label>
+              <label>حد رشد (٪)
+                <input id="filter-growth" type="number" step="0.5" inputmode="decimal" placeholder="مثلاً ۵">
+              </label>
+              <label>قیمت از (ریال)
+                <input id="filter-price-min" type="number" step="any" min="0" inputmode="decimal" placeholder="اختیاری">
+              </label>
+              <label>قیمت تا (ریال)
+                <input id="filter-price-max" type="number" step="any" min="0" inputmode="decimal" placeholder="اختیاری">
+              </label>
+            </div>
+            <div class="row-actions">
+              <button class="btn primary" id="filter-run" type="button">نمایش فهرست</button>
+              <button class="btn" id="filter-clear" type="button">پاک کردن شرط ها</button>
+              <button class="btn" id="filter-more" type="button">گزینه های بیشتر</button>
+              <button class="btn" id="filter-export" type="button">خروجی CSV</button>
+            </div>
+            <div class="controls" id="filter-extra" hidden style="margin-top:10px">
+              <label class="chk"><input type="checkbox" id="filter-only-watchlist"> فقط نماد های دنبال شده</label>
+              <label class="chk"><input type="checkbox" id="filter-hide-halted"> حذف نماد های متوقف</label>
+              <label>مرتب سازی
+                <select id="filter-sort">
+                  <option value="change_pct" selected>رشد امروز</option>
+                  <option value="ret_5">رشد ۵ جلسه</option>
+                  <option value="ret_20">رشد ۲۰ جلسه</option>
+                  <option value="price">قیمت</option>
+                  <option value="value">ارزش معاملات</option>
+                  <option value="sector">صنعت</option>
+                  <option value="symbol">نماد</option>
+                </select>
+              </label>
+              <label class="chk"><input type="checkbox" id="filter-desc" checked> نزولی</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass wide">
+          <div class="card-head"><h2>نتیجه</h2><span class="note" id="filter-count"></span></div>
+          <div class="card-body" id="filter-result"><div class="skeleton"><i></i><i></i><i></i></div></div>
+        </div>
+      </div>
+    </section>
+
     <!-- ============ news ============ -->
     <section class="dash-view" id="section-news">
       <header class="view-head">
@@ -1035,8 +1114,8 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
   }
 </script>
-<script src="/static/vendor/lightweight-charts.umd.min.js?v=3a9354126184"></script>
-<script src="/static/i18n.js?v=3a9354126184"></script>
-<script src="/static/app.js?v=3a9354126184"></script>
+<script src="/static/vendor/lightweight-charts.umd.min.js?v=0fe6213bd28d"></script>
+<script src="/static/i18n.js?v=0fe6213bd28d"></script>
+<script src="/static/app.js?v=0fe6213bd28d"></script>
 </body>
 </html>

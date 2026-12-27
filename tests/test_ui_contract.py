@@ -408,8 +408,8 @@ def test_chart_overlays_are_limited_to_the_selected_range():
 def test_nav_order_matches_owner_request():
     html = HTML.read_text(encoding="utf-8")
     tabs = re.findall(r'<button data-view="([^"]+)"', html)
-    assert tabs == ["charts", "features", "market", "notify", "notes",
-                    "news", "calendar", "breadth"]
+    assert tabs == ["charts", "features", "market", "filter", "notify",
+                    "notes", "news", "calendar", "breadth"]
 
 
 def test_every_section_has_a_nav_button_and_vice_versa():
@@ -466,8 +466,8 @@ def test_print_button_prepares_every_tab():
     assert "function printAll()" in js
     assert "function makePrintCanvasImages()" in js
     assert "$('print-btn').addEventListener('click', printAll);" in js
-    for view in ("charts", "features", "market", "notify", "notes",
-                 "news", "calendar", "breadth"):
+    for view in ("charts", "features", "market", "filter", "notify",
+                 "notes", "news", "calendar", "breadth"):
         assert f"'{view}'" in js[js.index("const PRINT_VIEWS"):js.index("function printDelay")]
     assert "@media print" in css
     assert "#section-charts, #section-market" not in css
@@ -580,3 +580,18 @@ def test_news_status_is_honest_about_retryable_failures():
     assert "مدل پاسخ نداد · دوباره تلاش می شود" in js
     assert "d.status === 'inconclusive'" in js
     assert "مدل در دسترس نبود · بی اثر" not in js
+
+
+def test_stock_filter_tab_exposes_four_explicit_controls():
+    html = HTML.read_text(encoding="utf-8")
+    js = JS.read_text(encoding="utf-8")
+    section = html[html.index('id="section-filter"'):html.index('<!-- ============ news ============ -->')]
+    for ident in ("filter-sector", "filter-window", "filter-direction",
+                  "filter-growth", "filter-price-min", "filter-price-max",
+                  "filter-run", "filter-result", "filter-export", "filter-more"):
+        assert f'id="{ident}"' in section
+    assert "name === 'filter'" in js
+    assert "function loadFilterView()" in js
+    assert "/api/filter?" in js
+    assert "/api/export/filter.csv?" in js
+    assert "فیلتر" in section

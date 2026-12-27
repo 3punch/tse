@@ -319,6 +319,48 @@ def api_screener_presets():
                          "notice": "هر گزینه یک پرسش است، نه یک توصیه."})
 
 
+@router.get("/api/filter")
+def api_stock_filter(
+    sector: str | None = None,
+    window: str | None = None,
+    direction: str | None = None,
+    growth_pct: float | None = None,
+    price_min: float | None = None,
+    price_max: float | None = None,
+    watchlist: str | None = None,
+    exclude_halted: bool = False,
+    sort: str | None = None,
+    descending: bool = True,
+):
+    """Explicit stock filter over quotes and stored bar history; read-only."""
+    from live import stock_filter as SF
+
+    try:
+        controls = SF.parse_controls(
+            sector=sector, window=window, direction=direction,
+            growth_pct=growth_pct, price_min=price_min, price_max=price_max,
+            watchlist=watchlist, exclude_halted=exclude_halted,
+            sort=sort, descending=descending)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    candidates, failures = SF.current_candidates()
+    result = SF.apply_filters(candidates, controls)
+    return JSONResponse({
+        "ok": True,
+        "sectors": SF.sector_list(),
+        "windows": [{"value": k, "label": v[0]} for k, v in SF.WINDOWS.items()],
+        "directions": SF.DIRECTIONS,
+        "sorts": list(SF.SORTS),
+        "controls": {**controls, "watchlist": None if controls["watchlist"] is None
+                     else sorted(controls["watchlist"])},
+        "items": result["items"],
+        "counts": result["counts"],
+        "as_of": max((r["as_of"] for r in candidates if r.get("as_of")), default=None),
+        "failures": failures,
+        "notice": SF.NOTICE,
+    })
+
+
 @router.get("/api/market/summary")
 def api_market_summary(timeframe: str = "1d"):
     rows, failures = _build_rows(timeframe)

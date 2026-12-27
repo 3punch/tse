@@ -31,6 +31,7 @@ from live.config import UNIVERSE
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3.5:4b")
 OLLAMA_KEEP_ALIVE = os.environ.get("TSE_OLLAMA_KEEP_ALIVE", "30m")
+OLLAMA_NUM_CTX = int(os.environ.get("TSE_OLLAMA_NUM_CTX", "8192"))
 REQUEST_TIMEOUT_S = float(os.environ.get("TSE_FORECAST_TIMEOUT_S", "300"))
 
 HORIZONS = (5, 10, 20)
@@ -383,7 +384,7 @@ def call_ollama(messages: list[dict[str, str]]) -> str:
         "format": "json",
         "think": False,
         "keep_alive": OLLAMA_KEEP_ALIVE,
-        "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 600},
+        "options": {"temperature": 0, "num_ctx": OLLAMA_NUM_CTX, "num_predict": 600},
         "messages": messages,
     }
     with _LLM_LOCK:

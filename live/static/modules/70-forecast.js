@@ -8,7 +8,7 @@
 const FORECAST_KEY = 'tse-forecast-v1';
 const FC = {
   symbolsLoaded: false, symbol: '', horizon: 20, scenarios: [], savedScenarios: null,
-  context: null, result: null, timer: null, token: 0, maxScenarios: 8,
+  context: null, ctxSymbol: '', result: null, timer: null, token: 0, maxScenarios: 8,
 };
 
 function forecastSaved() {
@@ -214,6 +214,7 @@ async function forecastLoadContext() {
   try {
     const ctx = await get('/api/forecast/context?symbol=' + encodeURIComponent(FC.symbol));
     FC.context = ctx;
+    FC.ctxSymbol = ctx.symbol;
     FC.maxScenarios = Number(ctx.max_scenarios) || 8;
     FC.scenarios = forecastEnsureScenarios(ctx.default_scenarios || [], FC.savedScenarios);
     FC.savedScenarios = null;
@@ -296,7 +297,7 @@ async function loadForecastView() {
       if (sel && FC.symbol) sel.value = FC.symbol;
       if ($('forecast-horizon')) $('forecast-horizon').value = String(FC.horizon);
     }
-    if (FC.symbol) await forecastLoadContext();
+    if (FC.symbol && !(FC.context && FC.ctxSymbol === FC.symbol)) await forecastLoadContext();
   } catch (e) {
     if ($('forecast-chart')) $('forecast-chart').innerHTML = '<div class="err">' + esc(e.message) + '</div>';
     forecastSetStatus('خطا');
@@ -306,6 +307,8 @@ async function loadForecastView() {
 if ($('forecast-run')) $('forecast-run').addEventListener('click', forecastRun);
 if ($('forecast-symbol')) $('forecast-symbol').addEventListener('change', () => {
   FC.symbol = $('forecast-symbol').value;
+  FC.context = null;
+  FC.ctxSymbol = '';
   FC.result = null;
   forecastSave();
   forecastInvalidate('نماد عوض شد؛ پیشبینی تازه را اجرا کن.');

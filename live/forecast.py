@@ -447,6 +447,10 @@ def start_job(payload: dict | None) -> str:
     _cleanup_jobs()
     job_id = uuid.uuid4().hex[:16]
     with _JOBS_LOCK:
+        active = [k for k, v in _JOBS.items()
+                  if v["status"] in ("queued", "running")]
+        if active:
+            raise ValueError("یک تحلیل در حال اجراست؛ تا تمام شدن آن صبر کن")
         _JOBS[job_id] = {"status": "queued", "created": time.time(),
                          "finished": None, "result": None, "error": None}
     t = threading.Thread(target=_run_job, args=(job_id, req), daemon=True,

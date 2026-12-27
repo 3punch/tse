@@ -1,9 +1,11 @@
 /* ======================================================================
    Labs & Advanced Decision Tools:
-   1. Market Time Machine  2. Knowledge Graph  3. Codal Detective
+   2. Knowledge Graph  3. Codal Detective
    4. Excitement Radar & Bookmap  5. Bull vs Bear Debate & Pre-Mortem
    6. Behavioral Coach & Ghost Trades  7/8. Macro Simulator & Regime
    10. Safe Data Copilot (with Web Speech voice support)
+   (The Market Time Machine card left the journal page in the decision
+   journal rewrite; its backend routes are untouched.)
    ====================================================================== */
 (function () {
   const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
@@ -16,153 +18,9 @@
   /* ---- Populate symbol selects ---- */
   async function _initLabSelects() {
     await Promise.all([
-      fillSymbolSelect('tm-symbol'),
       fillSymbolSelect('bookmap-symbol'),
       fillSymbolSelect('debate-symbol'),
     ]);
-    _tmLoadDates();
-  }
-
-  /* ---- 1. Market Time Machine ---- */
-  let _tmSession = null;
-  let _tmTimer = null;
-
-  function _tmStopPlay() {
-    if (_tmTimer) { clearInterval(_tmTimer); _tmTimer = null; }
-    if ($('tm-play-btn')) $('tm-play-btn').textContent = 'پخش خودکار';
-  }
-
-  async function _tmLoadDates() {
-    const sym = ($('tm-symbol') && $('tm-symbol').value) || 'فولاد';
-    const sel = $('tm-date');
-    if (!sel) return;
-    try {
-      const d = await getJSON('/api/time-machine/sessions/' + encodeURIComponent(sym));
-      const rows = d.sessions || [];
-      sel.innerHTML = rows.map(s =>
-        '<option value="' + esc(s.date) + '">' + esc(s.date) + ' (' + _num(s.change_pct, 1) + '%)</option>'
-      ).join('') || '<option value="">داده ای نیست</option>';
-    } catch (_) {
-      sel.innerHTML = '<option value="">—</option>';
-    }
-  }
-
-  function _tmRenderChart(bars, trades) {
-    const svg = $('tm-chart');
-    if (!svg || !bars || !bars.length) return;
-    const W = 920, H = 220, pad = 22;
-    const vals = bars.map(b => Number(b.close));
-    const minP = Math.min(...vals), maxP = Math.max(...vals);
-    const span = Math.max(1e-6, maxP - minP);
-    const pts = bars.map((b, i) => {
-      const x = pad + (i / Math.max(1, bars.length - 1)) * (W - 2 * pad);
-      const y = H - pad - ((Number(b.close) - minP) / span) * (H - 2 * pad);
-      return [x, y, b];
-    });
-    const pathD = pts.map((p, i) => (i === 0 ? 'M' : 'L') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
-    const dots = (trades || []).map(t => {
-      const idx = Math.max(0, Math.min(pts.length - 1, (t.bar_index || 1) - 1));
-      const p = pts[idx];
-      const col = t.side === 'buy' ? '#22c55e' : '#ef4444';
-      return '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="5" fill="' + col + '"></circle>';
-    }).join('');
-    svg.innerHTML =
-      '<path d="' + pathD + '" fill="none" stroke="var(--accent, #38bdf8)" stroke-width="2.2"></path>' +
-      dots +
-      '<text x="' + (W - pad) + '" y="18" text-anchor="end" fill="currentColor" font-size="11">' +
-      esc(bars[bars.length - 1].time) + ' · ' + _num(bars[bars.length - 1].close, 0) + '</text>';
-  }
-
-  function _tmRender(sess) {
-    _tmSession = sess;
-    if (!sess) return;
-    if ($('tm-stage')) $('tm-stage').hidden = false;
-    if ($('tm-status')) {
-      $('tm-status').textContent = sess.display_symbol + ' · ' + sess.display_date +
-        ' · کندل ' + noteFa(sess.cursor) + ' از ' + noteFa(sess.total_bars);
-    }
-    const p = sess.paper || {};
-    if ($('tm-paper-stat')) {
-      $('tm-paper-stat').textContent = 'سرمایه کاغذی: ' + _num(p.equity, 0) +
-        ' | بازده: ' + _num(p.return_pct, 2) + '% (نگهداری ساده: ' + _num(p.buy_and_hold_pct, 2) + '%)';
-    }
-    _tmRenderChart(sess.bars || [], sess.trades || []);
-    const nBox = $('tm-news-box');
-    if (nBox) {
-      const news = sess.news || [];
-      nBox.innerHTML = news.length
-        ? '<b>خبر های تا این لحظه:</b><ul>' + news.slice(-5).map(n =>
-            '<li><span class="note">' + esc(String(n.posted_at || '').slice(11, 16)) + '</span> ' + esc(n.text) + '</li>'
-          ).join('') + '</ul>'
-        : '<p class="note">تا این لحظه خبری ثبت نشده است.</p>';
-    }
-    const sBox = $('tm-scorecard-box');
-    if (sBox) {
-      if (sess.scorecard) {
-        const sc = sess.scorecard;
-        sBox.innerHTML = '<div class="studio-preview"><b>کارنامه پایان جلسه</b><p>' +
-          esc(sc.summary) + ' (اختلاف با نگهداری: ' + _num(sc.excess_vs_bh_pct, 2) + '%)</p></div>';
-      } else {
-        sBox.innerHTML = '';
-      }
-    }
-    if (sess.finished) _tmStopPlay();
-  }
-
-  async function _tmStart(challenge) {
-    _tmStopPlay();
-    try {
-      const d = await postJson('/api/time-machine/start', {
-        symbol: ($('tm-symbol') && $('tm-symbol').value) || 'فولاد',
-        session_date: ($('tm-date') && $('tm-date').value) || null,
-        challenge: !!challenge,
-      });
-      _tmRender(d.session);
-    } catch (e) {
-      if ($('tm-status')) $('tm-status').textContent = e.message || 'خطا در شروع بازپخش';
-    }
-  }
-
-  async function _tmStep(n) {
-    if (!_tmSession) return;
-    try {
-      const d = await postJson('/api/time-machine/step', { session_id: _tmSession.id, steps: n || 1 });
-      _tmRender(d.session);
-    } catch (e) {
-      _tmStopPlay();
-      if ($('tm-status')) $('tm-status').textContent = e.message || 'خطا';
-    }
-  }
-
-  async function _tmTrade(side) {
-    if (!_tmSession) return;
-    try {
-      const d = await postJson('/api/time-machine/trade', {
-        session_id: _tmSession.id, side, fraction: 1.0,
-      });
-      _tmRender(d.session);
-    } catch (e) {
-      if ($('tm-status')) $('tm-status').textContent = e.message || 'اقدام انجام نشد';
-    }
-  }
-
-  async function _tmReveal() {
-    if (!_tmSession) return;
-    _tmStopPlay();
-    try {
-      const d = await postJson('/api/time-machine/reveal', { session_id: _tmSession.id });
-      _tmRender(d.session);
-    } catch (e) {
-      if ($('tm-status')) $('tm-status').textContent = e.message || 'خطا';
-    }
-  }
-
-  function _tmTogglePlay() {
-    if (!_tmSession) return;
-    if (_tmTimer) { _tmStopPlay(); return; }
-    const ms = Number(($('tm-speed') && $('tm-speed').value) || 900);
-    if ($('tm-play-btn')) $('tm-play-btn').textContent = 'توقف پخش';
-    _tmTimer = setInterval(() => _tmStep(1), ms);
   }
 
   /* ---- 5b. Pre-Mortem & 6. Behavioral Coach ---- */
@@ -199,7 +57,8 @@
       const gt = d.ghost_trades || {};
       box.innerHTML = '<div class="dash-kpis">' + cards + '</div>' +
         '<div class="studio-preview" style="margin-top:10px"><b>معامله شبح (من واقعی در برابر من منضبط)</b><p>' +
-        esc(gt.summary || '') + '</p></div>';
+        esc(gt.summary || '') + '</p>' +
+        (gt.ghost_method ? '<p class="note">' + esc(gt.ghost_method) + '</p>' : '') + '</div>';
     } catch (e) {
       box.innerHTML = '<p class="note">' + esc(e.message || 'خطا در تحلیل رفتار') + '</p>';
     }
@@ -447,15 +306,6 @@
   }
 
   /* ---- Wire listeners ---- */
-  on('tm-symbol', 'change', _tmLoadDates);
-  on('tm-start-btn', 'click', () => _tmStart(false));
-  on('tm-challenge-btn', 'click', () => _tmStart(true));
-  on('tm-play-btn', 'click', _tmTogglePlay);
-  on('tm-step-btn', 'click', () => _tmStep(1));
-  on('tm-buy-btn', 'click', () => _tmTrade('buy'));
-  on('tm-sell-btn', 'click', () => _tmTrade('sell'));
-  on('tm-reveal-btn', 'click', _tmReveal);
-
   on('journal-premortem-btn', 'click', _runPremortem);
   on('coach-refresh-btn', 'click', _loadCoach);
 

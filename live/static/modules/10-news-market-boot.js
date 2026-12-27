@@ -1109,7 +1109,6 @@ function init() {
   if ($('fund-refresh')) $('fund-refresh').addEventListener('click', loadFundamentals);
   if ($('cross-asset-load')) $('cross-asset-load').addEventListener('click', loadCrossAsset);
   if ($('cross-asset-sessions')) $('cross-asset-sessions').addEventListener('change', loadCrossAsset);
-  if ($('journal-qa-ask')) $('journal-qa-ask').addEventListener('click', journalQaAsk);
   $('market-symbol').addEventListener('change', loadMarketDetails);
   $('screener-run').addEventListener('click', loadScreener);
   $('watch-flow-run').addEventListener('click', loadWatchFlow);

@@ -614,7 +614,7 @@ def _jrn_resolve(uid: str) -> tuple[dict, dict]:
     from live import journal as jmod
 
     done, counts = jmod.resolve(_jrn_load(uid), bars_dir=BARS_DIR)
-    if not counts["resolved"]:
+    if not counts["resolved"] and not counts.get("migrated"):
         return done, counts
     data, _ = _jrn_update(uid, lambda d: (jmod.merge_resolved(d, done), None))
     return data, counts
@@ -669,7 +669,7 @@ def api_journal_resolve(request: Request):
 
 @router.get("/api/journal/analytics")
 def api_journal_analytics(request: Request):
-    """Tiltmeter, What-If discipline counterfactual, MAE/MFE, and coin-flip baseline."""
+    """Tiltmeter, What-If discipline counterfactual, and MAE/MFE."""
     from live import journal_analytics as ja
 
     data = _jrn_load(_uid(request))

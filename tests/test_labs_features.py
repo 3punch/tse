@@ -209,10 +209,10 @@ def test_debate_premortem_and_behavioral_coach(tmp_path):
 
     entries = [
         {"symbol": "فولاد", "status": "resolved", "return_pct": 6.0, "mfe_pct": 12.0,
-         "discipline_tag": "early_exit", "condition_broken": False, "created_at": "2026-10-12T10:00:00",
+         "discipline_tag": "early_exit", "condition_broken": False, "decided_at": "2026-10-12T10:00:00",
          "snapshot": {"atr_pct": 0.02}},
         {"symbol": "فولاد", "status": "resolved", "return_pct": -9.0, "mfe_pct": 1.0,
-         "discipline_tag": "fomo", "condition_broken": True, "created_at": "2026-10-12T11:00:00",
+         "discipline_tag": "fomo", "condition_broken": True, "decided_at": "2026-10-12T11:00:00",
          "snapshot": {"atr_pct": 0.05}},
         {"symbol": "فولاد", "status": "resolved", "return_pct": 4.0, "mfe_pct": 5.0,
          "discipline_tag": "planned", "condition_broken": False, "created_at": "2026-10-18T10:00:00",
@@ -221,6 +221,30 @@ def test_debate_premortem_and_behavioral_coach(tmp_path):
     coach = behavioral_coach.analyze_behavior(entries, db_path=db_path)
     assert coach["ok"] and coach["ghost_trades"]["discipline_gap_pct"] > 0
     assert coach["ghost_trades"]["disciplined_total_pct"] > coach["ghost_trades"]["real_total_pct"]
+    # journal rows carry decided_at (one legacy-shaped row falls back to
+    # created_at); the ghost curve dates must come from the real field
+    dates = [c["date"] for c in coach["ghost_trades"]["curve"]]
+    assert dates == ["2026-10-12", "2026-10-12", "2026-10-18"]
+
+
+def test_behavioral_coach_ghost_does_not_invent_an_mfe_capture(tmp_path):
+    """The disciplined ghost may skip impulsive entries; it may NOT claim
+    75% of the best excursion (MFE) on an early exit that never happened.
+    A real -2% with MFE +20% stays -2% for the ghost too."""
+    db_path = _seed_db(tmp_path)
+    entries = [
+        {"symbol": "فولاد", "status": "resolved", "return_pct": -2.0, "mfe_pct": 20.0,
+         "discipline_tag": "early_exit", "condition_broken": False,
+         "decided_at": "2026-10-12T10:00:00", "snapshot": {"atr_pct": 0.02}},
+        {"symbol": "فولاد", "status": "resolved", "return_pct": 1.0, "mfe_pct": 3.0,
+         "discipline_tag": "planned", "condition_broken": False,
+         "decided_at": "2026-10-13T10:00:00", "snapshot": {"atr_pct": 0.02}},
+    ]
+    coach = behavioral_coach.analyze_behavior(entries, db_path=db_path)
+    curve = coach["ghost_trades"]["curve"]
+    assert curve[0]["ghost_ret"] == -2.0, "no invented MFE capture"
+    assert coach["ghost_trades"]["discipline_gap_pct"] == 0.0
+    assert "MFE" in coach["ghost_method"]
 
 
 def test_macro_simulator_political_risk_and_regime(tmp_path):
@@ -321,11 +345,14 @@ def test_labs_http_routes_and_ui_contract(tmp_path, monkeypatch):
     root = Path(__file__).resolve().parent.parent
     html = (root / "live" / "static" / "index.html").read_text(encoding="utf-8")
     js = (root / "live" / "static" / "app.js").read_text(encoding="utf-8")
-    for elem_id in ("tm-card", "coach-card", "radar-card", "macro-card",
+    # tm-card left the journal page with the decision-journal rewrite; the
+    # time-machine backend routes above are still exercised via the client.
+    for elem_id in ("coach-card", "radar-card", "macro-card",
                     "graph-card", "codal-detective-card", "debate-card",
                     "copilot-card", "journal-premortem-btn"):
         assert f'id="{elem_id}"' in html
-    assert "/api/time-machine/start" in js
+    assert "tm-card" not in html.split('id="section-journal"')[1].split('id="section-notes"')[0]
+    assert "/api/copilot/ask" in js
     assert "/api/copilot/ask" in js
 
 

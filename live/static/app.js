@@ -2371,7 +2371,6 @@ function init() {
   if ($('fund-refresh')) $('fund-refresh').addEventListener('click', loadFundamentals);
   if ($('cross-asset-load')) $('cross-asset-load').addEventListener('click', loadCrossAsset);
   if ($('cross-asset-sessions')) $('cross-asset-sessions').addEventListener('change', loadCrossAsset);
-  if ($('journal-qa-ask')) $('journal-qa-ask').addEventListener('click', journalQaAsk);
   $('market-symbol').addEventListener('change', loadMarketDetails);
   $('screener-run').addEventListener('click', loadScreener);
   $('watch-flow-run').addEventListener('click', loadWatchFlow);
@@ -3380,10 +3379,12 @@ function tgLoad() { return _msgLoad('tg'); }
 
 /* ======================================================================
    Labs & Advanced Decision Tools:
-   1. Market Time Machine  2. Knowledge Graph  3. Codal Detective
+   2. Knowledge Graph  3. Codal Detective
    4. Excitement Radar & Bookmap  5. Bull vs Bear Debate & Pre-Mortem
    6. Behavioral Coach & Ghost Trades  7/8. Macro Simulator & Regime
    10. Safe Data Copilot (with Web Speech voice support)
+   (The Market Time Machine card left the journal page in the decision
+   journal rewrite; its backend routes are untouched.)
    ====================================================================== */
 (function () {
   const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
@@ -3396,153 +3397,9 @@ function tgLoad() { return _msgLoad('tg'); }
   /* ---- Populate symbol selects ---- */
   async function _initLabSelects() {
     await Promise.all([
-      fillSymbolSelect('tm-symbol'),
       fillSymbolSelect('bookmap-symbol'),
       fillSymbolSelect('debate-symbol'),
     ]);
-    _tmLoadDates();
-  }
-
-  /* ---- 1. Market Time Machine ---- */
-  let _tmSession = null;
-  let _tmTimer = null;
-
-  function _tmStopPlay() {
-    if (_tmTimer) { clearInterval(_tmTimer); _tmTimer = null; }
-    if ($('tm-play-btn')) $('tm-play-btn').textContent = 'پخش خودکار';
-  }
-
-  async function _tmLoadDates() {
-    const sym = ($('tm-symbol') && $('tm-symbol').value) || 'فولاد';
-    const sel = $('tm-date');
-    if (!sel) return;
-    try {
-      const d = await getJSON('/api/time-machine/sessions/' + encodeURIComponent(sym));
-      const rows = d.sessions || [];
-      sel.innerHTML = rows.map(s =>
-        '<option value="' + esc(s.date) + '">' + esc(s.date) + ' (' + _num(s.change_pct, 1) + '%)</option>'
-      ).join('') || '<option value="">داده ای نیست</option>';
-    } catch (_) {
-      sel.innerHTML = '<option value="">—</option>';
-    }
-  }
-
-  function _tmRenderChart(bars, trades) {
-    const svg = $('tm-chart');
-    if (!svg || !bars || !bars.length) return;
-    const W = 920, H = 220, pad = 22;
-    const vals = bars.map(b => Number(b.close));
-    const minP = Math.min(...vals), maxP = Math.max(...vals);
-    const span = Math.max(1e-6, maxP - minP);
-    const pts = bars.map((b, i) => {
-      const x = pad + (i / Math.max(1, bars.length - 1)) * (W - 2 * pad);
-      const y = H - pad - ((Number(b.close) - minP) / span) * (H - 2 * pad);
-      return [x, y, b];
-    });
-    const pathD = pts.map((p, i) => (i === 0 ? 'M' : 'L') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
-    const dots = (trades || []).map(t => {
-      const idx = Math.max(0, Math.min(pts.length - 1, (t.bar_index || 1) - 1));
-      const p = pts[idx];
-      const col = t.side === 'buy' ? '#22c55e' : '#ef4444';
-      return '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="5" fill="' + col + '"></circle>';
-    }).join('');
-    svg.innerHTML =
-      '<path d="' + pathD + '" fill="none" stroke="var(--accent, #38bdf8)" stroke-width="2.2"></path>' +
-      dots +
-      '<text x="' + (W - pad) + '" y="18" text-anchor="end" fill="currentColor" font-size="11">' +
-      esc(bars[bars.length - 1].time) + ' · ' + _num(bars[bars.length - 1].close, 0) + '</text>';
-  }
-
-  function _tmRender(sess) {
-    _tmSession = sess;
-    if (!sess) return;
-    if ($('tm-stage')) $('tm-stage').hidden = false;
-    if ($('tm-status')) {
-      $('tm-status').textContent = sess.display_symbol + ' · ' + sess.display_date +
-        ' · کندل ' + noteFa(sess.cursor) + ' از ' + noteFa(sess.total_bars);
-    }
-    const p = sess.paper || {};
-    if ($('tm-paper-stat')) {
-      $('tm-paper-stat').textContent = 'سرمایه کاغذی: ' + _num(p.equity, 0) +
-        ' | بازده: ' + _num(p.return_pct, 2) + '% (نگهداری ساده: ' + _num(p.buy_and_hold_pct, 2) + '%)';
-    }
-    _tmRenderChart(sess.bars || [], sess.trades || []);
-    const nBox = $('tm-news-box');
-    if (nBox) {
-      const news = sess.news || [];
-      nBox.innerHTML = news.length
-        ? '<b>خبر های تا این لحظه:</b><ul>' + news.slice(-5).map(n =>
-            '<li><span class="note">' + esc(String(n.posted_at || '').slice(11, 16)) + '</span> ' + esc(n.text) + '</li>'
-          ).join('') + '</ul>'
-        : '<p class="note">تا این لحظه خبری ثبت نشده است.</p>';
-    }
-    const sBox = $('tm-scorecard-box');
-    if (sBox) {
-      if (sess.scorecard) {
-        const sc = sess.scorecard;
-        sBox.innerHTML = '<div class="studio-preview"><b>کارنامه پایان جلسه</b><p>' +
-          esc(sc.summary) + ' (اختلاف با نگهداری: ' + _num(sc.excess_vs_bh_pct, 2) + '%)</p></div>';
-      } else {
-        sBox.innerHTML = '';
-      }
-    }
-    if (sess.finished) _tmStopPlay();
-  }
-
-  async function _tmStart(challenge) {
-    _tmStopPlay();
-    try {
-      const d = await postJson('/api/time-machine/start', {
-        symbol: ($('tm-symbol') && $('tm-symbol').value) || 'فولاد',
-        session_date: ($('tm-date') && $('tm-date').value) || null,
-        challenge: !!challenge,
-      });
-      _tmRender(d.session);
-    } catch (e) {
-      if ($('tm-status')) $('tm-status').textContent = e.message || 'خطا در شروع بازپخش';
-    }
-  }
-
-  async function _tmStep(n) {
-    if (!_tmSession) return;
-    try {
-      const d = await postJson('/api/time-machine/step', { session_id: _tmSession.id, steps: n || 1 });
-      _tmRender(d.session);
-    } catch (e) {
-      _tmStopPlay();
-      if ($('tm-status')) $('tm-status').textContent = e.message || 'خطا';
-    }
-  }
-
-  async function _tmTrade(side) {
-    if (!_tmSession) return;
-    try {
-      const d = await postJson('/api/time-machine/trade', {
-        session_id: _tmSession.id, side, fraction: 1.0,
-      });
-      _tmRender(d.session);
-    } catch (e) {
-      if ($('tm-status')) $('tm-status').textContent = e.message || 'اقدام انجام نشد';
-    }
-  }
-
-  async function _tmReveal() {
-    if (!_tmSession) return;
-    _tmStopPlay();
-    try {
-      const d = await postJson('/api/time-machine/reveal', { session_id: _tmSession.id });
-      _tmRender(d.session);
-    } catch (e) {
-      if ($('tm-status')) $('tm-status').textContent = e.message || 'خطا';
-    }
-  }
-
-  function _tmTogglePlay() {
-    if (!_tmSession) return;
-    if (_tmTimer) { _tmStopPlay(); return; }
-    const ms = Number(($('tm-speed') && $('tm-speed').value) || 900);
-    if ($('tm-play-btn')) $('tm-play-btn').textContent = 'توقف پخش';
-    _tmTimer = setInterval(() => _tmStep(1), ms);
   }
 
   /* ---- 5b. Pre-Mortem & 6. Behavioral Coach ---- */
@@ -3579,7 +3436,8 @@ function tgLoad() { return _msgLoad('tg'); }
       const gt = d.ghost_trades || {};
       box.innerHTML = '<div class="dash-kpis">' + cards + '</div>' +
         '<div class="studio-preview" style="margin-top:10px"><b>معامله شبح (من واقعی در برابر من منضبط)</b><p>' +
-        esc(gt.summary || '') + '</p></div>';
+        esc(gt.summary || '') + '</p>' +
+        (gt.ghost_method ? '<p class="note">' + esc(gt.ghost_method) + '</p>' : '') + '</div>';
     } catch (e) {
       box.innerHTML = '<p class="note">' + esc(e.message || 'خطا در تحلیل رفتار') + '</p>';
     }
@@ -3827,15 +3685,6 @@ function tgLoad() { return _msgLoad('tg'); }
   }
 
   /* ---- Wire listeners ---- */
-  on('tm-symbol', 'change', _tmLoadDates);
-  on('tm-start-btn', 'click', () => _tmStart(false));
-  on('tm-challenge-btn', 'click', () => _tmStart(true));
-  on('tm-play-btn', 'click', _tmTogglePlay);
-  on('tm-step-btn', 'click', () => _tmStep(1));
-  on('tm-buy-btn', 'click', () => _tmTrade('buy'));
-  on('tm-sell-btn', 'click', () => _tmTrade('sell'));
-  on('tm-reveal-btn', 'click', _tmReveal);
-
   on('journal-premortem-btn', 'click', _runPremortem);
   on('coach-refresh-btn', 'click', _loadCoach);
 
@@ -3866,11 +3715,13 @@ function tgLoad() { return _msgLoad('tg'); }
   setTimeout(_initLabSelects, 500);
 })();
 /* ======================================================================
-   Journal view — the user's own decisions, and what happened to them.
-   Paper only. Nothing here calls a broker or writes an order.
+   Journal view — the user's own decisions («قبل از تصمیم»), recorded before
+   acting and scored later against their own stated reason and exit rule.
+   Paper only. No gold comparison, no money amount, no signal, and nothing
+   here calls a broker or writes an order.
    ====================================================================== */
 
-const JRN = { actions: {}, tags: {}, loaded: false };
+const JRN = { actions: {}, tags: {}, loaded: false, items: [] };
 
 function journalEsc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g,
@@ -3880,9 +3731,9 @@ function journalEsc(s) {
 const JOURNAL_VERDICT_FA = {
   not_conclusive: 'هنوز زود است',
   not_measurable: 'قابل اندازه گیری نیست',
-  ahead_of_gold: 'جلوتر از طلا',
-  behind_gold: 'عقب تر از طلا',
-  even: 'برابر با طلا'
+  positive: 'میانگین نتیجه ها مثبت',
+  negative: 'میانگین نتیجه ها منفی',
+  even: 'تقریباً صفر'
 };
 
 function journalPct(v, d) {
@@ -3921,21 +3772,22 @@ function journalRenderSummary(s) {
     counts.textContent = s.entries + ' ثبت · ' + s.resolved + ' حل شده · ' + s.open + ' باز';
   }
   const rows = [
-    ['میانگین بازده تصمیم ها', journalPct(s.mean_return_pct)],
-    ['میانگین اختلاف با طلا', journalPct(s.mean_excess_pct)],
-    ['جلوتر از طلا', s.beat_gold + ' تصمیم'],
-    ['عقب تر از طلا', s.lost_to_gold + ' تصمیم'],
+    ['میانگین نتیجهٔ تصمیم های متعهد', journalPct(s.mean_return_pct)],
+    ['نتیجهٔ مثبت', (s.positive_count || 0) + ' تصمیم'],
+    ['نتیجهٔ منفی', (s.negative_count || 0) + ' تصمیم'],
+    ['میانگین حرکت نماد', journalPct(s.mean_symbol_return_pct)],
     ['شرط خروج نقض شده', s.conditions_broken + ' تصمیم']
   ];
   box.innerHTML = '<table class="kv"><tbody>' +
     rows.map(r => '<tr><th>' + r[0] + '</th><td class="num">' + r[1] + '</td></tr>').join('') +
     '</tbody></table>' +
     (s.conclusive ? '' : '<p class="note">زیر ' + s.min_for_conclusion +
-      ' تصمیمِ حل شده، هیچ میانگینی معنا ندارد. این عدد فقط برای پیگیری است.</p>') +
+      ' تصمیمِ متعهدِ حل شده، هیچ میانگینی معنا ندارد. این عدد فقط برای پیگیری است.</p>') +
     '<p class="note">' + journalEsc(s.notice || '') + '</p>';
 }
 
 function journalRenderItems(items) {
+  JRN.items = items || [];
   const box = $('journal-items');
   if (!box) return;
   if (!items || !items.length) {
@@ -3945,12 +3797,17 @@ function journalRenderItems(items) {
   }
   const statusFa = { open: 'باز', resolved: 'حل شده', unresolvable: 'قابل حل نیست' };
   box.innerHTML = '<table><thead><tr><th>تاریخ</th><th>نماد</th><th>نوع</th><th>انضباط</th>' +
-    '<th>دلیل</th><th>ورود</th><th>خروج</th><th>بازده</th><th>MAE / MFE</th><th>نسبت به طلا</th>' +
+    '<th>دلیل</th><th>ورود</th><th>خروج</th><th>نتیجهٔ تصمیم</th><th>MAE / MFE نماد</th><th>حرکت نماد</th>' +
     '<th>وضعیت</th><th></th></tr></thead><tbody>' +
     items.map(it => {
       const tag = it.discipline_tag || 'planned';
       const maeTxt = it.mae_pct == null ? '—' : journalPct(it.mae_pct, 1);
       const mfeTxt = it.mfe_pct == null ? '—' : journalPct(it.mfe_pct, 1);
+      // Legacy rows resolved before the sign fix have no symbol move stored:
+      // their return_pct WAS the symbol move, so derive it until the next
+      // resolve backfills it server-side.
+      const symRet = it.symbol_return_pct != null ? it.symbol_return_pct
+        : (it.action === 'avoid' && it.return_pct != null ? -it.return_pct : it.return_pct);
       return '<tr>' +
       '<td>' + journalEsc((it.decided_at || '').slice(0, 10)) + '</td>' +
       '<td>' + journalEsc(it.symbol) + '</td>' +
@@ -3959,10 +3816,11 @@ function journalRenderItems(items) {
       '<td class="reason">' + journalEsc(it.reason) + '</td>' +
       '<td class="num">' + (it.entry_price == null ? '—' : fmt(it.entry_price)) + '</td>' +
       '<td class="num">' + (it.exit_price == null ? '—' : fmt(it.exit_price)) + '</td>' +
-      '<td class="num">' + journalPct(it.return_pct) + '</td>' +
+      '<td class="num ' + (it.return_pct == null ? '' : (it.return_pct > 0 ? 'pos' : 'neg')) + '">' +
+        journalPct(it.return_pct) + '</td>' +
       '<td class="num">' + maeTxt + ' / ' + mfeTxt + '</td>' +
-      '<td class="num ' + (it.excess_pct == null ? '' : (it.excess_pct > 0 ? 'pos' : 'neg')) + '">' +
-        journalPct(it.excess_pct) +
+      '<td class="num ' + (symRet == null ? '' : (symRet > 0 ? 'pos' : 'neg')) + '">' +
+        journalPct(symRet) +
         // A capital increase inside the window changes the share count. The
         // return already accounts for it; saying so stops the user reading an
         // adjusted number as if it were a raw one.
@@ -3981,7 +3839,7 @@ function journalRenderItems(items) {
         '<button class="btn btn-sm" data-del-journal="' + journalEsc(it.id) + '">حذف</button></td>' +
       '</tr>';
     }).join('') + '</tbody></table>' +
-    '<p class="note">بازده نسبت به طلا سنجیده می شود. سودی که از طلا عقب بماند اینجا باخت است.</p>';
+    '<p class="note">«نتیجهٔ تصمیم» با نیت خودت سنجیده می شود: رد کردنِ یک سهم ریزشی نتیجهٔ مثبت است و رد کردنِ یک سهم صعودی، از دست دادن. «حرکت نماد» جدا نشان داده شده تا ببینی سهم چه کرد، فارغ از تصمیم تو.</p>';
   box.querySelectorAll('[data-replay-journal]').forEach(b => {
     b.onclick = () => journalReplay(b.dataset.replayJournal);
   });
@@ -4003,7 +3861,6 @@ async function journalAnalyticsLoad() {
     const d = await getJSON('/api/journal/analytics');
     const tilt = d.tiltmeter || {};
     const wi = d.what_if || {};
-    const cf = d.coin_flip || {};
     const ex = d.excursion || {};
     if ($('journal-tilt-badge')) {
       $('journal-tilt-badge').textContent = (tilt.label || '') +
@@ -4011,20 +3868,18 @@ async function journalAnalyticsLoad() {
     }
     const rows = [
       ['امتیاز انضباط', tilt.score != null ? fmt2(tilt.score) + '٪ (' + (tilt.label || '') + ')' : '—'],
-      ['میانگین MAE / MFE', (ex.mean_mae_pct != null ? journalPct(ex.mean_mae_pct) : '—') + ' / ' + (ex.mean_mfe_pct != null ? journalPct(ex.mean_mfe_pct) : '—')],
-      ['What-If (حذف تصمیم های خارج از برنامه)', wi.delta_excess_pct != null ? journalPct(wi.disciplined_mean_excess_pct) + ' (تفاوت: ' + journalPct(wi.delta_excess_pct) + ')' : 'داده کافی نیست'],
-      ['آزمون شانس (ورود تصادفی)', cf.ready ? ('میانگین تصادفی ' + journalPct(cf.random_mean_excess_pct) + ' · صدک شما: ' + fmt2(cf.percentile) + '٪') : (cf.message || 'داده کافی نیست')],
+      ['میانگین MAE / MFE نماد', (ex.mean_mae_pct != null ? journalPct(ex.mean_mae_pct) : '—') + ' / ' + (ex.mean_mfe_pct != null ? journalPct(ex.mean_mfe_pct) : '—')],
+      ['What-If (حذف تصمیم های خارج از برنامه)', wi.delta_return_pct != null ? journalPct(wi.disciplined_mean_return_pct) + ' (تفاوت: ' + journalPct(wi.delta_return_pct) + ')' : 'داده کافی نیست'],
     ];
     const tagRows = (tilt.by_tag || []).map(t =>
       '<tr><td>' + journalEsc(t.label) + '</td><td class="num">' + t.count + '</td>' +
-      '<td class="num">' + journalPct(t.mean_return_pct) + '</td>' +
-      '<td class="num">' + journalPct(t.mean_excess_pct) + '</td></tr>'
+      '<td class="num">' + journalPct(t.mean_return_pct) + '</td></tr>'
     ).join('');
     box.innerHTML = '<table class="kv"><tbody>' +
       rows.map(r => '<tr><th>' + journalEsc(r[0]) + '</th><td class="num">' + journalEsc(r[1]) + '</td></tr>').join('') +
       '</tbody></table>' +
-      (tagRows ? '<table style="margin-top:10px"><thead><tr><th>برچسب</th><th>تعداد</th><th>بازده</th><th>نسبت به طلا</th></tr></thead><tbody>' + tagRows + '</tbody></table>' : '') +
-      '<p class="note">' + journalEsc(cf.message || d.notice || '') + '</p>';
+      (tagRows ? '<table style="margin-top:10px"><thead><tr><th>حالت ذهنی</th><th>تعداد</th><th>میانگین نتیجه</th></tr></thead><tbody>' + tagRows + '</tbody></table>' : '') +
+      '<p class="note">' + journalEsc(d.notice || '') + '</p>';
   } catch (e) {
     box.innerHTML = '<p class="note">تحلیل انضباط خوانده نشد.</p>';
   }
@@ -4078,21 +3933,59 @@ async function journalReplay(id) {
   }
 }
 
-async function journalQaAsk() {
-  const input = $('journal-qa-input');
-  const box = $('journal-qa-answer');
-  const eng = $('journal-qa-engine');
-  if (!input || !box) return;
-  const q = input.value.trim();
-  if (!q) { box.innerHTML = '<p class="note">سؤال را بنویس.</p>'; return; }
-  box.innerHTML = '<p class="note">در حال بررسی ژورنال…</p>';
-  try {
-    const d = await postJson('/api/journal/qa', { question: q });
-    if (eng) eng.textContent = d.engine === 'llm' ? 'مدل محلی' : 'تحلیل قطعی';
-    box.innerHTML = '<div style="white-space:pre-line">' + journalEsc(d.answer || '') + '</div>';
-  } catch (e) {
-    box.innerHTML = '<p class="note">' + journalEsc(e.message) + '</p>';
+/* «قبل از تصمیم»: mirror of the user's own history for the draft being
+   written right now. Purely from already-loaded journal rows — no call,
+   no prediction, no signal. At most two warnings; it never blocks. */
+function journalPrecheck() {
+  const box = $('journal-precheck');
+  if (!box) return;
+  const items = JRN.items || [];
+  const sym = (($('journal-symbol') || {}).value || '');
+  const action = (($('journal-action') || {}).value || 'watch');
+  const tag = (($('journal-tag') || {}).value || 'planned');
+  const reason = ((($('journal-reason') || {}).value) || '').trim();
+  const warns = [];
+  const notes = [];
+  const resolved = items.filter(it => it.status === 'resolved' && it.return_pct != null);
+
+  if (action === 'buy_paper') {
+    const v = parseFloat((($('journal-exit') || {}).value));
+    if (!Number.isFinite(v) || v <= 0) {
+      warns.push('برای خرید کاغذی شرط خروج نداری؛ قیمتی بنویس که اگر پایین تر رفت، تصمیم باطل است.');
+    }
   }
+  const openSame = items.find(it => it.status === 'open' && it.symbol === sym);
+  if (openSame) {
+    warns.push('برای «' + sym + '» یک تصمیم باز از ' +
+      String(openSame.decided_at || '').slice(0, 10) + ' داری؛ پیش از ثبت تازه، اول آن را مرور کن.');
+  }
+  const sameTag = resolved.filter(it => (it.discipline_tag || 'planned') === tag);
+  if (sameTag.length >= 1 && tag !== 'planned') {
+    const mean = sameTag.reduce((a, b) => a + Number(b.return_pct), 0) / sameTag.length;
+    const txt = 'قبلاً ' + sameTag.length + ' تصمیم با حالت «' + (JRN.tags[tag] || tag) +
+      '» گرفتی؛ میانگین نتیجه ات ' + journalPct(mean) + ' بوده.';
+    if (mean < 0) warns.push(txt); else notes.push(txt);
+  } else if (tag === 'planned' && sameTag.length >= 3) {
+    const mean = sameTag.reduce((a, b) => a + Number(b.return_pct), 0) / sameTag.length;
+    notes.push('تصمیم های طبق برنامه ات (' + sameTag.length + ' مورد) میانگین نتیجهٔ ' + journalPct(mean) + ' داشته اند.');
+  }
+  if (reason.length > 0 && reason.length < 10) {
+    notes.push('دلیلت کوتاه است؛ چیزی بنویس که هفتهٔ بعد هم بشود سنجیدش.');
+  }
+
+  let html = '';
+  warns.slice(0, 2).forEach(w => {
+    html += '<div class="hero-note info" style="margin:0 0 8px"><b>از سابقهٔ خودت:</b> ' + journalEsc(w) + '</div>';
+  });
+  notes.slice(0, warns.length ? 1 : 2).forEach(n => {
+    html += '<p class="note">' + journalEsc(n) + '</p>';
+  });
+  if (!html) {
+    html = items.length
+      ? '<p class="note">در این وضعیت سابقهٔ هشداردهنده ای از خودت نداری. دلیل و شرط خروج را بنویس و ثبت کن.</p>'
+      : '<p class="note">هنوز تاریخی نداری؛ اولین تصمیم را با دلیل و شرط خروج ثبت کن تا دفعهٔ بعد سابقه ات جلوی چشمت باشد.</p>';
+  }
+  box.innerHTML = html;
 }
 
 async function journalLoad() {
@@ -4103,6 +3996,7 @@ async function journalLoad() {
     JRN.loaded = true;
     journalRenderSummary(d.summary);
     journalRenderItems(d.items);
+    journalPrecheck();
     const deg = $('journal-degraded');
     if (deg) {
       deg.textContent = d.degraded
@@ -4171,7 +4065,11 @@ async function loadJournalView() {
 
 (function journalWire() {
   const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
-  on('journal-action', 'change', journalToggleExit);
+  on('journal-action', 'change', () => { journalToggleExit(); journalPrecheck(); });
+  on('journal-symbol', 'change', journalPrecheck);
+  on('journal-tag', 'change', journalPrecheck);
+  on('journal-exit', 'input', journalPrecheck);
+  on('journal-reason', 'input', journalPrecheck);
   on('journal-save', 'click', journalSave);
   on('journal-resolve', 'click', journalResolve);
 })();

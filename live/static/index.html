@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#0b1017">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <script>(function(){try{var t=localStorage.getItem('tse-theme');if(t)document.documentElement.dataset.theme=t;var l=localStorage.getItem('tse-lang');if(l==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr';}}catch(e){}})();</script>
-<link rel="stylesheet" href="/static/app.css?v=ea13b7ae461e">
-<link rel="stylesheet" href="/static/dashboard.css?v=ea13b7ae461e">
-<link rel="stylesheet" href="/static/themes.css?v=ea13b7ae461e">
+<link rel="stylesheet" href="/static/app.css?v=b68e9be3a3ca">
+<link rel="stylesheet" href="/static/dashboard.css?v=b68e9be3a3ca">
+<link rel="stylesheet" href="/static/themes.css?v=b68e9be3a3ca">
 </head>
 <body>
 <div class="shell dash-shell">
@@ -216,9 +216,9 @@
     <section class="dash-view" id="section-journal">
       <header class="view-head">
         <div class="view-head-main">
-          <span class="view-kicker">تصمیم خودت · فقط کاغذی</span>
+          <span class="view-kicker">قبل از تصمیم · فقط کاغذی · بدون سیگنال</span>
           <h1>ژورنال تصمیم</h1>
-          <p>هر تصمیم را با دلیل و شرط خروج ثبت کن. بعداً خودش با داده های واقعی سنجیده می شود — از جمله وقتی که اشتباه کرده باشی.</p>
+          <p>پیش از هر اقدام، تصمیم را با دلیل و شرط خروج همین جا بنویس. نتیجه بعداً با همان دلیل و شرطی سنجیده می شود که خودت نوشتی — نه با طلا، نه با مبلغ پول و نه با نظر هیچ کس دیگر. این ابزار نمی گوید چه بخر.</p>
         </div>
         <div class="view-head-aside"><span class="view-chip" id="journal-verdict">—</span></div>
       </header>
@@ -249,7 +249,7 @@
                   <option selected>10</option><option>20</option>
                 </select>
               </label>
-              <label>تگ انضباط
+              <label>حالت ذهنی هنگام تصمیم
                 <select id="journal-tag">
                   <option value="planned" selected>طبق برنامه</option>
                   <option value="fomo">هیجانی / FOMO</option>
@@ -266,6 +266,9 @@
               <textarea id="journal-reason" rows="3" maxlength="400"
                 placeholder="چه چیزی دیدی که این تصمیم را ساختی؟ بعداً همین را می سنجیم."></textarea>
             </label>
+            <div id="journal-precheck" style="margin-top:10px">
+              <p class="note">سابقهٔ خودت در چنین وضعی را اینجا می بینی؛ حداکثر دو هشدار، هر دو از قاعده یا سابقهٔ خودت.</p>
+            </div>
             <div class="row-actions">
               <button class="btn btn-sm" id="journal-save">ثبت</button>
               <button class="btn btn-sm" id="journal-premortem-btn" type="button">پیش مرگ نگری (Pre-mortem)</button>
@@ -278,7 +281,7 @@
 
         <div class="glass">
           <div class="card-head">
-            <h2>نتیجه تا امروز</h2>
+            <h2>نتیجهٔ تصمیم های من</h2>
             <span class="note" id="journal-counts"></span>
           </div>
           <div class="card-body" id="journal-summary">
@@ -298,25 +301,11 @@
 
         <div class="glass">
           <div class="card-head">
-            <h2>دماسنج انضباط، What-If و آزمون شانس</h2>
+            <h2>انضباط من</h2>
             <span class="note" id="journal-tilt-badge"></span>
           </div>
           <div class="card-body" id="journal-analytics-box">
             <p class="note">در حال محاسبه…</p>
-          </div>
-        </div>
-
-        <div class="glass">
-          <div class="card-head">
-            <h2>پرسش از ژورنال (هوش مصنوعی / تحلیلی)</h2>
-            <span class="note" id="journal-qa-engine"></span>
-          </div>
-          <div class="card-body">
-            <div class="controls">
-              <input id="journal-qa-input" type="text" maxlength="500" placeholder="مثلاً: عملکردم در تصمیم های هیجانی چه فرقی با برنامه داشته؟">
-              <button class="btn btn-sm primary" id="journal-qa-ask" type="button">بپرس</button>
-            </div>
-            <div id="journal-qa-answer" style="margin-top:10px"><p class="note">سؤالی دربارهٔ تاریخچهٔ تصمیم های خودت بپرس.</p></div>
           </div>
         </div>
 
@@ -337,41 +326,6 @@
           </div>
           <div class="card-body" id="coach-box">
             <p class="note">فاصله «من واقعی» و «من منضبط» را پس از ثبت چند تصمیم ببینید.</p>
-          </div>
-        </div>
-
-        <div class="glass wide" id="tm-card">
-          <div class="card-head">
-            <h2>ماشین زمان بازار (شبیه ساز پرواز معامله گر)</h2>
-            <span class="note" id="tm-status">تمرین کاغذی روی کندل ۵ دقیقه و خبر های تاریخی</span>
-          </div>
-          <div class="card-body">
-            <div class="controls" style="flex-wrap:wrap">
-              <label>نماد <select id="tm-symbol"></select></label>
-              <label>تاریخ جلسه <select id="tm-date"></select></label>
-              <button class="btn btn-sm primary" id="tm-start-btn" type="button">شروع بازپخش</button>
-              <button class="btn btn-sm" id="tm-challenge-btn" type="button">شروع چالش کور (تاریخ پنهان)</button>
-              <label>سرعت
-                <select id="tm-speed">
-                  <option value="1800">آرام</option>
-                  <option value="900" selected>متوسط</option>
-                  <option value="350">تند</option>
-                </select>
-              </label>
-            </div>
-            <div id="tm-stage" hidden style="margin-top:12px">
-              <div class="row-actions" style="flex-wrap:wrap">
-                <button class="btn btn-sm" id="tm-play-btn" type="button">پخش خودکار</button>
-                <button class="btn btn-sm" id="tm-step-btn" type="button">گام بعد (+۱)</button>
-                <button class="btn btn-sm" id="tm-buy-btn" type="button">خرید کاغذی</button>
-                <button class="btn btn-sm" id="tm-sell-btn" type="button">فروش کاغذی</button>
-                <button class="btn btn-sm" id="tm-reveal-btn" type="button">پایان و کارنامه</button>
-                <span class="note" id="tm-paper-stat"></span>
-              </div>
-              <svg id="tm-chart" viewBox="0 0 920 220" preserveAspectRatio="none" class="chart" style="margin-top:8px"></svg>
-              <div id="tm-news-box" style="margin-top:8px"></div>
-              <div id="tm-scorecard-box" style="margin-top:8px"></div>
-            </div>
           </div>
         </div>
       </div>
@@ -1392,8 +1346,8 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
   }
 </script>
-<script src="/static/vendor/lightweight-charts.umd.min.js?v=ea13b7ae461e"></script>
-<script src="/static/i18n.js?v=ea13b7ae461e"></script>
-<script src="/static/app.js?v=ea13b7ae461e"></script>
+<script src="/static/vendor/lightweight-charts.umd.min.js?v=b68e9be3a3ca"></script>
+<script src="/static/i18n.js?v=b68e9be3a3ca"></script>
+<script src="/static/app.js?v=b68e9be3a3ca"></script>
 </body>
 </html>

@@ -39,7 +39,7 @@ def _news_fomo_hits(entries: list[dict], *, db_path: Path | str | None = None) -
             if tag == "fomo":
                 hits += 1
                 continue
-            dt = _parse_dt(e.get("created_at"))
+            dt = _parse_dt(e.get("decided_at") or e.get("created_at"))
             sym = str(e.get("symbol") or "").strip()
             if not dt or not sym:
                 continue
@@ -114,13 +114,15 @@ def analyze_behavior(
     for idx, e in enumerate(resolved, 1):
         ret = float(e["return_pct"])
         is_planned = (e.get("discipline_tag") or "planned") == "planned" and not bool(e.get("condition_broken"))
-        # Disciplined ghost: avoids impulsive/rule-break losses and captures full MFE-adjusted target on early exits
-        if is_planned:
+        # Disciplined ghost: the same person, without the impulsive entries.
+        # Anything else would invent a result: the journal never recorded an
+        # alternative exit, so crediting 75% of MFE to the ghost (the old
+        # rule) turned a real -2% into a fictional +15%. Early exits stay
+        # exactly as realised; only skipped entries differ.
+        if is_planned or e.get("discipline_tag") == "early_exit":
             ghost_ret = ret
-        elif e.get("discipline_tag") == "early_exit" and e.get("mfe_pct") is not None:
-            ghost_ret = max(ret, round(float(e["mfe_pct"]) * 0.75, 2))
         else:
-            # Impulsive / FOMO / revenge entries skipped by disciplined self
+            # Impulsive / FOMO / revenge / rule-break entries are skipped
             ghost_ret = 0.0
 
         real_cum = round(real_cum + ret, 2)
@@ -128,7 +130,7 @@ def analyze_behavior(
         ghost_curve.append({
             "step": idx,
             "symbol": e.get("symbol"),
-            "date": str(e.get("created_at") or "")[:10],
+            "date": str(e.get("decided_at") or e.get("created_at") or "")[:10],
             "tag": J.DISCIPLINE_TAGS.get(e.get("discipline_tag") or "planned", "طبق برنامه"),
             "real_ret": round(ret, 2),
             "ghost_ret": round(ghost_ret, 2),
@@ -200,5 +202,8 @@ def analyze_behavior(
                 if resolved else "حداقل یک تصمیم حل شده برای رسم معاملات شبح لازم است."
             ),
         },
+        "ghost_method": ("«منِ منضبط» فرضی است: تصمیم‌های هیجانی، انتقامی و نقض‌قانون را "
+                         "انجام نمی‌دهد و بقیه دقیقاً با نتیجهٔ واقعی خودتان شمرده می‌شوند؛ "
+                         "هیچ سود خیالی از سقف میانهٔ راه (MFE) به آن اضافه نمی‌شود."),
         "note": "مربی رفتاری فقط الگو های تصمیم خود شما را تحلیل می کند و هیچ توصیه معامله ای نمی دهد.",
     }

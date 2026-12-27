@@ -19,17 +19,14 @@ def test_mvp_branding_and_four_tabs():
     tabs = re.findall(r'<button data-view="([^"]+)"', html)
     # The owner asked for this exact order. Keep it pinned: a tab moving or
     # being renamed is a visible regression, not an acceptable variation.
-    expected = ["charts", "features", "market", "notify", "journal",
-                "notes", "analysis", "news", "calendar", "breadth"]
+    expected = ["charts", "features", "market", "notify", "notes",
+                "news", "calendar", "breadth"]
     assert tabs == expected, f"tab order changed: {tabs}"
     assert '<button data-view="features">نمودار های بیشتر</button>' in html
     for t in expected:
         assert f'id="section-{t}"' in html, f"tab {t} has no section"
     assert "TSE Research Workbench" not in html
-    analysis = html[html.index('id="section-analysis"'):html.index('id="section-charts"')]
-    sandbox = html[html.index('id="notify-sub-lab"'):html.index('<!-- ============ analysis')]
-    assert 'id="vis-goal"' in analysis and 'id="vis-result"' in analysis
-    assert 'id="vis-goal"' not in sandbox and 'id="vis-result"' not in sandbox
+    sandbox = html[html.index('id="notify-sub-lab"'):html.index('<!-- ============ charts')]
     assert 'id="lab-editor"' in sandbox and 'id="lab-run"' in sandbox
     assert "همراه سرمایه" in html
     assert api.app.title.startswith("همراه سرمایه")
@@ -40,15 +37,6 @@ def test_mvp_branding_and_four_tabs():
     stamp = stamps.pop()
     sw = (ROOT / "live" / "static" / "sw.js").read_text(encoding="utf-8")
     assert f"tse-shell-{stamp}" in sw
-
-
-def test_mvp_visual_controls_live_in_analysis():
-    html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
-    section = html[html.index('id="section-analysis"'):html.index('id="section-charts"')]
-    main = section[:section.index('<details class="advanced">')]
-    ids = re.findall(r'<(?:select|input)[^>]*id="([^"]+)"', main)
-    assert ids == ["vis-goal", "vis-risk", "vis-score", "vis-limit",
-                   "vis-liquidity", "vis-min-liquidity", "vis-cost", "watchlist"]
 
 
 def test_research_endpoints_are_closed_when_disabled(monkeypatch, tmp_path):
@@ -90,28 +78,10 @@ def test_delivery_archive_has_no_secrets():
     assert not any("session_secret" in n or n.endswith(".env") for n in names)
 
 
-def test_visual_lab_is_read_only_preview(monkeypatch, tmp_path):
-    path = tmp_path / "paper.db"
-    db.init(path)
-    real_connect = db.connect
-    monkeypatch.setattr(api.db, "connect", lambda: real_connect(path))
-    client = TestClient(api.app)
-    r = client.get("/api/lab/visual", params={"goal": "calm", "limit": 3})
-    assert r.status_code == 200
-    d = r.json()
-    assert d["ok"] and d["view"] == "visual_lab"
-    assert isinstance(d["items"], list) and len(d["items"]) <= 3
-    for item in d["items"]:
-        assert set(("symbol", "reason", "warnings")) <= set(item)
-        assert not ({"score", "base", "liquidity", "quality"} & set(item))
-    symbols = [x["symbol"] for x in d["items"]]
-    assert symbols == sorted(symbols)
-
-
 def test_sandbox_has_json_and_python_examples():
     html = (ROOT / "live" / "static" / "index.html").read_text(encoding="utf-8")
     js = (ROOT / "live" / "static" / "app.js").read_text(encoding="utf-8")
-    sandbox = html[html.index('id="notify-sub-lab"'):html.index('<!-- ============ analysis')]
+    sandbox = html[html.index('id="notify-sub-lab"'):html.index('<!-- ============ charts')]
     assert 'id="lab-example-json"' in sandbox
     assert 'id="lab-example-python"' in sandbox
     assert "function loadExample(kind)" in js
@@ -142,13 +112,6 @@ def test_history_refresh_refreshes_recent_bars(monkeypatch, tmp_path):
         rows = con.execute("SELECT d_even, close FROM bars_daily ORDER BY d_even").fetchall()
     assert rows[-1]["d_even"] == 20261208 and rows[-1]["close"] == 108.0
     assert len(rows) == 4
-
-
-def test_analysis_disclaimer_has_no_research_verdict():
-    from live import analysis
-    assert "پژوهش روی داده" not in analysis.DISCLAIMER
-    assert "هیچ استراتژی" not in analysis.DISCLAIMER
-    assert "مشاهدهٔ کاغذی" in analysis.DISCLAIMER
 
 
 def test_script_writing_compound_has_half_space():
@@ -197,7 +160,6 @@ def test_loading_states_are_professional():
     js = (ROOT / "live" / "static" / "app.js").read_text(encoding="utf-8")
     css = (ROOT / "live" / "static" / "dashboard.css").read_text(encoding="utf-8")
     assert html.count('class="skeleton"') >= 2
-    assert "const SKELETON" in js
     assert "@keyframes skeleton-slide" in css
 
 
@@ -221,8 +183,6 @@ def test_no_score_or_rank_in_product_ui():
     assert "scoreBar" not in js
     assert "review-rank" not in js
     assert "x.score" not in js
-    assert "vis-score" in js  # the saved strictness setting id remains
-    assert "دلالت بر برتری" in html
 
 
 def test_symbol_profile_ui_is_wired():

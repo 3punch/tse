@@ -18,7 +18,7 @@ SHARED = {
 OWN = {
     "/api/auth/", "/api/product/profile", "/api/config/preview",
     "/api/advisor/core/preview", "/api/profile", "/api/scripts", "/api/bale/",
-    "/api/telegram/", "/api/watchlist", "/api/alerts/rules", "/api/journal",
+    "/api/telegram/", "/api/watchlist", "/api/alerts/rules",
     "/api/notes", "/api/alert-studio/", "/api/time-machine/",
     "/api/graph/propagate", "/api/codal/detective/analyze",
     "/api/macro/simulate", "/api/copilot/ask", "/api/news/impact-analyze",

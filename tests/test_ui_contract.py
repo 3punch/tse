@@ -255,75 +255,6 @@ def test_history_filter_table_has_room_to_breathe():
     assert "grid-column: 1 / -1" in css
     assert "#screen-table" in css and "overflow: auto" in css
     assert "min-width: 780px" in css
-# ---------------------------------------------------------------------------
-# the journal tab must be reachable from the UI
-# ---------------------------------------------------------------------------
-def test_journal_routes_are_declared_before_the_parameterised_one():
-    """A literal path after `/api/journal/{entry_id}` would be unreachable."""
-    from live.api_features import router as feat_router
-
-    paths = [r.path for r in feat_router.routes]
-    literal = paths.index("/api/journal/resolve")
-    param = paths.index("/api/journal/{entry_id}")
-    assert literal < param, "resolve must be declared before the {entry_id} route"
-
-
-# ---------------------------------------------------------------------------
-# journal view contract
-# ---------------------------------------------------------------------------
-def _journal_js() -> str:
-    text = JS.read_text(encoding="utf-8")
-    marker = "Journal view — the user's own decisions"
-    i = text.find(marker)
-    assert i > 0, "the journal block is missing from app.js"
-    return text[i:]
-
-
-def test_the_journal_view_is_registered():
-    html = HTML.read_text(encoding="utf-8")
-    assert 'id="section-journal"' in html
-    assert 'data-view="journal"' in html
-    assert "name === 'journal'" in JS.read_text(encoding="utf-8")
-
-
-def test_every_element_the_journal_js_needs_exists():
-    used = set(re.findall(r"\$\('([a-z0-9\-]+)'\)", _journal_js()))
-    missing = sorted(used - _ids_in_html())
-    assert not missing, f"journal JS uses missing ids: {missing}"
-
-
-def test_the_journal_js_calls_routed_paths():
-    from fastapi.testclient import TestClient as _TC
-
-    schema = _TC(app).get("/openapi.json").json()
-    routed = [p.rstrip("/") for p in (schema.get("paths") or {})]
-    # the JS builds the delete URL by concatenation, so the captured prefix
-    # ends in '/' — strip it before matching against the route table
-    called = {p.rstrip("/") for p in
-              re.findall(r"'(/api/journal[a-zA-Z0-9/_\-]*)'", _journal_js())
-              if p.rstrip("/")}
-    assert called, "no journal paths found in the JS"
-    for path in called:
-        assert any(r == path or re.fullmatch(re.escape(path) + r"/\{[^}]+\}", r)
-                   for r in routed), f"unrouted: {path}"
-
-
-def test_journal_reason_text_is_escaped():
-    """The reason is free text and lands in innerHTML."""
-    js = _journal_js()
-    for m in re.finditer(r"it\.reason", js):
-        line = js[js.rfind("\n", 0, m.start()) + 1:js.find("\n", m.end())]
-        assert "journalEsc" in line, f"reason reaches innerHTML unescaped: {line.strip()}"
-
-
-def test_the_journal_never_claims_a_real_trade():
-    """This tab must not read as 'you bought something'."""
-    js = _journal_js()
-    for banned in ("سفارش خرید", "ثبت سفارش", "کارگزاری", "buy_order"):
-        assert banned not in js, f"journal JS mentions a real order path: {banned}"
-    assert "معامله نمی کند" in HTML.read_text(encoding="utf-8")
-
-
 def test_arbitrage_card_is_wired_without_an_order_path():
     html = HTML.read_text(encoding="utf-8")
     js = JS.read_text(encoding="utf-8")
@@ -439,7 +370,7 @@ def test_theme_and_language_controls_are_wired():
     for theme in ('dark', 'light', 'paper', 'ocean'):
         assert f'data-theme="{theme}"' in css
     assert 'applyTheme' in js and 'translateText' in js
-    assert "'تحلیل من': 'My analysis'" in i18n
+    assert "'یادداشت ها': 'Notes'" in i18n
 
 
 def test_calendar_has_navigation_sessions_and_audit():
@@ -477,8 +408,8 @@ def test_chart_overlays_are_limited_to_the_selected_range():
 def test_nav_order_matches_owner_request():
     html = HTML.read_text(encoding="utf-8")
     tabs = re.findall(r'<button data-view="([^"]+)"', html)
-    assert tabs == ["charts", "features", "market", "notify", "journal",
-                    "notes", "analysis", "news", "calendar", "breadth"]
+    assert tabs == ["charts", "features", "market", "notify", "notes",
+                    "news", "calendar", "breadth"]
 
 
 def test_every_section_has_a_nav_button_and_vice_versa():
@@ -500,7 +431,7 @@ def test_every_section_has_a_nav_button_and_vice_versa():
     # CSS. `sandbox` is the one static view (its editor ships in the HTML),
     # so it is allowed to have no loader branch.
     js = JS.read_text(encoding="utf-8")
-    body = js[js.index("function openView"):js.index("/* ---------------- analysis")]
+    body = js[js.index("function openView"):js.index("/* Restore missing Persian ZWNJ")]
     for view in sorted(buttons - {"sandbox"}):
         assert f"name === '{view}'" in body, (
             f"openView does not handle the '{view}' view")
@@ -511,7 +442,6 @@ def test_charts_is_the_default_view_and_loads_on_boot():
     js = JS.read_text(encoding="utf-8")
     assert '<button data-view="charts" class="active">' in html
     assert '<section class="dash-view active" id="section-charts">' in html
-    assert '<section class="dash-view" id="section-analysis">' in html
     assert "view: 'charts'" in js
     assert "if (S.view === 'charts') loadSymbolsList();" in js
 
@@ -536,8 +466,8 @@ def test_print_button_prepares_every_tab():
     assert "function printAll()" in js
     assert "function makePrintCanvasImages()" in js
     assert "$('print-btn').addEventListener('click', printAll);" in js
-    for view in ("charts", "features", "market", "notify", "journal",
-                 "notes", "analysis", "news", "calendar", "breadth"):
+    for view in ("charts", "features", "market", "notify", "notes",
+                 "news", "calendar", "breadth"):
         assert f"'{view}'" in js[js.index("const PRINT_VIEWS"):js.index("function printDelay")]
     assert "@media print" in css
     assert "#section-charts, #section-market" not in css
@@ -555,7 +485,7 @@ def test_fundamentals_card_is_wired_on_demand():
     assert "FUND_REASON" in js
     assert "$('fund-refresh').addEventListener('click', loadFundamentals)" in js
     # Must stay on-demand (not auto-called from openView) to preserve fast first paint.
-    open_view = js[js.index("function openView"):js.index("/* ---------------- analysis")]
+    open_view = js[js.index("function openView"):js.index("/* Restore missing Persian ZWNJ")]
     assert "loadFundamentals" not in open_view
 
 
@@ -577,7 +507,7 @@ def test_alert_studio_ui_is_wired():
 def test_alert_studio_lives_in_its_own_notify_tab():
     html = HTML.read_text(encoding="utf-8")
     js = JS.read_text(encoding="utf-8")
-    notify = html[html.index('id="section-notify"'):html.index('<!-- ============ analysis')]
+    notify = html[html.index('id="section-notify"'):html.index('<!-- ============ charts')]
     features = html[html.index('id="section-features"'):html.index('id="section-notify"')]
     assert 'id="alert-studio"' in notify and 'id="alert-count"' in notify
     assert 'id="alert-studio"' not in features and 'id="alert-count"' not in features
@@ -592,45 +522,22 @@ def test_notify_tab_contains_alerts_and_lab_subtabs():
     assert 'data-notify-sub="alerts"' in html and 'data-notify-sub="lab"' in html
     assert 'id="notify-sub-alerts"' in html and 'id="notify-sub-lab"' in html
     assert 'id="lab-editor"' in html
-    notify = html[html.index('id="section-notify"'):html.index('<!-- ============ analysis')]
+    notify = html[html.index('id="section-notify"'):html.index('<!-- ============ charts')]
     assert 'id="alert-studio"' in notify and 'id="lab-editor"' in notify
     assert "function notifyShowSub(name)" in js
     assert "if (NOTIFY_SUB === 'lab') loadLab();" in js
 
 
-def test_journal_analytics_and_market_insights_ui_wiring():
+def test_market_insights_ui_wiring():
     html = HTML.read_text(encoding="utf-8")
     js = JS.read_text(encoding="utf-8")
-    for ident in (
-        "journal-tag", "journal-analytics-box", "journal-replay-box",
-        "journal-precheck",
-        "snapshot-panel", "cross-asset-sessions", "cross-asset-load",
-        "cross-asset-chart", "cross-asset-stats",
-    ):
+    for ident in ("snapshot-panel", "cross-asset-sessions", "cross-asset-load",
+                  "cross-asset-chart", "cross-asset-stats"):
         assert f'id="{ident}"' in html
-    for fn in ("journalAnalyticsLoad", "journalReplay", "journalPrecheck",
-               "loadSnapshot", "loadCrossAsset"):
+    for fn in ("loadSnapshot", "loadCrossAsset"):
         assert fn in js
-    for route in ("/api/journal/analytics",
-                  "/api/journal/replay/", "/api/market/cross-asset",
-                  "/api/market/snapshot/"):
+    for route in ("/api/market/cross-asset", "/api/market/snapshot/"):
         assert route in js
-
-
-def test_journal_page_is_the_before_decision_page_without_gold():
-    """The rewrite: «قبل از تصمیم» framing, and the gold comparison, the
-    Q&A card and the time-machine card are gone from this page."""
-    html = HTML.read_text(encoding="utf-8")
-    section = html[html.index('id="section-journal"'):html.index('id="section-notes"')]
-    assert "journal-precheck" in section
-    for banned in ("tm-card", "journal-qa-input", "ماشین زمان",
-                   "نسبت به طلا", "جلوتر از طلا", "عقب تر از طلا"):
-        assert banned not in section, f"journal page still shows: {banned}"
-    js = _journal_js()
-    for banned in ("mean_excess_pct", "beat_gold", "lost_to_gold",
-                   "journalQaAsk", "coin_flip", "excess_pct"):
-        assert banned not in js, f"journal JS still uses: {banned}"
-    assert "function journalPrecheck" in js
 
 
 def test_news_analysis_shows_explicit_no_impact_feedback():

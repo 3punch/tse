@@ -14,7 +14,7 @@ from typing import Any
 
 import requests
 
-from live import codal, fundamentals, knowledge_graph, radar, screener
+from live import codal, fundamentals, knowledge_graph, screener
 from live import db as db_mod
 from live import news_impact as NI
 
@@ -166,65 +166,4 @@ def build_debate(
         "bear_agent": {"title": "عامل شواهد منفی و ریسک", "points": ev["bears"]},
         "moderator_note": moderator,
         "disclaimer": "هیچ توصیه خرید یا فروش ارائه نمی شود؛ قضاوت با کاربر است.",
-    }
-
-
-def premortem(
-    symbol: str,
-    *,
-    action: str = "watch",
-    reason: str = "",
-    journal_entries: list[dict[str, Any]] | None = None,
-    db_path: Path | str | None = None,
-) -> dict[str, Any]:
-    """Pre-mortem (read-only): 'If this decision fails in 6 months, what are the most likely reasons?'"""
-    ev = _gather_evidence(symbol, db_path=db_path)
-    scenarios: list[dict[str, str]] = [
-        {"title": r["claim"], "source": r["source"]} for r in ev["bears"][:4]
-    ]
-
-    # User-scoped behavioral warning from the caller's own journal entries (never shared across users)
-    if journal_entries:
-        sym_entries = [e for e in journal_entries if str(e.get("symbol") or "").strip() == symbol]
-        recent_losses = [
-            e for e in sym_entries
-            if e.get("status") == "resolved" and float(e.get("return_pct") or 0.0) < -3.0
-        ]
-        fomo_cnt = sum(1 for e in sym_entries if e.get("discipline_tag") in ("fomo", "chase"))
-        if recent_losses or fomo_cnt:
-            scenarios.insert(0, {
-                "title": f"الگوی شخصی در «{symbol}»: {len(recent_losses)} زیان بالای ۳٪ و {fomo_cnt} ثبت هیجانی در ژورنال شما",
-                "source": "ژورنال شخصی کاربر",
-            })
-
-    # Check excitement/FOMO risk from radar
-    try:
-        rad = radar.scan_excitement_radar([symbol], db_path=db_path)["items"]
-        if rad and rad[0]["excitement_risk"] >= 30:
-            scenarios.insert(0, {
-                "title": f"ریسک هیجان و خرید در موج کوتاه مدت (شاخص هیجان: {rad[0]['excitement_risk']}/100)",
-                "source": "رادار هیجان",
-            })
-    except Exception:                                              # noqa: BLE001, S110
-        pass
-
-    r_txt = str(reason or "").strip()
-    if len(r_txt) < 15:
-        scenarios.append({
-            "title": "دلیل ثبت شده برای تصمیم خیلی کوتاه است؛ نبود معیار ابطال مشخص ریسک خروج هیجانی را بالا می برد.",
-            "source": "انضباط تصمیم",
-        })
-
-    return {
-        "ok": True,
-        "persisted": False,
-        "symbol": symbol,
-        "action": action,
-        "question": "اگر ۶ ماه بعد این تصمیم شکست خورده باشد، محتمل ترین دلیلش چه بوده است؟",
-        "scenarios": scenarios[:5],
-        "checklist": [
-            "حد ابطال سناریو (چرا از این تصمیم خارج می شوم؟) را قبل از اجرا مشخص کرده ام",
-            "تصمیم صرفاً واکنش به یک پیام هیجانی یا صف امروز نیست",
-            "حجم تصمیم با ریسک نقدشوندگی نماد متناسب است",
-        ],
     }

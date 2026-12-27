@@ -57,7 +57,7 @@ def test_register_blocked_when_disabled(tmp_path, monkeypatch):
     assert c.post("/api/auth/register", json={"username": "bob", "password": "secret12345678"}).status_code == 403
 
 
-def test_strict_per_user_isolation_across_journal_notes_studio_and_profile(multi_client):
+def test_strict_per_user_isolation_across_notes_studio_and_profile(multi_client):
     alice = multi_client()
     bob = multi_client()
 
@@ -66,16 +66,7 @@ def test_strict_per_user_isolation_across_journal_notes_studio_and_profile(multi
     alice.cookies.update(ra.cookies)
     bob.cookies.update(rb.cookies)
 
-    # Alice creates a journal entry, a note, a studio rule, a watchlist, and a profile
-    j_add = alice.post("/api/journal", json={
-        "symbol": "فولاد",
-        "action": "watch",
-        "reason": "بررسی شکست مقاومت در الگوی هفتگی",
-        "horizon_sessions": 5,
-    })
-    assert j_add.status_code == 200
-    alice_jid = j_add.json()["entry"]["id"]
-
+    # Alice creates a note, a studio rule, a watchlist, and a profile
     n_add = alice.post("/api/notes", json={
         "scope": "symbol", "target": "فولاد", "body": "یادداشت شخصی آلیس", "tags": ["تحلیل"],
     })
@@ -94,19 +85,16 @@ def test_strict_per_user_isolation_across_journal_notes_studio_and_profile(multi
     assert alice.put("/api/profile", json={"watchlist": ["فولاد"], "controls": {"goal": "calm"}}).status_code == 200
 
     # Bob sees ZERO of Alice's records across all surfaces
-    assert len(bob.get("/api/journal").json()["items"]) == 0
     assert len(bob.get("/api/notes").json()["items"]) == 0
     assert len(bob.get("/api/alert-studio/rules").json()["rules"]) == 0
     assert bob.get("/api/watchlist?with_rows=false").json()["symbols"] == []
     assert bob.get("/api/profile").json()["watchlist"] == []
 
     # Bob cannot delete Alice's records
-    assert bob.delete(f"/api/journal/{alice_jid}").status_code == 404
     assert bob.delete(f"/api/notes/{alice_nid}").status_code == 404
     assert bob.delete(f"/api/alert-studio/rules/{alice_rid}").status_code == 404
 
     # Alice still owns all her records
-    assert len(alice.get("/api/journal").json()["items"]) == 1
     assert len(alice.get("/api/notes").json()["items"]) == 1
     assert len(alice.get("/api/alert-studio/rules").json()["rules"]) == 1
     assert alice.get("/api/watchlist?with_rows=false").json()["symbols"] == ["فولاد"]

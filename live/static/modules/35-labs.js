@@ -1,11 +1,8 @@
 /* ======================================================================
    Labs & Advanced Decision Tools:
    2. Knowledge Graph  3. Codal Detective
-   4. Excitement Radar & Bookmap  5. Bull vs Bear Debate & Pre-Mortem
-   6. Behavioral Coach & Ghost Trades  7/8. Macro Simulator & Regime
-   10. Safe Data Copilot (with Web Speech voice support)
-   (The Market Time Machine card left the journal page in the decision
-   journal rewrite; its backend routes are untouched.)
+   4. Excitement Radar & Bookmap  5. Bull vs Bear Debate
+   7/8. Macro Simulator & Regime  10. Safe Data Copilot (with Web Speech voice support)
    ====================================================================== */
 (function () {
   const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
@@ -21,47 +18,6 @@
       fillSymbolSelect('bookmap-symbol'),
       fillSymbolSelect('debate-symbol'),
     ]);
-  }
-
-  /* ---- 5b. Pre-Mortem & 6. Behavioral Coach ---- */
-  async function _runPremortem() {
-    const box = $('journal-premortem-box');
-    if (!box) return;
-    box.hidden = false;
-    box.innerHTML = '<p class="note">در حال بررسی سناریو های شکست احتمالی…</p>';
-    try {
-      const d = await postJson('/api/journal/premortem', {
-        symbol: ($('journal-symbol') && $('journal-symbol').value) || '',
-        action: ($('journal-action') && $('journal-action').value) || 'watch',
-        reason: ($('journal-reason') && $('journal-reason').value) || '',
-      });
-      box.innerHTML = '<div class="studio-preview"><b>' + esc(d.question) + '</b><ul>' +
-        (d.scenarios || []).map(s => '<li>' + esc(s.title) + ' <span class="note">(' + esc(s.source) + ')</span></li>').join('') +
-        '</ul></div>';
-    } catch (e) {
-      box.innerHTML = '<p class="note">' + esc(e.message || 'بررسی انجام نشد') + '</p>';
-    }
-  }
-
-  async function _loadCoach() {
-    const box = $('coach-box');
-    if (!box) return;
-    box.innerHTML = '<p class="note">در حال تحلیل DNA معامله گری…</p>';
-    try {
-      const d = await getJSON('/api/journal/coach');
-      const cards = (d.dna || []).map(t =>
-        '<div class="kpi"><span class="kpi-l">' + esc(t.label) + '</span>' +
-        '<b class="kpi-v">' + esc(t.status) + '</b>' +
-        '<span class="note">' + esc(t.detail) + '</span></div>'
-      ).join('');
-      const gt = d.ghost_trades || {};
-      box.innerHTML = '<div class="dash-kpis">' + cards + '</div>' +
-        '<div class="studio-preview" style="margin-top:10px"><b>معامله شبح (من واقعی در برابر من منضبط)</b><p>' +
-        esc(gt.summary || '') + '</p>' +
-        (gt.ghost_method ? '<p class="note">' + esc(gt.ghost_method) + '</p>' : '') + '</div>';
-    } catch (e) {
-      box.innerHTML = '<p class="note">' + esc(e.message || 'خطا در تحلیل رفتار') + '</p>';
-    }
   }
 
   /* ---- 4 & 9. Radar & Bookmap ---- */
@@ -306,8 +262,6 @@
   }
 
   /* ---- Wire listeners ---- */
-  on('journal-premortem-btn', 'click', _runPremortem);
-  on('coach-refresh-btn', 'click', _loadCoach);
 
   on('radar-run-btn', 'click', _runRadar);
   on('bookmap-load-btn', 'click', _loadBookmap);

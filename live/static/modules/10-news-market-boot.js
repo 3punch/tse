@@ -1037,19 +1037,7 @@ function init() {
   document.querySelectorAll('#dash-nav button').forEach(b => {
     b.addEventListener('click', () => openView(b.dataset.view));
   });
-  [$('horizon'), $('risk'), $('score-strictness'),
-   $('complete-data-only'), $('show-halted'), $('max-candidates'),
-   $('liquidity-importance')].forEach(el => el.addEventListener('change', () => {
-    syncVisualFromLegacy(); loadAnalysis(); loadVisual();
-  }));
-  // The goal is a preset, not an independent filter: apply it before reloading
-  // so choosing «آرام» actually changes risk, score, limit and liquidity.
-  $('goal').addEventListener('change', () => {
-    applyGoalPreset(); loadAnalysis(); loadVisual();
-  });
-  $('analyze-btn').addEventListener('click', loadAnalysis);
-  $('save-watchlist').addEventListener('click', saveProfile);
-  $('export-analysis').addEventListener('click', exportAnalysis);
+  if ($('save-watchlist')) $('save-watchlist').addEventListener('click', saveProfile);
   $('export-codal').addEventListener('click', exportCodal);
   $('print-btn').addEventListener('click', printAll);
   const sysBtn = $('system-status-btn');
@@ -1080,8 +1068,6 @@ function init() {
   }
   initAuth();
   $('codal-load').addEventListener('click', loadCodalNews);
-  ['min-liquidity', 'cost-scenario', 'as-of'].forEach(id =>
-    $(id).addEventListener('change', loadAnalysis));
   $('chart-symbol').addEventListener('change', async e => {
     S.selected = e.target.value;
     await loadSymbol(S.selected);
@@ -1112,17 +1098,6 @@ function init() {
   $('market-symbol').addEventListener('change', loadMarketDetails);
   $('screener-run').addEventListener('click', loadScreener);
   $('watch-flow-run').addEventListener('click', loadWatchFlow);
-  $('vis-run').addEventListener('click', () => { syncLegacyFromVisual(); loadVisual(); loadAnalysis(); });
-  if ($('vis-more-btn')) $('vis-more-btn').addEventListener('click', () => {
-    const extra = document.querySelectorAll('.vis-extra');
-    const show = extra.length && extra[0].hidden;
-    extra.forEach(el => { el.hidden = !show; });
-    $('vis-more-btn').textContent = show ? 'گزینه های کمتر' : 'گزینه های بیشتر';
-  });
-  ['vis-goal','vis-risk','vis-score','vis-limit','vis-liquidity','vis-min-liquidity','vis-cost'].forEach(id =>
-    $(id).addEventListener('change', () => {
-      syncLegacyFromVisual(); loadVisual(); loadAnalysis();
-    }));
   $('lab-example-json').addEventListener('click', () => loadExample('json'));
   $('lab-example-python').addEventListener('click', () => loadExample('python'));
   $('lab-validate').addEventListener('click', validateLab);
@@ -1131,11 +1106,7 @@ function init() {
   $('lab-kind').addEventListener('change', () => {
     $('lab-fmt').value = $('lab-kind').value === 'python' ? 'py' : 'json';
   });
-  loadProfile().then(hasProfile => {
-    if (!hasProfile) applyGoalPreset();
-    syncVisualFromLegacy();
-    loadAnalysis(); loadVisual();
-  });
+  loadProfile();
   loadOverview();
   // Charts is the first page now: populate the symbol picker and draw it on
   // first paint, not only after the user clicks the tab.

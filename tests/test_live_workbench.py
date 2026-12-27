@@ -544,8 +544,8 @@ def test_symbols_have_scores_and_history(real_client):
     s = real_client.get("/api/symbols").json()["symbols"]
     assert len(s) >= 20
     assert all("n_bars" in x for x in s)
-    # Scores are a cached decoration here, not a fresh computation. The fresh
-    # source is /api/analysis; this endpoint must stay fast for first paint.
+    # Scores are a cached decoration here, not a fresh computation. This
+    # endpoint must stay fast for first paint.
 
 
 @pytest.mark.realdata

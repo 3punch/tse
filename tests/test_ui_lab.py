@@ -52,10 +52,10 @@ const mk = id => ({
 globalThis.document = {
   getElementById: id => { if(!els.has(id)) els.set(id, mk(id)); return els.get(id); },
   querySelectorAll: sel => {
-    if (sel === '#dash-nav button') return ['analysis','charts','market','sandbox','news'].map(v=>{
+    if (sel === '#dash-nav button') return ['charts','market','notify','news'].map(v=>{
       const e = mk('nav-'+v); e.dataset.view = v; return e;
     });
-    if (sel === '.dash-view') return ['analysis','charts','market','sandbox','news'].map(v=>{
+    if (sel === '.dash-view') return ['charts','market','notify','news'].map(v=>{
       const e = mk('section-'+v); e.id = 'section-'+v; return e;
     });
     if (sel === '#chart-ranges button') return ['20','60','120','240','1500'].map(r=>{
@@ -83,14 +83,6 @@ window.getComputedStyle = globalThis.getComputedStyle;
 const errors = [];
 process.on('unhandledRejection', e => errors.push('unhandled: '+e));
 
-const ANALYSIS = {
-  ok:true, view:'review', notice:'فقط رصد', as_of:'20261205',
-  symbols:[{symbol:'فولاد', reason:'روند قیمتی قابل توجه است.',
-            warnings:['توجه: اطلاعات روزانه روزآمد نیست؛ فقط رصد.']}],
-  empty_message:'', disclaimer:'پژوهش گذشته',
-  what_if:{setting:'risk', alternative:'low', entered:['فولاد'],
-           left:['وبملت'], note:'ادعای سودآوری نیست.'}
-};
 const OVERVIEW = {meta:{market:'closed', trading_enabled:false,
   counts:{news_raw:10,news_symbols:4,events:2},
   data_freshness:{ok:true,expected_session:20261205,latest_quote:20261205,
@@ -150,8 +142,7 @@ const CODAL = {ok:true,view:'codal_news',notice:'فقط نمایش',items:[{
 globalThis.fetch = async path => {
   const p = String(path);
   let data = null;
-  if (p.startsWith('/api/analysis')) data = ANALYSIS;
-  else if (p.startsWith('/api/overview')) data = OVERVIEW;
+  if (p.startsWith('/api/overview')) data = OVERVIEW;
   else if (p === '/api/symbols') data = SYMBOLS;
   else if (p.startsWith('/api/symbols/')) data = DETAIL;
   else if (p.startsWith('/api/benchmark')) data = LEAGUE;
@@ -181,7 +172,6 @@ TAIL = r"""
 const wait = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   await wait(200);
-  const analysis = document.getElementById('review-list').innerHTML;
   openView('charts');
   await wait(300);
   const profile = document.getElementById('symbol-profile').innerHTML;
@@ -198,9 +188,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const screener = document.getElementById('screener-list').innerHTML;
   const indicators = document.getElementById('indicators-summary').innerHTML;
   const supervisor = document.getElementById('supervisor-list').innerHTML;
-  openView('sandbox');
+  openView('notify');
   await wait(200);
-  const visual = document.getElementById('vis-result').innerHTML;
   openView('news');
   await wait(200);
   const news = document.getElementById('global-news').innerHTML;
@@ -214,11 +203,11 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const typo3 = faTypography('نماد های پوشش شده ذخیره شده');
   const zwnj = String.fromCharCode(0x200c);
   const typo4 = faTypography('میشود نمادها بازارهای خبرهای');
-  console.log('DASHSMIM analysis=' + analysis.length + ' profile=' + profile.length + ' symnews=' + symbolNews.length + ' price=' + price.length +
-              ' league=' + league.length + ' sens=' + sens.length +
+  console.log('DASHSMIM profile=' + profile.length + ' symnews=' + symbolNews.length +
+              ' price=' + price.length + ' league=' + league.length + ' sens=' + sens.length +
               ' flow=' + flow.length + ' book=' + book.length +
               ' screener=' + screener.length + ' indicators=' + indicators.length +
-              ' supervisor=' + supervisor.length + ' visual=' + visual.length +
+              ' supervisor=' + supervisor.length +
               ' news=' + news.length + ' codal=' + codal.length +
               ' num=' + (num.startsWith(LRI) && num.endsWith(PDI) ? 'ok' : 'bad') +
               ' typo=' + ((typo.includes('پیش تنظیم') && typo.includes('، ') &&
@@ -256,7 +245,7 @@ def test_dashboard_renders_all_sections_without_js_errors(tmp_path):
     assert "typo=ok" in line, line
     assert "num=ok" in line, line
     assert "asc=ok" in chart_line, chart_line
-    for key in ("analysis", "flow", "book",
+    for key in ("flow", "book",
                 "screener", "indicators", "supervisor", "news", "codal"):
         assert key + "=0" not in line, line
 
@@ -277,60 +266,33 @@ def test_dashboard_markup_and_ids_are_present():
                     f"vazirmatn-{subset}-{weight}.woff2")
             assert font.is_file() and font.stat().st_size > 10_000
     assert "\u200c" not in html and "\u200c" not in js   # no half-space in UI text
-    for view in ("analysis", "charts", "market", "notify", "news"):
+    for view in ("charts", "market", "notify", "news"):
         assert 'id="section-' + view + '"' in html
         assert 'data-view="' + view + '"' in html
-    for ident in ("goal", "horizon", "risk", "score-strictness",
-                  "complete-data-only", "show-halted", "max-candidates",
-                  "liquidity-importance", "watchlist", "analyze-btn",
-                  "analysis-msg", "review-list", "review-empty", "whatif-box",
-                  "whatif-entered", "whatif-left", "whatif-note",
-                  "chart-symbol", "symbol-chart", "symbol-profile",
-                  "symbol-news", "symbol-news-note", "freshness-panel",
-                  "market-symbol", "market-load", "market-status",
-                  "market-flow", "market-book", "market-holders",
-                  "screener-preset", "screener-limit", "screener-run",
-                  "screener-list", "watch-flow-run", "watch-flow-list",
-                  "indicators-chart", "indicators-summary", "index-chart",
-                  "supervisor-list", "rsi-chart", "macd-chart",
-                  "drawdown-chart", "relative-chart", "market-depth",
-                  "breadth-chart", "heatmap", "min-liquidity", "cost-scenario",
-                  "as-of", "save-watchlist", "export-analysis", "export-codal",
-                  "print-btn",
-                  "vis-goal", "vis-risk", "vis-score", "vis-limit",
-                  "vis-liquidity", "vis-min-liquidity", "vis-cost",
-                  "vis-run", "vis-note", "vis-count", "vis-result",
-                  "lab-notice", "lab-count", "lab-kind", "lab-fmt", "lab-id",
-                  "lab-name", "lab-editor", "lab-example-json", "lab-example-python", "lab-validate",
-                  "lab-example-json", "lab-example-python",
-                  "lab-save", "lab-run", "lab-window", "lab-msg", "lab-errors",
-                  "lab-result", "lab-list", "lab-audit", "lab-help",
-                  "news-modal", "news-modal-title",
-                  "news-modal-meta", "news-modal-body", "news-modal-link",
-                  "news-modal-close", "logout-btn", "rsi-chart", "macd-chart",
-                  "drawdown-chart", "relative-chart", "market-depth",
-                  "breadth-chart", "heatmap", "min-liquidity", "cost-scenario",
-                  "as-of", "save-watchlist", "export-analysis", "export-codal",
-                  "print-btn",
-                  "vis-goal", "vis-risk", "vis-score", "vis-limit",
-                  "vis-liquidity", "vis-min-liquidity", "vis-cost",
-                  "vis-run", "vis-note", "vis-count", "vis-result",
-                  "lab-notice", "lab-count", "lab-kind", "lab-fmt", "lab-id",
-                  "lab-name", "lab-editor", "lab-example-json", "lab-example-python", "lab-validate",
-                  "lab-example-json", "lab-example-python",
-                  "lab-save", "lab-run", "lab-window", "lab-msg", "lab-errors",
-                  "lab-result", "lab-list", "lab-audit", "lab-help",
-                  "news-modal", "news-modal-title",
-                  "news-modal-meta", "news-modal-body", "news-modal-link",
-                  "news-modal-close", "logout-btn",
-                  "global-news", "codal-news", "codal-days", "codal-load",
-                  "codal-list", "codal-empty", "checklist", "disclaimer"):
+    for ident in (
+        "watchlist", "save-watchlist", "analysis-msg", "export-codal",
+        "chart-symbol", "symbol-chart", "symbol-profile",
+        "symbol-news", "symbol-news-note", "freshness-panel",
+        "market-symbol", "market-load", "market-status",
+        "market-flow", "market-book", "market-holders",
+        "screener-preset", "screener-limit", "screener-run",
+        "screener-list", "watch-flow-run", "watch-flow-list",
+        "indicators-chart", "indicators-summary", "index-chart",
+        "supervisor-list", "rsi-chart", "macd-chart",
+        "drawdown-chart", "relative-chart", "market-depth",
+        "breadth-chart", "heatmap", "print-btn",
+        "lab-notice", "lab-count", "lab-kind", "lab-fmt", "lab-id",
+        "lab-name", "lab-editor", "lab-example-json", "lab-example-python",
+        "lab-validate", "lab-save", "lab-run", "lab-window", "lab-msg",
+        "lab-errors", "lab-result", "lab-list", "lab-audit", "lab-help",
+        "news-modal", "news-modal-title", "news-modal-meta",
+        "news-modal-body", "news-modal-link", "news-modal-close", "logout-btn",
+        "global-news", "codal-news", "codal-days", "codal-load",
+        "codal-list", "codal-empty", "disclaimer"):
         assert f'id="{ident}"' in html
-    for fn in ("openView", "applyGoalPreset", "loadAnalysis", "drawSymbolChart",
+    for fn in ("openView", "drawSymbolChart", "loadProfile", "saveProfile",
                "loadLeague", "loadSensitivity", "loadLab", "runLab",
                "loadGlobalNews", "loadCodalNews"):
         assert f"function {fn}" in js or f"async function {fn}" in js
-    # The sandbox legitimately shows audit hashes; the analytical view never
-    # surfaces research verdict tokens or the old workbench controls.
     for token in ("UNVALIDATED", "ac-universe", "trading-toggle"):
         assert token not in js

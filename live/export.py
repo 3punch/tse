@@ -17,14 +17,6 @@ def _csv(headers: list[str], rows: list[list]) -> str:
     return buf.getvalue()
 
 
-def analysis_csv(dto: dict) -> str:
-    rows = []
-    for item in dto.get("symbols", []):
-        rows.append([item.get("symbol", ""), item.get("reason", ""),
-                     " | ".join(item.get("warnings") or [])])
-    return _csv(["نماد", "دلیل بررسی", "هشدارها"], rows)
-
-
 def codal_csv(dto: dict) -> str:
     rows = []
     for item in dto.get("items", []):

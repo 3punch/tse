@@ -56,9 +56,6 @@ def test_profile_endpoints(profile_path):
 
 
 def test_csv_helpers_have_bom_and_headers():
-    a = export.analysis_csv({"symbols": [{"symbol": "فولاد", "reason": "دلیل",
-                                          "warnings": ["هشدار"]}]})
-    assert a.startswith("\ufeff") and "نماد" in a and "فولاد" in a
     c = export.codal_csv({"items": [{"symbol": "فولاد",
                                      "published_at_jalali": "1405/09/14",
                                      "title": "اطلاعیه"}]})
@@ -68,17 +65,11 @@ def test_csv_helpers_have_bom_and_headers():
 
 
 def test_export_endpoints(monkeypatch, profile_path):
-    monkeypatch.setattr(api.analysis, "build_simple",
-                        lambda con, **kw: {"symbols": [
-                            {"symbol": "فولاد", "reason": "دلیل", "warnings": []}]})
     monkeypatch.setattr(api.codal, "fetch_news",
                         lambda symbols=None, days=7: {"items": [
                             {"symbol": "فولاد", "title": "خبر"}]})
     monkeypatch.setattr(api.db, "connect", lambda *a, **k: nullcontext(None))
     client = TestClient(api.app)
-    r = client.get("/api/export/analysis.csv")
-    assert r.status_code == 200 and r.text.startswith("\ufeff")
-    assert "attachment" in r.headers["content-disposition"]
     r = client.get("/api/export/codal.csv", params={"symbols": "فولاد"})
     assert r.status_code == 200 and "خبر" in r.text
     r = client.get("/api/export/watchlist.csv")

@@ -85,7 +85,7 @@ def test_product_routes(tmp_path, monkeypatch, client):
     home = client.get("/")
     assert home.status_code == 200
     assert "همراه سرمایه" in home.text
-    assert 'id="goal"' in home.text          # / now serves the simple view
+    assert 'id="section-charts"' in home.text  # / now serves the dashboard
     assert client.get("/product").text == home.text
     assert client.get("/workbench").status_code == 200
     assert client.get("/api/product").json()["brand"] == "همراه سرمایه"

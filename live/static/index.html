@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#0b1017">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <script>(function(){try{var t=localStorage.getItem('tse-theme');if(t)document.documentElement.dataset.theme=t;var l=localStorage.getItem('tse-lang');if(l==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr';}}catch(e){}})();</script>
-<link rel="stylesheet" href="/static/app.css?v=6929de643535">
-<link rel="stylesheet" href="/static/dashboard.css?v=6929de643535">
-<link rel="stylesheet" href="/static/themes.css?v=6929de643535">
+<link rel="stylesheet" href="/static/app.css?v=3a9354126184">
+<link rel="stylesheet" href="/static/dashboard.css?v=3a9354126184">
+<link rel="stylesheet" href="/static/themes.css?v=3a9354126184">
 </head>
 <body>
 <div class="shell dash-shell">
@@ -28,9 +28,7 @@
       <button data-view="features">نمودار های بیشتر</button>
       <button data-view="market">بازار</button>
       <button data-view="notify">خبرم کن</button>
-      <button data-view="journal">ژورنال تصمیم</button>
       <button data-view="notes">یادداشت ها</button>
-      <button data-view="analysis">تحلیل من</button>
       <button data-view="news">اخبار</button>
       <button data-view="calendar">تقویم بازار</button>
       <button data-view="breadth">پهنای بازار</button>
@@ -212,125 +210,6 @@
       </div>
     </section>
 
-    <!-- ============ journal ============ -->
-    <section class="dash-view" id="section-journal">
-      <header class="view-head">
-        <div class="view-head-main">
-          <span class="view-kicker">قبل از تصمیم · فقط کاغذی · بدون سیگنال</span>
-          <h1>ژورنال تصمیم</h1>
-          <p>پیش از هر اقدام، تصمیم را با دلیل و شرط خروج همین جا بنویس. نتیجه بعداً با همان دلیل و شرطی سنجیده می شود که خودت نوشتی — نه با طلا، نه با مبلغ پول و نه با نظر هیچ کس دیگر. این ابزار نمی گوید چه بخر.</p>
-        </div>
-        <div class="view-head-aside"><span class="view-chip" id="journal-verdict">—</span></div>
-      </header>
-
-      <div class="hero-note info" id="journal-notice">
-        <span id="journal-notice-text">این ابزار معامله نمی کند و سفارشی ثبت نمی کند.</span>
-      </div>
-
-      <div class="dash-grid">
-        <div class="glass">
-          <div class="card-head">
-            <h2>ثبت تصمیم</h2>
-            <span class="note">بدون دلیل، ثبت نمی شود</span>
-          </div>
-          <div class="card-body">
-            <div class="controls">
-              <label>نماد<select id="journal-symbol"></select></label>
-              <label>نوع
-                <select id="journal-action">
-                  <option value="watch">زیر نظر گرفتن</option>
-                  <option value="buy_paper">خرید کاغذی</option>
-                  <option value="avoid">رد کردن</option>
-                </select>
-              </label>
-              <label>افق (جلسه)
-                <select id="journal-horizon">
-                  <option>3</option><option>5</option>
-                  <option selected>10</option><option>20</option>
-                </select>
-              </label>
-              <label>حالت ذهنی هنگام تصمیم
-                <select id="journal-tag">
-                  <option value="planned" selected>طبق برنامه</option>
-                  <option value="fomo">هیجانی / FOMO</option>
-                  <option value="revenge">انتقامی</option>
-                  <option value="early_exit">خروج زودهنگام</option>
-                  <option value="rule_break">نقض قانون شخصی</option>
-                </select>
-              </label>
-              <label id="journal-exit-wrap">شرط خروج (قیمت)
-                <input id="journal-exit" type="number" step="any" min="0">
-              </label>
-            </div>
-            <label class="block">دلیل
-              <textarea id="journal-reason" rows="3" maxlength="400"
-                placeholder="چه چیزی دیدی که این تصمیم را ساختی؟ بعداً همین را می سنجیم."></textarea>
-            </label>
-            <div id="journal-precheck" style="margin-top:10px">
-              <p class="note">سابقهٔ خودت در چنین وضعی را اینجا می بینی؛ حداکثر دو هشدار، هر دو از قاعده یا سابقهٔ خودت.</p>
-            </div>
-            <div class="row-actions">
-              <button class="btn btn-sm" id="journal-save">ثبت</button>
-              <button class="btn btn-sm" id="journal-premortem-btn" type="button">پیش مرگ نگری (Pre-mortem)</button>
-              <button class="btn btn-sm" id="journal-resolve">به روزرسانی نتیجه ها</button>
-            </div>
-            <div id="journal-premortem-box" hidden style="margin-top:10px"></div>
-            <div id="journal-form-msg"></div>
-          </div>
-        </div>
-
-        <div class="glass">
-          <div class="card-head">
-            <h2>نتیجهٔ تصمیم های من</h2>
-            <span class="note" id="journal-counts"></span>
-          </div>
-          <div class="card-body" id="journal-summary">
-            <p class="note">در حال بارگذاری…</p>
-          </div>
-        </div>
-
-        <div class="glass wide">
-          <div class="card-head">
-            <h2>دفتر تصمیم ها</h2>
-            <span class="note" id="journal-degraded"></span>
-          </div>
-          <div class="card-body" id="journal-items">
-            <p class="note">هنوز تصمیمی ثبت نشده.</p>
-          </div>
-        </div>
-
-        <div class="glass">
-          <div class="card-head">
-            <h2>انضباط من</h2>
-            <span class="note" id="journal-tilt-badge"></span>
-          </div>
-          <div class="card-body" id="journal-analytics-box">
-            <p class="note">در حال محاسبه…</p>
-          </div>
-        </div>
-
-        <div class="glass wide">
-          <div class="card-head">
-            <h2>بازپخش تصمیم روی نمودار</h2>
-            <span class="note" id="journal-replay-note">روی دکمه «بازپخش» در هر سطر حل شده کلیک کنید.</span>
-          </div>
-          <div class="card-body" id="journal-replay-box">
-            <p class="note">یک تصمیم را برای بازپخش انتخاب کنید.</p>
-          </div>
-        </div>
-
-        <div class="glass wide" id="coach-card">
-          <div class="card-head">
-            <h2>مربی رفتاری شخصی و معامله شبح</h2>
-            <button class="btn btn-sm" id="coach-refresh-btn" type="button">تحلیل رفتار من</button>
-          </div>
-          <div class="card-body" id="coach-box">
-            <p class="note">فاصله «من واقعی» و «من منضبط» را پس از ثبت چند تصمیم ببینید.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
     <!-- ============ notes ============ -->
     <section class="dash-view" id="section-notes">
       <header class="view-head">
@@ -343,7 +222,7 @@
       </header>
 
       <div class="hero-note info" id="notes-notice">
-        <span id="notes-notice-text">یادداشت فقط متن است. برخلاف ژورنال تصمیم، قرار نیست بعداً با قیمت سنجیده شود.</span>
+        <span id="notes-notice-text">یادداشت فقط متن است و قرار نیست بعداً با قیمت سنجیده شود.</span>
         <span class="note" id="notes-degraded"></span>
       </div>
 
@@ -703,208 +582,6 @@
       </div>
     </section>
 
-    <!-- ============ analysis ============ -->
-    <section class="dash-view" id="section-analysis">
-      <header class="view-head">
-        <div class="view-head-main">
-          <span class="view-kicker">فهرست برای مرور</span>
-          <h1>تحلیل من</h1>
-          <p>با سه گزینه ساده، چند نماد را همراه اعداد واقعی و وضعیت داده مرور کنید.</p>
-        </div>
-        <div class="view-head-aside"><span class="view-chip">فقط کاغذی</span></div>
-      </header>
-      <div class="hero-note info" id="analysis-notice">—
-        <span id="analysis-notice-text"></span>
-      </div>
-
-      <div class="dash-grid">
-        <div class="glass">
-          <div class="card-head"><h2>چه فهرستی می خواهم ببینم؟</h2><span class="note" id="vis-note"></span></div>
-          <div class="card-body">
-            <div class="controls">
-              <label>سبک
-                <select id="vis-goal">
-                  <option value="calm">آرام</option>
-                  <option value="balanced" selected>متعادل</option>
-                  <option value="responsive">پاسخگو</option>
-                </select>
-              </label>
-              <label class="vis-extra" hidden>تحمل ریسک
-                <select id="vis-risk">
-                  <option value="low">کم</option>
-                  <option value="medium" selected>متوسط</option>
-                  <option value="high">بالا</option>
-                </select>
-              </label>
-              <label class="vis-extra" hidden>سختگیری فیلتر
-                <select id="vis-score">
-                  <option value="easy">آسان</option>
-                  <option value="normal" selected>معمولی</option>
-                  <option value="strict">سختگیرانه</option>
-                </select>
-              </label>
-              <label>تعداد نماد ها
-                <select id="vis-limit">
-                  <option value="3">۳</option>
-                  <option value="5" selected>۵</option>
-                  <option value="8">۸</option>
-                </select>
-              </label>
-              <label class="vis-extra" hidden>اهمیت نقدینگی
-                <select id="vis-liquidity">
-                  <option value="low">کم</option>
-                  <option value="medium" selected>متوسط</option>
-                  <option value="high">زیاد</option>
-                </select>
-              </label>
-              <label class="vis-extra" hidden>حداقل ارزش معاملات
-                <select id="vis-min-liquidity">
-                  <option value="0" selected>بدون محدودیت</option>
-                  <option value="5000000000">۵ میلیارد ریال</option>
-                  <option value="10000000000">۱۰ میلیارد ریال</option>
-                  <option value="20000000000">۲۰ میلیارد ریال</option>
-                </select>
-              </label>
-              <label class="vis-extra" hidden>سناریوی هزینه
-                <select id="vis-cost">
-                  <option value="main" selected>عادی</option>
-                  <option value="stress">تنش</option>
-                </select>
-              </label>
-              <button class="btn primary" id="vis-run">نمایش فهرست</button>
-              <button class="btn" id="vis-more-btn" type="button">گزینه های بیشتر</button>
-              <label>فقط نماد های دنبال شده
-                <input id="watchlist" type="text" placeholder="مثلاً: فولاد، وبملت" autocomplete="off">
-              </label>
-              <button class="btn" id="save-watchlist">ذخیرهٔ فهرست نماد ها</button>
-              <button class="btn" id="export-analysis">خروجی CSV</button>
-            </div>
-            <p class="note">تغییرات فقط برای مرور است؛ سفارشی ثبت نمی شود.</p>
-          </div>
-        </div>
-
-        <div class="glass">
-          <div class="card-head"><h2>فهرست نماد ها</h2><span class="note" id="vis-count"></span></div>
-          <div class="card-body" id="vis-result"><div class="skeleton"><i></i><i></i><i></i></div></div>
-          <p class="note">ترتیب فقط برای مرور است؛ پیش بینی یا توصیه نیست.</p>
-        </div>
-      </div>
-
-      <div class="glass">
-        <div class="card-head"><h2>تنظیمات تحلیل</h2><span class="note" id="analysis-msg"></span></div>
-        <div class="card-body">
-          <details class="advanced">
-            <summary>تنظیمات پیشرفته (پروفایل و بازپخش)</summary>
-          <div class="controls">
-            <label>هدف
-              <select id="goal">
-                <option value="calm">آرام</option>
-                <option value="balanced" selected>متعادل</option>
-                <option value="responsive">پاسخگو</option>
-              </select>
-            </label>
-            <label>تحمل ریسک
-              <select id="risk">
-                <option value="low">کم</option>
-                <option value="medium" selected>متوسط</option>
-                <option value="high">بالا</option>
-              </select>
-            </label>
-            <label>حداکثر تعداد نماد ها
-              <select id="max-candidates">
-                <option value="3">۳</option>
-                <option value="5" selected>۵</option>
-                <option value="8">۸</option>
-              </select>
-            </label>
-            <button class="btn" id="analyze-btn">بازسازی فهرست</button>
-          </div>
-
-            <div class="controls" style="margin-top:10px">
-            <label>افق (فقط بازهٔ بررسی)
-              <select id="horizon">
-                <option value="short">کوتاه</option>
-                <option value="medium" selected>متوسط</option>
-                <option value="long">بلند</option>
-              </select>
-            </label>
-            <label>سختگیری فیلتر
-              <select id="score-strictness">
-                <option value="easy">آسان</option>
-                <option value="normal" selected>معمولی</option>
-                <option value="strict">سختگیرانه</option>
-              </select>
-            </label>
-            <label>فقط نقل قول روزانه
-              <select id="complete-data-only">
-                <option value="true" selected>بله</option>
-                <option value="false">خیر</option>
-              </select>
-            </label>
-            <label>نماد های متوقف هم نشان بده
-              <select id="show-halted">
-                <option value="false" selected>خیر</option>
-                <option value="true">بله (با هشدار)</option>
-              </select>
-            </label>
-            <label>اهمیت به نقدینگی
-              <select id="liquidity-importance">
-                <option value="low">کم</option>
-                <option value="medium" selected>متوسط</option>
-                <option value="high">زیاد</option>
-              </select>
-            </label>
-              <label>حداقل ارزش معاملات
-                <select id="min-liquidity">
-                  <option value="0" selected>بدون محدودیت</option>
-                  <option value="5000000000">۵ میلیارد ریال</option>
-                  <option value="10000000000">۱۰ میلیارد ریال</option>
-                  <option value="20000000000">۲۰ میلیارد ریال</option>
-                </select>
-              </label>
-              <label>سناریوی هزینه
-                <select id="cost-scenario">
-                  <option value="main" selected>عادی</option>
-                  <option value="stress">تنش</option>
-                </select>
-              </label>
-              <label>تاریخ مبنا (بازپخش)
-                <input id="as-of" type="date">
-              </label>
-            </div>
-          </details>
-          <p class="note">هدف پیش تنظیم سریع است؛ هر تنظیم دیگری را عوض کنید همان مقدار می ماند. افق فقط بازهٔ بررسی است و رتبه ها را عوض نمی کند.</p>
-        </div>
-      </div>
-
-      <div class="dash-grid">
-        <div class="glass">
-          <div class="card-head"><h2>نماد های تحت بررسی</h2><span class="note" id="review-count"></span></div>
-          <div class="card-body" id="review-list"><div class="skeleton"><i></i><i></i><i></i></div></div>
-          <div class="empty" id="review-empty" style="display:none"></div>
-          <p class="note">فهرست فقط بر اساس تنظیمات شماست؛ ترتیب آن دلالت بر برتری یا توصیه ندارد.</p>
-        </div>
-        <div class="glass">
-          <div class="card-head"><h2>اگر تنظیم را عوض کنم؟</h2><span class="note" id="whatif-setting"></span></div>
-          <div class="card-body" id="whatif-box">
-            <div id="whatif-entered"></div>
-            <div id="whatif-left"></div>
-            <div class="note" id="whatif-note"></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="glass">
-        <div class="card-head"><h2>پیش از هر تصمیم</h2></div>
-        <div class="card-body" id="checklist">
-          <p>۱. آیا تاریخ داده ها روزآمد است؟</p>
-          <p>۲. آیا هزینهٔ معامله و نقدینگی را در نظر گرفتهایم؟</p>
-          <p>۳. این فهرست فقط رصد است؛ هیچ سفارش واقعی ثبت نمی شود.</p>
-          <p>۴. عملکرد گذشته تضمینی برای آینده نیست.</p>
-        </div>
-      </div>
-    </section>
-
     <!-- ============ charts ============ -->
     <section class="dash-view active" id="section-charts">
       <header class="view-head">
@@ -951,7 +628,7 @@
 
       <div class="glass">
         <div class="card-head"><h2>خبر های مرتبط با نماد</h2><span class="note" id="symbol-news-note"></span></div>
-        <div class="card-body" id="symbol-news"><div class="empty">برای نماد انتخابی خبری ثبت نشده است.</div></div>
+        <div class="card-body" id="symbol-news"><div class="skeleton"><i></i><i></i><i></i></div></div>
       </div>
 
       <div class="dash-grid">
@@ -974,8 +651,19 @@
       </div>
 
       <div class="glass">
+        <div class="card-head"><h2>فهرست نماد های دنبال شده</h2><span class="note" id="analysis-msg"></span></div>
+        <div class="card-body">
+          <div class="controls">
+            <label>نماد ها
+              <input id="watchlist" type="text" placeholder="مثلاً: فولاد، وبملت" autocomplete="off">
+            </label>
+            <button class="btn" id="save-watchlist">ذخیرهٔ فهرست نماد ها</button>
+          </div>
+        </div>
+      </div>
+      <div class="glass">
         <div class="card-head"><h2>تازگی و پوشش داده</h2><span class="note">گزارش وضعیت بازار</span></div>
-        <div class="card-body" id="freshness-panel"></div>
+        <div class="card-body" id="freshness-panel"><div class="skeleton"><i></i><i></i><i></i></div></div>
       </div>
     </section>
 
@@ -1347,8 +1035,8 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
   }
 </script>
-<script src="/static/vendor/lightweight-charts.umd.min.js?v=6929de643535"></script>
-<script src="/static/i18n.js?v=6929de643535"></script>
-<script src="/static/app.js?v=6929de643535"></script>
+<script src="/static/vendor/lightweight-charts.umd.min.js?v=3a9354126184"></script>
+<script src="/static/i18n.js?v=3a9354126184"></script>
+<script src="/static/app.js?v=3a9354126184"></script>
 </body>
 </html>

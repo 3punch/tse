@@ -12,7 +12,6 @@ import os
 import threading
 from datetime import datetime, timezone
 
-from live import analysis
 from live.config import ROOT, UNIVERSE
 
 PROFILE_PATH = ROOT / "runtime_config" / "dashboard_profile.json"
@@ -20,6 +19,16 @@ MAX_WATCHLIST = len(UNIVERSE)
 
 _CONTROL_KEYS = ("goal", "horizon", "risk", "score", "complete", "show_halted",
                  "limit", "liquidity", "min_liquidity", "cost", "as_of")
+_CONTROL_CHOICES = {
+    "goal": {"calm", "balanced", "responsive"},
+    "horizon": {"short", "medium", "long"},
+    "risk": {"low", "medium", "high"},
+    "score": {"easy", "normal", "strict"},
+    "limit": {3, 5, 8},
+    "liquidity": {"low", "medium", "high"},
+    "min_liquidity": {0, 5_000_000_000, 10_000_000_000, 20_000_000_000},
+    "cost": {"main", "stress"},
+}
 
 
 def _default() -> dict:
@@ -64,22 +73,23 @@ def _clean_controls(value) -> tuple[dict, list[str]]:
     for key in _CONTROL_KEYS:
         if key in value and value[key] is not None:
             controls[key] = value[key]
-    try:
-        translated = analysis.translate(**controls)
-    except ValueError as exc:
-        return controls, [str(exc)]
-    controls["goal"] = translated["choices"]["goal"]
-    controls["horizon"] = translated["choices"]["horizon"]
-    controls["risk"] = translated["choices"]["risk"]
-    controls["score"] = translated["choices"]["score"]
-    controls["complete"] = translated["choices"]["complete_data_only"]
-    controls["show_halted"] = translated["choices"]["show_halted"]
-    controls["limit"] = translated["choices"]["max_candidates"]
-    controls["liquidity"] = translated["choices"]["liquidity"]
-    controls["min_liquidity"] = translated["choices"]["min_liquidity"]
-    controls["cost"] = translated["choices"]["cost"]
-    controls["as_of"] = translated["choices"]["as_of"]
-    return controls, []
+    errors = []
+    for key, allowed in _CONTROL_CHOICES.items():
+        if controls.get(key) not in allowed:
+            errors.append(f"{key}: invalid value")
+    for key in ("complete", "show_halted"):
+        if not isinstance(controls.get(key), bool):
+            errors.append(f"{key}: must be boolean")
+    as_of = controls.get("as_of")
+    if as_of is not None and str(as_of).strip():
+        stamp = str(as_of).strip().replace("-", "")
+        if len(stamp) != 8 or not stamp.isdigit():
+            errors.append("as_of: must be YYYYMMDD or null")
+        else:
+            controls["as_of"] = stamp
+    else:
+        controls["as_of"] = None
+    return controls, errors
 
 
 def _clean_portfolio(value) -> tuple[list[dict], list[str]]:

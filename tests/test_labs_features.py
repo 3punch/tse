@@ -12,7 +12,6 @@ from fastapi.testclient import TestClient
 from live import (
     api,
     auth,
-    behavioral_coach,
     codal_detective,
     data_copilot,
     db,
@@ -199,52 +198,10 @@ def test_orderbook_recorder_radar_and_bookmap(tmp_path):
     assert rad["items"][0]["excitement_risk"] >= 40
 
 
-def test_debate_premortem_and_behavioral_coach(tmp_path):
+def test_debate_builds_bull_and_bear_evidence(tmp_path):
     db_path = _seed_db(tmp_path)
     deb = debate.build_debate("فولاد", use_llm=False, db_path=db_path)
     assert deb["ok"] and len(deb["bull_agent"]["points"]) >= 1 and len(deb["bear_agent"]["points"]) >= 1
-
-    pm = debate.premortem("فولاد", action="buy_paper", reason="کوتاه", db_path=db_path)
-    assert pm["ok"] and len(pm["scenarios"]) >= 2
-
-    entries = [
-        {"symbol": "فولاد", "status": "resolved", "return_pct": 6.0, "mfe_pct": 12.0,
-         "discipline_tag": "early_exit", "condition_broken": False, "decided_at": "2026-10-12T10:00:00",
-         "snapshot": {"atr_pct": 0.02}},
-        {"symbol": "فولاد", "status": "resolved", "return_pct": -9.0, "mfe_pct": 1.0,
-         "discipline_tag": "fomo", "condition_broken": True, "decided_at": "2026-10-12T11:00:00",
-         "snapshot": {"atr_pct": 0.05}},
-        {"symbol": "فولاد", "status": "resolved", "return_pct": 4.0, "mfe_pct": 5.0,
-         "discipline_tag": "planned", "condition_broken": False, "created_at": "2026-10-18T10:00:00",
-         "snapshot": {"atr_pct": 0.02}},
-    ]
-    coach = behavioral_coach.analyze_behavior(entries, db_path=db_path)
-    assert coach["ok"] and coach["ghost_trades"]["discipline_gap_pct"] > 0
-    assert coach["ghost_trades"]["disciplined_total_pct"] > coach["ghost_trades"]["real_total_pct"]
-    # journal rows carry decided_at (one legacy-shaped row falls back to
-    # created_at); the ghost curve dates must come from the real field
-    dates = [c["date"] for c in coach["ghost_trades"]["curve"]]
-    assert dates == ["2026-10-12", "2026-10-12", "2026-10-18"]
-
-
-def test_behavioral_coach_ghost_does_not_invent_an_mfe_capture(tmp_path):
-    """The disciplined ghost may skip impulsive entries; it may NOT claim
-    75% of the best excursion (MFE) on an early exit that never happened.
-    A real -2% with MFE +20% stays -2% for the ghost too."""
-    db_path = _seed_db(tmp_path)
-    entries = [
-        {"symbol": "فولاد", "status": "resolved", "return_pct": -2.0, "mfe_pct": 20.0,
-         "discipline_tag": "early_exit", "condition_broken": False,
-         "decided_at": "2026-10-12T10:00:00", "snapshot": {"atr_pct": 0.02}},
-        {"symbol": "فولاد", "status": "resolved", "return_pct": 1.0, "mfe_pct": 3.0,
-         "discipline_tag": "planned", "condition_broken": False,
-         "decided_at": "2026-10-13T10:00:00", "snapshot": {"atr_pct": 0.02}},
-    ]
-    coach = behavioral_coach.analyze_behavior(entries, db_path=db_path)
-    curve = coach["ghost_trades"]["curve"]
-    assert curve[0]["ghost_ret"] == -2.0, "no invented MFE capture"
-    assert coach["ghost_trades"]["discipline_gap_pct"] == 0.0
-    assert "MFE" in coach["ghost_method"]
 
 
 def test_macro_simulator_political_risk_and_regime(tmp_path):
@@ -326,11 +283,9 @@ def test_labs_http_routes_and_ui_contract(tmp_path, monkeypatch):
     assert client.get("/api/radar/excitement").status_code == 200
     assert client.get("/api/radar/bookmap/فولاد").status_code == 200
     assert client.get("/api/debate/فولاد").status_code == 200
-    assert client.post("/api/journal/premortem", json={"symbol": "فولاد", "reason": "تست"}).status_code == 200
     assert client.get("/api/macro/political-risk").status_code == 200
     assert client.get("/api/macro/regime").status_code == 200
     assert client.post("/api/macro/simulate", json={"usd_pct": 10, "symbols": ["فولاد"]}).status_code == 200
-    assert client.get("/api/journal/coach").status_code == 200
     assert client.post("/api/copilot/ask", json={"question": "فاز بازار چیه؟"}).status_code == 200
     assert client.get("/api/time-machine/sessions/فولاد").status_code == 200
     r_tm = client.post("/api/time-machine/start", json={"symbol": "فولاد"})
@@ -345,14 +300,12 @@ def test_labs_http_routes_and_ui_contract(tmp_path, monkeypatch):
     root = Path(__file__).resolve().parent.parent
     html = (root / "live" / "static" / "index.html").read_text(encoding="utf-8")
     js = (root / "live" / "static" / "app.js").read_text(encoding="utf-8")
-    # tm-card left the journal page with the decision-journal rewrite; the
-    # time-machine backend routes above are still exercised via the client.
-    for elem_id in ("coach-card", "radar-card", "macro-card",
-                    "graph-card", "codal-detective-card", "debate-card",
-                    "copilot-card", "journal-premortem-btn"):
+    # The decision journal and its coach/pre-mortem cards were removed; the
+    # time-machine and debate backend routes above are exercised via the client.
+    for elem_id in ("radar-card", "macro-card", "graph-card",
+                    "codal-detective-card", "debate-card", "copilot-card"):
         assert f'id="{elem_id}"' in html
-    assert "tm-card" not in html.split('id="section-journal"')[1].split('id="section-notes"')[0]
-    assert "/api/copilot/ask" in js
+    assert "coach-card" not in html
     assert "/api/copilot/ask" in js
 
 
@@ -372,7 +325,6 @@ def test_labs_pydantic_validation_and_rate_limiting(tmp_path, monkeypatch):
     assert client.post("/api/time-machine/step", json={"session_id": "x", "steps": "abc"}).status_code == 422
     assert client.post("/api/time-machine/trade", json={"session_id": "x", "side": "hack"}).status_code == 422
     assert client.post("/api/copilot/ask", json={"question": "   "}).status_code == 422
-    assert client.post("/api/journal/premortem", json={"symbol": "   "}).status_code == 422
     assert client.get("/api/macro/political-risk?days=9999").status_code == 422
 
     # Rate limit enforcement on copilot & macro simulator (429 after quota)
@@ -388,10 +340,8 @@ def test_labs_pydantic_validation_and_rate_limiting(tmp_path, monkeypatch):
     auth.reset_rate_limits()
 
 
-def test_premortem_user_isolation_and_retention_pruning(tmp_path, monkeypatch):
+def test_orderbook_and_time_machine_retention(tmp_path):
     from datetime import UTC
-
-    from live import api_features as AF
 
     # 1. Orderbook 30-day retention pruning
     db_path = _seed_db(tmp_path)
@@ -413,29 +363,6 @@ def test_premortem_user_isolation_and_retention_pruning(tmp_path, monkeypatch):
     for _ in range(time_machine.MAX_SESSIONS_PER_USER + 4):
         time_machine.start_session("local", symbol="فولاد", bars_dir=bdir, db_path=db_path, state_path=tm_path)
     assert len(time_machine.list_user_sessions("local", state_path=tm_path)) == time_machine.MAX_SESSIONS_PER_USER
-
-    # 3. Pre-mortem user isolation (reads only caller's journal & is read-only)
-    udb = tmp_path / "users.db"
-    monkeypatch.setattr(user_store, "USERS_DB_PATH", udb)
-    u1 = user_store.create_user("alice", "pass12345678", path=udb)
-    u2 = user_store.create_user("bob", "pass12345678", path=udb)
-    monkeypatch.setattr(auth, "ENABLED", True)
-    monkeypatch.setattr(auth, "MULTI_USER", True)
-    monkeypatch.setattr(AF, "_jrn_load", lambda uid: {
-        "entries": [{"symbol": "فولاد", "status": "resolved", "return_pct": -8.0, "discipline_tag": "fomo"}]
-    } if uid == u1["id"] else {"entries": []})
-
-    client = TestClient(api.app)
-    t1 = auth.make_token(u1["id"], u1["username"])
-    t2 = auth.make_token(u2["id"], u2["username"])
-
-    r1 = client.post("/api/journal/premortem", json={"symbol": "فولاد", "reason": "تست شخصی"},
-                     cookies={auth.COOKIE: t1}).json()
-    r2 = client.post("/api/journal/premortem", json={"symbol": "فولاد", "reason": "تست شخصی"},
-                     cookies={auth.COOKIE: t2}).json()
-    assert r1["persisted"] is False and r2["persisted"] is False
-    assert any(s["source"] == "ژورنال شخصی کاربر" for s in r1["scenarios"])
-    assert not any(s["source"] == "ژورنال شخصی کاربر" for s in r2["scenarios"])
 
 
 def test_colab_eval_dataset_and_baselines():

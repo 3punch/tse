@@ -11,7 +11,7 @@ Measured on the 34-symbol store:
     زنگان  2024-03-26    78,800  ->  19,040     ratio 0.2413
 
 68 such jumps exist across 30 of the 33 symbols. Every one of them is a
-corporate action, and every one of them is read by the journal as a return.
+corporate action, and every one of them distorts a raw return series.
 
 Why a rule and not a threshold
 ------------------------------
@@ -36,6 +36,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import lru_cache
+from pathlib import Path
 from statistics import median
 
 _FA = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
@@ -345,3 +347,56 @@ def summary(moves: list[Move]) -> dict:
             "جهش هایی که به نسبت ساده نمی رسند «نامشخص» گزارش می شوند، نه ضرر."
         ),
     }
+
+
+# --------------------------------------------------------------------------
+# Adjusted close series (moved out of the removed decision journal)
+# --------------------------------------------------------------------------
+def _daily_bars(bars_dir: Path, symbol: str
+                ) -> tuple[list[tuple[str, float]], list[float | None]]:
+    """(session, close) pairs and the session volume beside them, oldest first."""
+    from live import bars as B
+
+    try:
+        df = B.load(symbol, bars_dir)
+        daily = B.resample(df, "1d")
+    except (FileNotFoundError, ValueError):
+        return [], []
+    if daily is None or daily.empty:
+        return [], []
+    closes: list[tuple[str, float]] = []
+    vols: list[float | None] = []
+    for idx, row in daily.iterrows():
+        close = row.get("Close")
+        if close != close or close is None:          # NaN
+            continue
+        vol = row.get("Volume")
+        closes.append((str(idx)[:10], float(close)))
+        vols.append(None if vol is None or vol != vol else float(vol))
+    return closes, vols
+
+
+def adjusted_closes(bars_dir: Path | str, symbol: str
+                    ) -> tuple[list[tuple[str, float]], list[Move]]:
+    """Adjusted closes plus detected capital-action moves, cached by file stamp."""
+    try:
+        st = (Path(bars_dir) / f"{symbol}.parquet").stat()
+    except OSError:
+        return [], []
+    return _cached_closes(str(bars_dir), symbol, st.st_mtime_ns, st.st_size)
+
+
+@lru_cache(maxsize=256)
+def _cached_closes(bars_dir: str, symbol: str, mtime_ns: int, size: int
+                   ) -> tuple[list[tuple[str, float]], list[Move]]:
+    return _compute_adjusted_closes(Path(bars_dir), symbol)
+
+
+def _compute_adjusted_closes(bars_dir: Path, symbol: str
+                             ) -> tuple[list[tuple[str, float]], list[Move]]:
+    """Closes with detected capital increases removed, plus the moves found."""
+    closes, vols = _daily_bars(bars_dir, symbol)
+    if not closes:
+        return [], []
+    moves = scan(closes, vols=vols)
+    return adjust(closes, moves), moves

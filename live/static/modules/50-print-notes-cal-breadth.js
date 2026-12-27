@@ -1,6 +1,6 @@
 /* ---------------- print everything ---------------- */
-const PRINT_VIEWS = ['charts', 'features', 'market', 'notify', 'journal',
-                     'notes', 'analysis', 'news', 'calendar', 'breadth'];
+const PRINT_VIEWS = ['charts', 'features', 'market', 'notify',
+                     'notes', 'news', 'calendar', 'breadth'];
 let _printRestore = null;
 let _printCanvasImgs = [];
 let _printBlobUrls = [];
@@ -137,11 +137,6 @@ async function notesLoadTargets(scope) {
         value: e.message_id || e.title || '',
         label: sentenceCut(e.text || e.title || '', 70)
       })).filter(x => x.value);
-    } else if (scope === 'decision') {
-      const d = await getJSON('/api/journal');
-      list = ((d.items || []).slice(0, 120)).map(e => ({
-        value: e.id, label: sentenceCut(e.reason || e.symbol || e.id, 70)
-      }));
     }
   } catch (e) { list = []; }
   NOTES.targets[scope] = list;
@@ -474,7 +469,7 @@ function calDaysAway(iso) {
   return Number.isNaN(a.getTime()) ? null : Math.round((a - b) / 86400000);
 }
 
-/* A horizon in sessions is how the journal stores a decision, but the thing a
+/* A horizon in sessions is what the calendar plans, but the thing a
    user plans around is calendar days: "my 10-session window ends on 5 Dey".
    This answers that directly instead of making them count squares. */
 function calRenderPlan(plan, horizon) {

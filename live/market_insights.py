@@ -16,7 +16,7 @@ import pandas as pd
 from live import breadth as breadth_mod
 from live import db as db_mod
 from live import fundamentals as fund_mod
-from live import journal as journal_mod
+from live import capital_actions as ca_mod
 from live.config import BARS_DIR, ROOT
 
 TGJU_DIR = ROOT / "data" / "raw" / "tgju"
@@ -249,7 +249,7 @@ def symbol_snapshot(symbol: str, *, con=None, bars_dir: Path | None = None) -> d
 
     # 2. Data health (unexplained capital actions + session continuity)
     try:
-        _, moves = journal_mod._adjusted_closes(bdir, sym)
+        _, moves = ca_mod.adjusted_closes(bdir, sym)
     except Exception:
         moves = []
     splits = [m for m in moves if m.is_split]

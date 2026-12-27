@@ -56,10 +56,6 @@ ALERT_RULES_PATH = Path(os.environ.get(
     "TSE_ALERT_RULES_PATH", ROOT / "runtime_config" / "alert_rules.json"))
 ALERT_LOG_PATH = Path(os.environ.get(
     "TSE_ALERT_LOG_PATH", ROOT / "runtime_config" / "alert_log.json"))
-# The journal module owns the format; this is only where it lives, so a test can
-# point the whole feature at tmp_path without touching runtime_config.
-JOURNAL_PATH = Path(os.environ.get(
-    "TSE_JOURNAL_PATH", ROOT / "runtime_config" / "journal.json"))
 NOTES_PATH = Path(os.environ.get(
     "TSE_NOTES_PATH", ROOT / "runtime_config" / "notes.json"))
 ALERT_STUDIO_PATH = Path(os.environ.get(
@@ -586,145 +582,6 @@ def api_alert_history(request: Request, limit: int = 50):
 
 
 # --------------------------------------------------------------------------
-# Decision journal
-# --------------------------------------------------------------------------
-# Declared before any parameterised sibling would be, and on this router rather
-# than in api.py, because a literal path added after `/api/bars/{symbol}` is
-# swallowed by it (that bug cost a debugging session already).
-def _jrn_load(uid: str) -> dict:
-    from live import journal as jmod
-    if uid == "local":
-        return jmod.load(JOURNAL_PATH)
-    data = user_store.load_blob(uid, "journal", {"version": 1, "entries": []})
-    data.setdefault("version", 1)
-    data.setdefault("entries", [])
-    data["degraded"] = False
-    return data
-
-
-def _jrn_update(uid: str, change):
-    from live import journal as jmod
-    return _update_doc(uid, "journal", {"version": 1, "entries": []},
-                       lambda: jmod.load(JOURNAL_PATH),
-                       lambda data: jmod.save(data, JOURNAL_PATH), change)
-
-
-def _jrn_resolve(uid: str) -> tuple[dict, dict]:
-    """Fill in outcomes. The slow part runs before the write lock is taken."""
-    from live import journal as jmod
-
-    done, counts = jmod.resolve(_jrn_load(uid), bars_dir=BARS_DIR)
-    if not counts["resolved"] and not counts.get("migrated"):
-        return done, counts
-    data, _ = _jrn_update(uid, lambda d: (jmod.merge_resolved(d, done), None))
-    return data, counts
-
-
-@router.get("/api/journal")
-def api_journal(request: Request, limit: int = 100):
-    """The user's own decisions, with outcomes filled in where measurable."""
-    from live import journal as jmod
-
-    data = _jrn_load(_uid(request))
-    return JSONResponse({
-        "ok": True,
-        "summary": jmod.summary(data),
-        "degraded": data.get("degraded", False),
-        # Stored oldest first, so the limit must cut from the front: the
-        # decision just written has to be in the answer.
-        "items": (data.get("entries") or [])[-max(1, min(int(limit), 1000)):],
-        "actions": jmod.ACTIONS,
-        "discipline_tags": jmod.DISCIPLINE_TAGS,
-        "notice": jmod.summary(data)["notice"],
-    })
-
-
-@router.post("/api/journal")
-def api_journal_add(request: Request, payload: dict | None = None):
-    """Record one decision, then fill in any outcomes that became measurable."""
-    from live import journal as jmod
-
-    uid = _uid(request)
-    try:
-        entry = jmod.validate(payload or {}, _universe())
-        _, row = _jrn_update(uid, lambda d: jmod.add(d, entry))
-    except jmod.JournalError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from None
-    # Saved first, resolved second: a failure while reading bars must not cost
-    # the user the sentence they just wrote.
-    data, counts = _jrn_resolve(uid)
-    return JSONResponse({"ok": True, "entry": row, "resolved": counts,
-                         "summary": jmod.summary(data)})
-
-
-@router.post("/api/journal/resolve")
-def api_journal_resolve(request: Request):
-    """Fill in outcomes for every open entry. Safe to call repeatedly."""
-    from live import journal as jmod
-
-    data, counts = _jrn_resolve(_uid(request))
-    return JSONResponse({"ok": True, "resolved": counts,
-                         "summary": jmod.summary(data)})
-
-
-@router.get("/api/journal/analytics")
-def api_journal_analytics(request: Request):
-    """Tiltmeter, What-If discipline counterfactual, and MAE/MFE."""
-    from live import journal_analytics as ja
-
-    data = _jrn_load(_uid(request))
-    return JSONResponse(ja.analytics_bundle(data, bars_dir=BARS_DIR))
-
-
-@router.post("/api/journal/qa")
-def api_journal_qa(request: Request, payload: dict | None = None):
-    """Natural-language Q&A grounded strictly in the user's journal records."""
-    from live import journal as jmod
-    from live import journal_analytics as ja
-
-    body = payload or {}
-    data = _jrn_load(_uid(request))
-    try:
-        out = ja.journal_qa(
-            str(body.get("question") or ""),
-            data,
-            use_llm=bool(body.get("use_llm", True)),
-        )
-    except jmod.JournalError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from None
-    return JSONResponse(out)
-
-
-@router.get("/api/journal/replay/{entry_id}")
-def api_journal_replay(request: Request, entry_id: str):
-    """Decision replay series + window events for one journal row."""
-    from live import journal_analytics as ja
-
-    data = _jrn_load(_uid(request))
-    entry = next((e for e in (data.get("entries") or [])
-                  if e.get("id") == entry_id), None)
-    if entry is None:
-        raise HTTPException(status_code=404, detail="ردیفی با این شناسه نیست")
-    return JSONResponse(ja.replay_entry(entry, bars_dir=BARS_DIR))
-
-
-@router.delete("/api/journal/{entry_id}")
-def api_journal_delete(request: Request, entry_id: str):
-    """Remove one entry. Deleting history is allowed, silently rewriting is not."""
-    from live import journal as jmod
-
-    def drop(data: dict):
-        kept = [e for e in (data.get("entries") or []) if e.get("id") != entry_id]
-        if len(kept) == len(data.get("entries") or []):
-            raise HTTPException(status_code=404, detail="ردیفی با این شناسه نیست")
-        return {**data, "entries": kept}, None
-
-    data, _ = _jrn_update(_uid(request), drop)
-    return JSONResponse({"ok": True, "deleted": entry_id,
-                         "summary": jmod.summary(data)})
-
-
-# --------------------------------------------------------------------------
 # Notes
 # --------------------------------------------------------------------------
 def _notes_load(uid: str) -> dict:
@@ -873,7 +730,7 @@ def _studio_snapshots(symbols: list[str], *, uid: str = "local") -> tuple[dict[s
     rows, failures = screener_mod.build(sorted(set(symbols)))
     snaps = {r["symbol"]: dict(r) for r in rows if r.get("symbol")}
 
-    # Enrich offline with cached Codal letter age and open journal exit status
+    # Enrich offline with cached Codal letter age
     today = date.today()
     codal_age: dict[str, int] = {}
     try:
@@ -905,24 +762,9 @@ def _studio_snapshots(symbols: list[str], *, uid: str = "local") -> tuple[dict[s
     except Exception:
         pass
 
-    broken_syms: set[str] = set()
-    try:
-        jdata = _jrn_load(uid)
-        for e in (jdata.get("entries") or []):
-            if e.get("action") != "buy_paper" or e.get("exit_condition") is None:
-                continue
-            sym = e.get("symbol")
-            snap = snaps.get(sym)
-            if e.get("status") == "open" and snap and snap.get("close") is not None:
-                if float(snap["close"]) <= float(e["exit_condition"]):
-                    broken_syms.add(sym)
-    except Exception:
-        pass
-
     for sym, snap in snaps.items():
         if sym in codal_age:
             snap["codal_recent_days"] = codal_age[sym]
-        snap["journal_broken"] = sym in broken_syms
     return snaps, failures
 
 
@@ -1228,7 +1070,7 @@ def api_calendar_upcoming(days: int = 120, limit: int = 6):
 def api_calendar_plan(horizon: int = 10, start: str | None = None):
     """When does a `horizon`-session window actually end?
 
-    A journal entry is measured in trading sessions, but the user plans in
+    A horizon is measured in trading sessions, but the user plans in
     calendar days. This bridges the two and names the holidays inside the
     window, so "10 sessions" stops being a number they have to count out.
     """
@@ -1243,8 +1085,7 @@ def api_calendar_plan(horizon: int = 10, start: str | None = None):
     else:
         anchor = now.date()
         # Planning "from today" after the bell is wrong: today's session has
-        # already printed, so a window cannot start there. Same rule the journal
-        # applies to a decision made after the close.
+        # already printed, so a window cannot start there.
         closed_today = cal.after_close(now)
 
     can_start_today = c.is_session(anchor) and not (closed_today and not start)
@@ -1340,13 +1181,12 @@ def api_calendar_audit():
 def api_capital_actions(symbol: str | None = None, limit: int = 200):
     """Detected capital increases, with the ones we could not read kept apart."""
     from live import capital_actions as ca
-    from live import journal as jmod
 
     symbols = [symbol] if symbol else _universe()
     items, unknown = [], []
     for sym in symbols:
         try:
-            closes, moves = jmod._adjusted_closes(BARS_DIR, sym)
+            closes, moves = ca.adjusted_closes(BARS_DIR, sym)
         except Exception:                                        # noqa: BLE001
             continue
         for move in moves:
@@ -1372,10 +1212,10 @@ def api_capital_actions(symbol: str | None = None, limit: int = 200):
 @router.get("/api/capital-actions/{symbol}")
 def api_capital_actions_symbol(symbol: str, limit: int = 50):
     """One symbol's history, plus whether its series is comparable over time."""
-    from live import journal as jmod
+    from live import capital_actions as ca
 
     sym = _require_symbol(symbol)
-    closes, moves = jmod._adjusted_closes(BARS_DIR, sym)
+    closes, moves = ca.adjusted_closes(BARS_DIR, sym)
     if not closes:
         raise HTTPException(status_code=404, detail="داده ای برای این نماد نیست")
     splits = [m for m in moves if m.is_split]

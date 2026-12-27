@@ -12,7 +12,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
-from live import (analysis, auth, benchmark_view, bourse, codal, corporate, db,
+from live import (auth, benchmark_view, bourse, codal, corporate, db,
                   display_text, export, forward, history, orderbook_recorder,
                   portfolio, profile)
 from live.config import UNIVERSE
@@ -206,27 +206,6 @@ def _csv_response(text: str, filename: str) -> Response:
         content=text, media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"',
                  "Cache-Control": "no-store"})
-
-
-@router.get("/api/export/analysis.csv")
-def api_export_analysis(
-    goal: str = "balanced", horizon: str | None = None,
-    risk: str | None = None, score: str | None = None,
-    complete: bool | None = None, show_halted: bool | None = None,
-    limit: int | None = None, liquidity: str | None = None,
-    min_liquidity: int | None = None, cost: str | None = None,
-    as_of: str | None = None, watchlist: str | None = None,
-):
-    try:
-        with db.connect() as con:
-            dto = analysis.build_simple(
-                con, goal=goal, horizon=horizon, risk=risk, score=score,
-                complete=complete, show_halted=show_halted, limit=limit,
-                liquidity=liquidity, min_liquidity=min_liquidity, cost=cost,
-                as_of=as_of, watchlist=watchlist)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _csv_response(export.analysis_csv(dto), "analysis.csv")
 
 
 @router.get("/api/export/codal.csv")

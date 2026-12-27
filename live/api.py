@@ -43,7 +43,6 @@ from fastapi.staticfiles import StaticFiles
 from live import (
     advisor,
     auth,
-    analysis,
     bale,
     benchmark,
     telegram,
@@ -529,7 +528,7 @@ def _cached_score_map() -> dict:
 
     A cold scorer can take ~30s (h3 warm-up). Making the default chart page
     wait for that just to decorate a dropdown was a real first-paint bug.
-    Scores here are a cache snapshot; /api/analysis remains the fresh source.
+    Scores here are a cache snapshot, never a fresh scorer run.
     """
     with _score_lock:
         df = _score_cache.get("df")
@@ -1119,67 +1118,6 @@ def api_advisor_core_report(report_hash: str):
     if report is None:
         raise HTTPException(status_code=404, detail="advisor report not found")
     return JSONResponse(report)
-
-
-@app.get("/api/lab/visual")
-def api_lab_visual(
-    goal: str = "balanced", horizon: str | None = None,
-    risk: str | None = None, score: str | None = None,
-    complete: bool | None = None, show_halted: bool | None = None,
-    limit: int | None = None, liquidity: str | None = None,
-    min_liquidity: int | None = None, cost: str | None = None,
-):
-    """Read-only playground: explainable candidate facts, no score or rank."""
-    try:
-        with db.connect() as con:
-            translated = analysis.translate(
-                goal=goal, horizon=horizon, risk=risk, score=score,
-                complete=complete, show_halted=show_halted, limit=limit,
-                liquidity=liquidity, min_liquidity=min_liquidity, cost=cost)
-            report = advisor.build_report(con, translated["params"])
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-    items = []
-    for c in report["candidates"]:
-        reason, warnings = analysis.reason_for(c)
-        items.append({
-            "symbol": c["symbol"],
-            "reason": reason,
-            "warnings": warnings,
-            "change_pct": (c.get("evidence") or {}).get("change_pct"),
-            "value_median_20": (c.get("evidence") or {}).get("value_median_20"),
-        })
-    # Neutral order: alphabetic by symbol. No implied outperformance.
-    items.sort(key=lambda x: x["symbol"])
-    return JSONResponse({"ok": True, "view": "visual_lab",
-                         "notice": analysis.NOTICE, "as_of": report.get("as_of"),
-                         "choices": translated["choices"], "items": items,
-                         "excluded_count": len(report.get("excluded") or []),
-                         "rule_hash": report.get("rule_hash")})
-
-
-@app.get("/api/analysis")
-def api_analysis(
-    goal: str = "balanced", horizon: str | None = None,
-    risk: str | None = None, score: str | None = None,
-    complete: bool | None = None, show_halted: bool | None = None,
-    limit: int | None = None, liquidity: str | None = None,
-    min_liquidity: int | None = None, cost: str | None = None,
-    as_of: str | None = None, watchlist: str | None = None,
-):
-    """Narrow, beginner-facing review built from the deterministic advisor."""
-    try:
-        with db.connect() as con:
-            result = analysis.build_simple(
-                con, goal=goal, horizon=horizon, risk=risk, score=score,
-                complete=complete, show_halted=show_halted, limit=limit,
-                liquidity=liquidity, min_liquidity=min_liquidity, cost=cost,
-                as_of=as_of, watchlist=watchlist)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return JSONResponse(result)
-
 
 
 

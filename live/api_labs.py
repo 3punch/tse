@@ -1,6 +1,6 @@
 """FastAPI router exposing Time Machine, Knowledge Graph, Codal Detective,
-Excitement Radar + Bookmap, Dual-Agent Debate, Behavioral Coach, Macro/Regime
-Simulator, and Safe Data Copilot.
+Excitement Radar + Bookmap, Dual-Agent Debate, Macro/Regime Simulator,
+and Safe Data Copilot.
 """
 
 from __future__ import annotations
@@ -14,7 +14,6 @@ from pydantic import BaseModel, Field, field_validator
 from live import api_features as AF
 from live import (
     auth,
-    behavioral_coach,
     codal_detective,
     data_copilot,
     debate,
@@ -69,20 +68,6 @@ class CodalAnalyzeRequest(BaseModel):
         s = v.strip()
         if not s:
             raise ValueError("متن گزارش نمی تواند خالی باشد")
-        return s
-
-
-class PremortemRequest(BaseModel):
-    symbol: str = Field(min_length=1, max_length=40)
-    action: str = Field(default="watch", max_length=32)
-    reason: str = Field(default="", max_length=2000)
-
-    @field_validator("symbol")
-    @classmethod
-    def _strip_sym(cls, v: str) -> str:
-        s = v.strip()
-        if not s:
-            raise ValueError("نماد را انتخاب کنید")
         return s
 
 
@@ -262,32 +247,12 @@ def api_radar_bookmap(symbol: str, session_date: str | None = None):
     return radar.bookmap_heatmap(symbol, session_date=session_date)
 
 
-# --- 5. Dual-Agent Debate & Pre-Mortem ---
+# --- 5. Dual-Agent Debate ---
 @router.get("/api/debate/{symbol}")
 def api_debate(request: Request, symbol: str, use_llm: bool = False):
     if use_llm:
         _enforce_rate_limit(request, "debate_llm", limit=15, window_s=60.0)
     return debate.build_debate(symbol, use_llm=use_llm)
-
-
-@router.post("/api/journal/premortem")
-def api_journal_premortem(request: Request, body: PremortemRequest):
-    uid = _uid(request)
-    jdata = AF._jrn_load(uid)
-    return debate.premortem(
-        body.symbol,
-        action=body.action,
-        reason=body.reason,
-        journal_entries=jdata.get("entries") or [],
-    )
-
-
-# --- 6. Personal Behavioral Coach & Ghost Trades ---
-@router.get("/api/journal/coach")
-def api_journal_coach(request: Request):
-    uid = _uid(request)
-    data = AF._jrn_load(uid)
-    return behavioral_coach.analyze_behavior(data.get("entries") or [])
 
 
 # --- 7 & 8. Macro Scenario Simulator, Political Risk & Market Regime ---

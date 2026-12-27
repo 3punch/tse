@@ -103,17 +103,11 @@ const fixtures = {
   '/api/config': { universes: { stored: ['فولاد', 'وبملت'], live: ['فولاد', 'وبملت'] }, defaults: { cost_scenario: 'main', min_liquidity: 0 } },
   '/api/profile': { ok: true, watchlist: ['فولاد'], controls: { goal: 'balanced', horizon: 'medium', risk: 'medium', score: 'normal', limit: 5, liquidity: 'medium', min_liquidity: 0, cost: 'main' }, portfolio: [], alerts: [] },
   '/api/overview': { ok: true, freshness: { expected_session: '2026-12-08', latest_quote: '2026-12-08', covered_symbols: ['فولاد'], expected_symbols: 33, reason: 'ok' }, counts: { news_raw: 10, news_symbols: 5 } },
-  '/api/analysis': { ok: true, candidates: [], warnings: [], choices: {} },
-  '/api/lab/visual': { ok: true, items: [], excluded_count: 0, as_of: '2026-12-08' },
   '/api/symbols': { ok: true, symbols: [{ symbol: 'فولاد', is_benchmark: false }] },
   '/api/symbols/فولاد': { ok: true, symbol: 'فولاد', candles: [{ date: '2026-12-08', open: 5000, high: 5100, low: 4950, close: 5050, volume: 1000 }], news: [] },
   '/api/market/snapshot/فولاد': { ok: true, symbol: 'فولاد', sector: 'فلزات اساسی', as_of: '2026-12-08', axes: [{ key: 'liquidity', label: 'نقدشوندگی', score: 82, detail: 'خوب' }, { key: 'data_health', label: 'سلامت داده', score: 95, detail: 'سالم' }, { key: 'valuation', label: 'ارزش گذاری', score: 65, detail: 'P/E 6' }, { key: 'momentum_breadth', label: 'روند', score: 70, detail: 'متعادل' }, { key: 'stability', label: 'ثبات', score: 75, detail: 'عادی' }], notice: 'فقط رصد' },
   '/api/market/cross-asset': { ok: true, from: '2026-08-01', to: '2026-12-08', dates: ['2026-08-01', '2026-12-08'], series: [{ key: 'composite', label: 'شاخص', color: '#6f92f5', values: [100, 112], return_pct: 12.0, max_drawdown_pct: -3.0, last_norm: 112 }], coin_premium: { date: '2026-10-20', premium_pct: 14.5 }, notice: 'فقط مقایسه' },
   '/api/fundamentals': { ok: true, as_of: '2026-12-08', items: [{ symbol: 'فولاد', sector: 'فلزات اساسی', eps: 1000, pe: 6.0, sector_median_pe: 7.5, vs_sector_pe_pct: -20.0, pe_hist_rank_pct: 30.0, pe_hist_min: 4.5, pe_hist_max: 9.0, close: 6000, session: '2026-12-08', letter: { title: 'گزارش', url: '/1' } }], notice: 'فقط نمایش' },
-  '/api/journal': { ok: true, actions: { buy_paper: 'خرید کاغذی' }, discipline_tags: { planned: 'طبق برنامه', fomo: 'هیجانی / FOMO' }, summary: { entries: 1, resolved: 1, committed_resolved: 1, open: 0, mean_return_pct: 10, mean_symbol_return_pct: 10, positive_count: 1, negative_count: 0, conditions_broken: 0, verdict: 'not_conclusive', conclusive: false, min_for_conclusion: 10, notice: 'تست' }, items: [{ id: 'j1', decided_at: '2026-12-01', symbol: 'فولاد', action: 'buy_paper', discipline_tag: 'planned', reason: 'حمایت', entry_price: 5000, exit_price: 5500, return_pct: 10, symbol_return_pct: 10, mae_pct: -2, mfe_pct: 12, status: 'resolved' }], notice: 'تست' },
-  '/api/journal/analytics': { ok: true, tiltmeter: { score: 100, label: 'منضبط', by_tag: [{ label: 'طبق برنامه', count: 1, mean_return_pct: 10 }] }, excursion: { mean_mae_pct: -2, mean_mfe_pct: 12 }, what_if: { disciplined_mean_return_pct: 10, delta_return_pct: 0 }, notice: 'فقط تحلیل' },
-  '/api/journal/replay/j1': { ok: true, entry: { symbol: 'فولاد', entry_session: '2026-12-01', exit_session: '2026-12-08', exit_condition: 4800, reason: 'حمایت', discipline_label: 'طبق برنامه', mae_pct: -2, mfe_pct: 12 }, bars: [{ session: '2026-12-01', close: 5000 }, { session: '2026-12-08', close: 5500 }], events: [] },
-  '/api/journal/qa': { ok: true, engine: 'deterministic', answer: 'میانگین بازده ۱۰٪ بوده است.' },
   '/api/alert-studio/notifications': { ok: true, items: [], summary: { unread: 0 } },
   '/api/alert-studio/rules': { ok: true, rules: [], summary: { rules: 0, unread: 0 } },
   '/api/alerts/rules': { ok: true, rules: [], kinds: {} },
@@ -168,21 +162,12 @@ vm.runInContext(appJs, ctx);
   ctx.notifyShowSub('lab');
   ctx.notifyShowSub('alerts');
 
-  ctx.openView('journal');
-  await new Promise(r => setImmediate(r));
-  await ctx.journalReplay('j1');
-  ctx.journalPrecheck();
-
   const snapshotHtml = elems.get('snapshot-panel').innerHTML;
   const crossHtml = elems.get('cross-asset-stats').innerHTML;
   const fundHtml = elems.get('fund-table').innerHTML;
-  const analyticsHtml = elems.get('journal-analytics-box').innerHTML;
-  const replayHtml = elems.get('journal-replay-box').innerHTML;
-  const precheckHtml = elems.get('journal-precheck').innerHTML;
 
   for (const [name, content] of [
-    ['snapshot', snapshotHtml], ['cross', crossHtml], ['fund', fundHtml],
-    ['analytics', analyticsHtml], ['replay', replayHtml], ['precheck', precheckHtml]
+    ['snapshot', snapshotHtml], ['cross', crossHtml], ['fund', fundHtml]
   ]) {
     if (!content || content.includes('undefined') || content.includes('NaN')) {
       throw new Error('Bad rendered content in ' + name + ': ' + content);

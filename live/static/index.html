@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#0b1017">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <script>(function(){try{var t=localStorage.getItem('tse-theme');if(t)document.documentElement.dataset.theme=t;var l=localStorage.getItem('tse-lang');if(l==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr';}}catch(e){}})();</script>
-<link rel="stylesheet" href="/static/app.css?v=b68e9be3a3ca">
-<link rel="stylesheet" href="/static/dashboard.css?v=b68e9be3a3ca">
-<link rel="stylesheet" href="/static/themes.css?v=b68e9be3a3ca">
+<link rel="stylesheet" href="/static/app.css?v=6929de643535">
+<link rel="stylesheet" href="/static/dashboard.css?v=6929de643535">
+<link rel="stylesheet" href="/static/themes.css?v=6929de643535">
 </head>
 <body>
 <div class="shell dash-shell">
@@ -707,9 +707,9 @@
     <section class="dash-view" id="section-analysis">
       <header class="view-head">
         <div class="view-head-main">
-          <span class="view-kicker">رصد و بررسی</span>
+          <span class="view-kicker">فهرست برای مرور</span>
           <h1>تحلیل من</h1>
-          <p>فهرست نماد ها را با تنظیمات ساده ببینید و دلیل هر ردیف را بخوانید.</p>
+          <p>با سه گزینه ساده، چند نماد را همراه اعداد واقعی و وضعیت داده مرور کنید.</p>
         </div>
         <div class="view-head-aside"><span class="view-chip">فقط کاغذی</span></div>
       </header>
@@ -719,45 +719,45 @@
 
       <div class="dash-grid">
         <div class="glass">
-          <div class="card-head"><h2>تنظیمات بصری</h2><span class="note" id="vis-note"></span></div>
+          <div class="card-head"><h2>چه فهرستی می خواهم ببینم؟</h2><span class="note" id="vis-note"></span></div>
           <div class="card-body">
             <div class="controls">
-              <label>هدف
+              <label>سبک
                 <select id="vis-goal">
                   <option value="calm">آرام</option>
                   <option value="balanced" selected>متعادل</option>
                   <option value="responsive">پاسخگو</option>
                 </select>
               </label>
-              <label>تحمل ریسک
+              <label class="vis-extra" hidden>تحمل ریسک
                 <select id="vis-risk">
                   <option value="low">کم</option>
                   <option value="medium" selected>متوسط</option>
                   <option value="high">بالا</option>
                 </select>
               </label>
-              <label>سختگیری فیلتر
+              <label class="vis-extra" hidden>سختگیری فیلتر
                 <select id="vis-score">
                   <option value="easy">آسان</option>
                   <option value="normal" selected>معمولی</option>
                   <option value="strict">سختگیرانه</option>
                 </select>
               </label>
-              <label>حداکثر نماد ها
+              <label>تعداد نماد ها
                 <select id="vis-limit">
                   <option value="3">۳</option>
                   <option value="5" selected>۵</option>
                   <option value="8">۸</option>
                 </select>
               </label>
-              <label>اهمیت نقدینگی
+              <label class="vis-extra" hidden>اهمیت نقدینگی
                 <select id="vis-liquidity">
                   <option value="low">کم</option>
                   <option value="medium" selected>متوسط</option>
                   <option value="high">زیاد</option>
                 </select>
               </label>
-              <label>حداقل ارزش معاملات
+              <label class="vis-extra" hidden>حداقل ارزش معاملات
                 <select id="vis-min-liquidity">
                   <option value="0" selected>بدون محدودیت</option>
                   <option value="5000000000">۵ میلیارد ریال</option>
@@ -765,27 +765,28 @@
                   <option value="20000000000">۲۰ میلیارد ریال</option>
                 </select>
               </label>
-              <label>سناریوی هزینه
+              <label class="vis-extra" hidden>سناریوی هزینه
                 <select id="vis-cost">
                   <option value="main" selected>عادی</option>
                   <option value="stress">تنش</option>
                 </select>
               </label>
-              <button class="btn primary" id="vis-run">نمایش نماد ها</button>
-              <label>دنبال کردن نماد ها (اختیاری)
+              <button class="btn primary" id="vis-run">نمایش فهرست</button>
+              <button class="btn" id="vis-more-btn" type="button">گزینه های بیشتر</button>
+              <label>فقط نماد های دنبال شده
                 <input id="watchlist" type="text" placeholder="مثلاً: فولاد، وبملت" autocomplete="off">
               </label>
               <button class="btn" id="save-watchlist">ذخیرهٔ فهرست نماد ها</button>
               <button class="btn" id="export-analysis">خروجی CSV</button>
             </div>
-            <p class="note">همهٔ تغییرات فقط پیشنمایشاند؛ ذخیره نمی شوند و سفارشی ثبت نمی کنند.</p>
+            <p class="note">تغییرات فقط برای مرور است؛ سفارشی ثبت نمی شود.</p>
           </div>
         </div>
 
         <div class="glass">
-          <div class="card-head"><h2>نماد های تحت بررسی</h2><span class="note" id="vis-count"></span></div>
+          <div class="card-head"><h2>فهرست نماد ها</h2><span class="note" id="vis-count"></span></div>
           <div class="card-body" id="vis-result"><div class="skeleton"><i></i><i></i><i></i></div></div>
-          <p class="note">ترتیب نماد ها فقط برای مرور است و دلالت بر برتری، توصیه یا پیشبینی سود ندارد.</p>
+          <p class="note">ترتیب فقط برای مرور است؛ پیش بینی یا توصیه نیست.</p>
         </div>
       </div>
 
@@ -793,7 +794,7 @@
         <div class="card-head"><h2>تنظیمات تحلیل</h2><span class="note" id="analysis-msg"></span></div>
         <div class="card-body">
           <details class="advanced">
-            <summary>تنظیمات پیشرفته</summary>
+            <summary>تنظیمات پیشرفته (پروفایل و بازپخش)</summary>
           <div class="controls">
             <label>هدف
               <select id="goal">
@@ -1346,8 +1347,8 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
   }
 </script>
-<script src="/static/vendor/lightweight-charts.umd.min.js?v=b68e9be3a3ca"></script>
-<script src="/static/i18n.js?v=b68e9be3a3ca"></script>
-<script src="/static/app.js?v=b68e9be3a3ca"></script>
+<script src="/static/vendor/lightweight-charts.umd.min.js?v=6929de643535"></script>
+<script src="/static/i18n.js?v=6929de643535"></script>
+<script src="/static/app.js?v=6929de643535"></script>
 </body>
 </html>

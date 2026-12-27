@@ -1113,6 +1113,12 @@ function init() {
   $('screener-run').addEventListener('click', loadScreener);
   $('watch-flow-run').addEventListener('click', loadWatchFlow);
   $('vis-run').addEventListener('click', () => { syncLegacyFromVisual(); loadVisual(); loadAnalysis(); });
+  if ($('vis-more-btn')) $('vis-more-btn').addEventListener('click', () => {
+    const extra = document.querySelectorAll('.vis-extra');
+    const show = extra.length && extra[0].hidden;
+    extra.forEach(el => { el.hidden = !show; });
+    $('vis-more-btn').textContent = show ? 'گزینه های کمتر' : 'گزینه های بیشتر';
+  });
   ['vis-goal','vis-risk','vis-score','vis-limit','vis-liquidity','vis-min-liquidity','vis-cost'].forEach(id =>
     $(id).addEventListener('change', () => {
       syncLegacyFromVisual(); loadVisual(); loadAnalysis();

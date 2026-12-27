@@ -169,13 +169,13 @@ def reason_for(candidate: dict) -> tuple[str, list[str]]:
     quality = float(values.get("data_quality") or 0.0)
     parts = []
     if base >= 0.6:
-        parts.append("روند قیمتی اخیر آن در داده های موجود ثبت شده است.")
+        parts.append("روند قیمتی ثبت شده")
     if liq >= 0.6:
-        parts.append("نقدینگی آن در سطح تنظیمشده است.")
+        parts.append("نقدینگی مناسب")
     if quality == 1.0:
-        parts.append("تازگی اطلاعات آن تأیید شده است.")
+        parts.append("داده امروز")
     if not parts:
-        parts.append("بر اساس تنظیمات فعلی در فهرست بررسی قرار گرفت.")
+        parts.append("طبق تنظیمات فعلی")
 
     flags = set(candidate.get("risk_flags") or [])
     flags.update(candidate.get("data_quality_flags") or [])
@@ -207,8 +207,22 @@ def build_simple(con: sqlite3.Connection, *, goal: str = "balanced",
     symbols = []
     for c in shown:
         reason, warnings = reason_for(c)
-        symbols.append({"symbol": c["symbol"], "reason": reason,
-                        "warnings": warnings})
+        ev = c.get("evidence") or {}
+        change = ev.get("change_pct")
+        value_med = ev.get("value_median_20")
+        symbols.append({
+            "symbol": c["symbol"],
+            "reason": reason,
+            "warnings": warnings,
+            # Real numbers the advisor already computed; exposing them turns
+            # the list from bare names into something comparable, without
+            # inventing any score or forecast.
+            "change_pct": round(float(change) * 100, 2) if change is not None else None,
+            "value_median_20": (round(float(value_med) / 1_000_000_000)
+                                if value_med is not None else None),
+            "confidence": (c.get("uncertainty") or {}).get("confidence"),
+            "horizon_sessions": params["horizon_sessions"],
+        })
 
     alt_risk = _alternative(choices["risk"])
     alt_params = translate(goal=goal, horizon=horizon, risk=alt_risk,

@@ -401,24 +401,49 @@ async function saveProfile() {
   } catch (e) { $('analysis-msg').textContent = 'ذخیرهٔ فهرست نماد ها ممکن نشد'; }
 }
 
+function _faInt(v) {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',') : null;
+}
+
+function _faPct(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? (n > 0 ? '+' : '') + n.toFixed(1) + '٪' : null;
+}
+
 function renderAnalysis(d) {
+  const items = d.symbols || [];
   $('analysis-notice-text').textContent = d.notice || '';
   $('disclaimer').textContent = d.disclaimer || '';
   $('analysis-msg').textContent = d.as_of ? 'تاریخ داده: ' + d.as_of : '';
   $('freshness-badge').textContent = d.as_of ? 'داده: ' + d.as_of : 'داده: —';
-  $('review-count').textContent = d.symbols.length + ' نماد';
+  $('review-count').textContent = items.length + ' نماد';
 
-  if (!d.symbols.length) {
+  if (!items.length) {
     $('review-list').innerHTML = '';
     $('review-empty').style.display = '';
     $('review-empty').textContent = d.empty_message || '';
   } else {
     $('review-empty').style.display = 'none';
-    $('review-list').innerHTML = d.symbols.map((s, i) => {
+    $('review-list').innerHTML = items.map(s => {
+      const ch = _faPct(s.change_pct);
+      const val = _faInt(s.value_median_20);
+      const facts = [];
+      if (ch !== null) facts.push('تغییر اخیر <b>' + esc(ch) + '</b>');
+      if (val !== null) facts.push('نقدینگی ۲۰ جلسه <b>' + esc(val) + ' میلیارد ریال</b>');
+      if (s.horizon_sessions) facts.push('افق ' + esc(String(s.horizon_sessions)) + ' جلسه');
+      const badges = String(s.reason || '').split(' · ').filter(Boolean).map(t =>
+        '<span style="display:inline-block;font-size:11px;padding:2px 8px;' +
+        'border:1px solid var(--ui-border);border-radius:10px;margin:4px 4px 0 0">' +
+        esc(t) + '</span>').join('');
+      const lowConf = s.confidence === 'low'
+        ? '<span style="font-size:11px;margin-inline-start:8px">داده محدود</span>' : '';
       const notes = (s.warnings || []).map(w =>
         '<div class="note">' + esc(w) + '</div>').join('');
       return '<div class="review-card"><div class="review-body"><b>' +
-        esc(s.symbol) + '</b><div>' + esc(s.reason) + '</div>' + notes +
+        esc(s.symbol) + '</b>' + lowConf +
+        '<div style="font-size:12px;margin-top:6px">' + facts.join(' · ') + '</div>' +
+        '<div>' + badges + '</div>' + notes +
         '</div></div>';
     }).join('');
   }
@@ -2375,6 +2400,12 @@ function init() {
   $('screener-run').addEventListener('click', loadScreener);
   $('watch-flow-run').addEventListener('click', loadWatchFlow);
   $('vis-run').addEventListener('click', () => { syncLegacyFromVisual(); loadVisual(); loadAnalysis(); });
+  if ($('vis-more-btn')) $('vis-more-btn').addEventListener('click', () => {
+    const extra = document.querySelectorAll('.vis-extra');
+    const show = extra.length && extra[0].hidden;
+    extra.forEach(el => { el.hidden = !show; });
+    $('vis-more-btn').textContent = show ? 'گزینه های کمتر' : 'گزینه های بیشتر';
+  });
   ['vis-goal','vis-risk','vis-score','vis-limit','vis-liquidity','vis-min-liquidity','vis-cost'].forEach(id =>
     $(id).addEventListener('change', () => {
       syncLegacyFromVisual(); loadVisual(); loadAnalysis();

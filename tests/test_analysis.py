@@ -126,7 +126,9 @@ def test_build_simple_dto_is_narrow(tmp_path):
     assert set(out) == {"ok", "view", "notice", "choices", "as_of", "symbols",
                         "empty_message", "what_if", "disclaimer"}
     assert out["view"] == "review" and out["symbols"]
-    assert set(out["symbols"][0]) == {"symbol", "reason", "warnings"}
+    assert set(out["symbols"][0]) == {
+        "symbol", "reason", "warnings", "change_pct", "value_median_20",
+        "confidence", "horizon_sessions"}
     assert set(out["what_if"]) == {"setting", "alternative", "entered",
                                    "left", "note"}
     raw = json.dumps(out, ensure_ascii=False)
@@ -181,3 +183,16 @@ def test_no_untranslated_quotation_in_notes(tmp_path):
         dto = analysis.build_simple(con)
     assert "quotation" not in dto["what_if"]["note"]
     assert "نقل قول" in dto["what_if"]["note"]
+
+
+def test_build_simple_exposes_real_numeric_evidence(tmp_path):
+    con_path = _seed(tmp_path)
+    with db.connect(con_path) as con:
+        dto = analysis.build_simple(con)
+    first = dto["symbols"][0]
+    assert isinstance(first["change_pct"], (int, float))
+    assert isinstance(first["value_median_20"], (int, float))
+    assert first["value_median_20"] >= 0
+    assert first["confidence"] in ("low", "medium")
+    assert first["horizon_sessions"] == 3
+    assert "\u200c" not in first["reason"]

@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#0b1017">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <script>(function(){try{var t=localStorage.getItem('tse-theme');if(t)document.documentElement.dataset.theme=t;var l=localStorage.getItem('tse-lang');if(l==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr';}}catch(e){}})();</script>
-<link rel="stylesheet" href="/static/app.css?v=2abe8ed0dcf6">
-<link rel="stylesheet" href="/static/dashboard.css?v=2abe8ed0dcf6">
-<link rel="stylesheet" href="/static/themes.css?v=2abe8ed0dcf6">
+<link rel="stylesheet" href="/static/app.css?v=f63847b459b3">
+<link rel="stylesheet" href="/static/dashboard.css?v=f63847b459b3">
+<link rel="stylesheet" href="/static/themes.css?v=f63847b459b3">
 </head>
 <body>
 <div class="shell dash-shell">
@@ -960,69 +960,131 @@
     </section>
 
     <!-- ============ forecast ============ -->
-    <section class="dash-view" id="section-forecast">
+    <section class="dash-view fc-view" id="section-forecast">
       <header class="view-head">
         <div class="view-head-main">
-          <span class="view-kicker">شبیه سازی سناریو با فرض های تو</span>
-          <h1>پیشبینی من</h1>
-          <p>احتمال سناریو ها را با پیچ ها تعیین کن و ببین مدل زبانی مسیر بعدی این نماد را چطور توضیح می دهد.</p>
+          <span class="view-kicker">کابین سناریو · فرض های تو روی نمودار</span>
+          <h1>پیش بینی من</h1>
+          <p>هر پیچ را مثل گاز باز کن: احتمال هر جمله را بالا و پایین ببر و ببین مسیر بعدی این نماد چطور عوض می شود.</p>
         </div>
         <div class="view-head-aside"><span class="view-chip">فقط کاغذی</span></div>
       </header>
 
       <div class="hero-note info" id="forecast-notice"><span id="forecast-notice-text"></span></div>
 
-      <div class="dash-grid">
-        <div class="glass wide">
-          <div class="card-head"><h2>نماد و افق</h2><span class="note" id="forecast-status"></span></div>
-          <div class="card-body">
-            <div class="controls">
-              <label>نماد
-                <select id="forecast-symbol"></select>
-              </label>
-              <label>افق
-                <select id="forecast-horizon">
-                  <option value="5">۵ جلسه</option>
-                  <option value="10">۱۰ جلسه</option>
-                  <option value="20" selected>۲۰ جلسه</option>
-                </select>
-              </label>
-              <button class="btn primary" id="forecast-run" type="button">اجرای پیشبینی</button>
+      <div class="glass fc-deck">
+        <div class="card-body">
+          <div class="controls">
+            <label>نماد
+              <select id="forecast-symbol"></select>
+            </label>
+            <div class="fc-horizon">
+              <span class="fc-horizon-label">افق</span>
+              <div class="fc-seg" id="forecast-horizon-seg" role="group" aria-label="افق پیش بینی">
+                <button type="button" data-h="5" aria-pressed="false">۵</button>
+                <button type="button" data-h="10" aria-pressed="false">۱۰</button>
+                <button type="button" data-h="20" class="on" aria-pressed="true">۲۰</button>
+              </div>
+              <select id="forecast-horizon" hidden aria-hidden="true" tabindex="-1">
+                <option value="5">۵ جلسه</option>
+                <option value="10">۱۰ جلسه</option>
+                <option value="20" selected>۲۰ جلسه</option>
+              </select>
             </div>
-            <div class="fc-meta" id="forecast-meta"></div>
+            <button class="btn primary fc-run" id="forecast-run" type="button">
+              <svg class="fc-run-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 2.6v10.8L13.2 8z"/></svg>
+              <span class="fc-run-label">اجرای پیش بینی</span>
+            </button>
+            <span class="fc-status" id="forecast-status"></span>
           </div>
+          <div class="fc-meta" id="forecast-meta"></div>
         </div>
+      </div>
 
-        <div class="glass wide">
-          <div class="card-head"><h2>نمودار قیمت</h2><span class="note" id="forecast-chart-note"></span></div>
-          <div class="card-body">
-            <div id="forecast-chart" class="fc-chart"></div>
-            <div class="fc-legend">
-              <span><i class="fc-dot fc-dot-hist"></i> قیمت واقعی</span>
-              <span><i class="fc-dot fc-dot-proj"></i> مسیر مورد انتظار مدل</span>
-              <span><i class="fc-dot fc-dot-band"></i> بازهٔ نوسان تاریخی</span>
+      <div class="fc-kpis" id="forecast-kpis"></div>
+
+      <div class="glass wide fc-chart-card">
+        <div class="card-head fc-head">
+          <h2>نمودار قیمت</h2>
+          <div class="fc-tools" id="forecast-chart-tools">
+            <button type="button" class="on" data-tool="band" aria-pressed="true" title="نمایش بازه نوسان">بازه</button>
+            <button type="button" class="on" data-tool="proj" aria-pressed="true" title="نمایش مسیر مورد انتظار">مسیر</button>
+            <button type="button" class="on" data-tool="smooth" aria-pressed="true" title="هموار کردن قیمت واقعی">هموار</button>
+            <button type="button" data-tool="pin" aria-pressed="false" title="سنجاق کردن این نتیجه برای مقایسه با اجرای بعدی">سنجاق</button>
+            <button type="button" data-tool="compare" aria-pressed="false" title="مقایسه چند نماد روی یک نمودار درصدی">مقایسه نماد ها</button>
+          </div>
+          <div class="fc-seg fc-seg-sm" id="forecast-range-sel" role="group" aria-label="بازه زمانی نمودار">
+            <button type="button" data-range="20" aria-pressed="false">۲۰ جلسه</button>
+            <button type="button" data-range="60" class="on" aria-pressed="true">۶۰ جلسه</button>
+            <button type="button" data-range="0" aria-pressed="false">همه</button>
+          </div>
+          <span class="note" id="forecast-chart-note"></span>
+        </div>
+        <div class="card-body">
+          <div class="fc-compare" id="forecast-compare" hidden>
+            <div class="fc-compare-chips" id="forecast-compare-chips"></div>
+            <div class="fc-compare-add">
+              <select id="forecast-compare-symbol" aria-label="نماد برای مقایسه"></select>
+              <button class="btn" id="forecast-compare-add" type="button">افزودن به مقایسه</button>
+              <span class="fc-compare-hint">همه خط ها از صفر درصد شروع می شوند تا اختلاف قیمت نماد ها روی نمودار اثر نگذارد.</span>
             </div>
-            <div id="forecast-summary" class="fc-summary"></div>
           </div>
+          <div id="forecast-chart" class="fc-chart" tabindex="0" role="img"
+               aria-label="نمودار قیمت واقعی، مسیر مورد انتظار و بازه نوسان. با کلید های جهت دار روی نمودار حرکت کن."></div>
+          <div class="fc-legend" id="forecast-legend">
+            <button type="button" class="fc-leg" data-legend="hist" aria-pressed="true"><i class="fc-dot fc-dot-hist"></i> قیمت واقعی</button>
+            <button type="button" class="fc-leg" data-legend="proj" aria-pressed="true"><i class="fc-dot fc-dot-proj"></i> مسیر مورد انتظار</button>
+            <button type="button" class="fc-leg" data-legend="band" aria-pressed="true"><i class="fc-dot fc-dot-band"></i> بازه ۵۰٪ و ۸۰٪ نوسان</button>
+            <button type="button" class="fc-leg fc-legend-pin" data-legend="pin" id="forecast-legend-pin" aria-pressed="false" hidden><i class="fc-dot fc-dot-pin"></i> نتیجه سنجاق شده</button>
+            <span class="fc-legend-hint">با کلید های ← → روی نمودار بگرد</span>
+          </div>
+          <div id="forecast-summary" class="fc-summary"></div>
         </div>
+      </div>
 
-        <div class="glass wide">
-          <div class="card-head"><h2>سناریو ها</h2><span class="note" id="forecast-scenario-note"></span></div>
+      <div class="fc-cols">
+        <div class="glass fc-sc-card">
+          <div class="card-head fc-head">
+            <h2>پیچ های احتمال</h2>
+            <span class="note" id="forecast-scenario-note"></span>
+          </div>
           <div class="card-body">
+            <div class="fc-presets" id="forecast-presets" role="group" aria-label="پریست سریع سناریو ها">
+              <span class="fc-presets-label">پریست:</span>
+              <button type="button" data-preset="optimistic">خوش بینانه</button>
+              <button type="button" data-preset="realistic" class="on">واقع بینانه</button>
+              <button type="button" data-preset="pessimistic">بدبینانه</button>
+              <button type="button" data-preset="zero">صفر</button>
+              <button type="button" data-preset="reset">بازنشانی</button>
+            </div>
             <div id="forecast-scenarios" class="fc-scenarios"></div>
-            <div class="controls" style="margin-top:12px">
-              <label>سناریوی خودت را بنویس
-                <input id="forecast-new-label" maxlength="160" placeholder="مثلاً تحریم صادرات پتروشیمی">
-              </label>
+            <div class="fc-live" id="forecast-live"></div>
+            <div class="fc-add">
+              <input id="forecast-new-label" maxlength="160" placeholder="سناریوی خودت را بنویس…" aria-label="سناریوی تازه">
               <button class="btn" id="forecast-add" type="button">افزودن پیچ</button>
             </div>
+            <div class="fc-chips" id="forecast-chips" role="group" aria-label="پیشنهاد سناریو"></div>
           </div>
         </div>
 
-        <div class="glass wide">
-          <div class="card-head"><h2>در این سناریو چه اتفاقی می افتد؟</h2><span class="note" id="forecast-model-note"></span></div>
-          <div class="card-body" id="forecast-narrative"><div class="empty">هنوز پیشبینی اجرا نشده است. پیچ ها را تنظیم کن و «اجرای پیشبینی» را بزن.</div></div>
+        <div class="glass fc-side">
+          <div class="card-head fc-head">
+            <h2>سهم سناریو ها</h2>
+            <span class="note" id="forecast-side-note"></span>
+          </div>
+          <div class="card-body">
+            <div id="forecast-breakdown" class="fc-breakdown"></div>
+            <div id="forecast-risk" class="fc-risk"></div>
+          </div>
         </div>
+      </div>
+
+      <div class="glass wide">
+        <div class="card-head fc-head">
+          <h2>در این سناریو چه اتفاقی می افتد؟</h2>
+          <span class="note" id="forecast-model-note"></span>
+        </div>
+        <div class="card-body" id="forecast-narrative"><div class="empty">هنوز پیش بینی اجرا نشده است. پیچ ها را تنظیم کن و «اجرای پیش بینی» را بزن.</div></div>
       </div>
       <p class="note" id="forecast-disclaimer"></p>
     </section>
@@ -1183,8 +1245,8 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
   }
 </script>
-<script src="/static/vendor/lightweight-charts.umd.min.js?v=2abe8ed0dcf6"></script>
-<script src="/static/i18n.js?v=2abe8ed0dcf6"></script>
-<script src="/static/app.js?v=2abe8ed0dcf6"></script>
+<script src="/static/vendor/lightweight-charts.umd.min.js?v=f63847b459b3"></script>
+<script src="/static/i18n.js?v=f63847b459b3"></script>
+<script src="/static/app.js?v=f63847b459b3"></script>
 </body>
 </html>

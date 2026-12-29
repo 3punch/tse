@@ -4657,7 +4657,7 @@ function forecastSetProb(id, value) {
   }
   sc.probability = next;
   forecastSyncScenario(id);
-  forecastTouch('پیچ ها عوض شد؛ برای مسیر تازه «اجرای پیش بینی» را بزن.');
+  forecastTouch('اول یک بار «اجرای پیش بینی» را بزن؛ بعد از آن هر چرخش پیچ مسیر را همان لحظه عوض می کند.');
 }
 
 function forecastToggleScenario(id, on) {
@@ -5715,7 +5715,7 @@ function forecastInvalidate(message, opts) {
     FC.runSig = '';
     forecastFinishButton('اجرای پیش بینی');
     forecastRenderNarrative(message ||
-      'پیچ ها عوض شد؛ برای دیدن مسیر تازه دوباره «اجرای پیش بینی» را بزن.');
+      'برای دیدن مسیر، یک بار «اجرای پیش بینی» را بزن.');
     forecastPaint();
   }
   forecastSetStatus(keepResult ? 'تنظیمات عوض شد' : 'منتظر اجرا');
@@ -5852,8 +5852,7 @@ function forecastApplyPreset(name) {
   }
   forecastPresetActive(name);
   forecastRenderScenarios();
-  forecastTouch('پریست اعمال شد؛ برای دیدن مسیر تازه «اجرای پیش بینی» را بزن.',
-    { keepResult: true });
+  forecastTouch('پریست اعمال شد؛ مسیر پایین همان لحظه به روز شد.', { keepResult: true });
 }
 
 function forecastRenderChips() {
@@ -5976,7 +5975,7 @@ if ($('forecast-horizon')) $('forecast-horizon').addEventListener('change', () =
   FC.pinned = null;
   forecastSyncHorizonSeg();
   forecastSave();
-  forecastInvalidate('افق عوض شد؛ برای دیدن مسیر تازه دوباره «اجرای پیش بینی» را بزن.');
+  forecastInvalidate('افق عوض شد؛ طول مسیر تازه با اجرای بعدی می آید.');
 });
 
 if ($('forecast-horizon-seg')) {
@@ -6156,7 +6155,7 @@ if ($('forecast-scenarios')) {
     if (del) {
       FC.scenarios = FC.scenarios.filter(s => s.id !== del.dataset.del);
       forecastRenderScenarios();
-      forecastTouch('جمله حذف شد؛ برای دیدن مسیر تازه دوباره اجرا کن.', { keepResult: false });
+      forecastTouch('جمله حذف شد؛ سهمش از مسیر برداشته شد.', { keepResult: true });
       return;
     }
     const quick = target.closest('.fc-quick button[data-q]');

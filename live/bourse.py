@@ -114,9 +114,17 @@ def _payload(response) -> object:
     return response.get("Data") or response.get("data") or []
 
 
+# what a user is told when the upstream feed is unreachable; the technical
+# detail stays in `detail` (and the server log) instead of on the page
+_UPSTREAM_HINT = ("داده این بخش از سرور بیرونی نیامد (شبکه یا دسترسی محدود است). "
+                  "کمی بعد دوباره تلاش کن.")
+
+
 def _degraded(what: str, exc: Exception) -> dict:
     return {"ok": False, "view": what, "items": [], "notice": _NOTICE,
-            "error": f"{type(exc).__name__}: {exc}"[:180]}
+            "error": type(exc).__name__,
+            "hint": _UPSTREAM_HINT,
+            "detail": str(exc)[:300]}
 
 
 def flow(symbol: str, days: int = 5) -> dict:

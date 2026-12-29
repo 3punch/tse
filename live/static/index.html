@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#0b1017">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <script>(function(){try{var t=localStorage.getItem('tse-theme');if(t)document.documentElement.dataset.theme=t;var l=localStorage.getItem('tse-lang');if(l==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr';}}catch(e){}})();</script>
-<link rel="stylesheet" href="/static/app.css?v=0bb99f51efe4">
-<link rel="stylesheet" href="/static/dashboard.css?v=0bb99f51efe4">
-<link rel="stylesheet" href="/static/themes.css?v=0bb99f51efe4">
+<link rel="stylesheet" href="/static/app.css?v=18b5f696524d">
+<link rel="stylesheet" href="/static/dashboard.css?v=18b5f696524d">
+<link rel="stylesheet" href="/static/themes.css?v=18b5f696524d">
 </head>
 <body>
 <div class="shell dash-shell">
@@ -24,11 +24,11 @@
       </div>
     </div>
     <nav class="dash-nav" id="dash-nav" aria-label="ناوبری اصلی">
-      <button data-view="charts" class="active">نمودار ها</button>
+      <button data-view="charts">نمودار ها</button>
       <button data-view="features">نمودار های بیشتر</button>
       <button data-view="market">بازار</button>
       <button data-view="filter">فیلتر سهم ها</button>
-      <button data-view="forecast">پیشبینی من</button>
+      <button data-view="forecast" class="active">پیشبینی من</button>
       <button data-view="notify">خبرم کن</button>
       <button data-view="notes">یادداشت ها</button>
       <button data-view="news">اخبار</button>
@@ -585,7 +585,7 @@
     </section>
 
     <!-- ============ charts ============ -->
-    <section class="dash-view active" id="section-charts">
+    <section class="dash-view" id="section-charts">
       <header class="view-head">
         <div class="view-head-main">
           <span class="view-kicker">روند و اندیکاتور</span>
@@ -960,7 +960,7 @@
     </section>
 
     <!-- ============ forecast ============ -->
-    <section class="dash-view fc-view" id="section-forecast">
+    <section class="dash-view fc-view active" id="section-forecast">
       <header class="view-head">
         <div class="view-head-main">
           <span class="view-kicker">کابین سناریو · فرض های تو روی نمودار</span>
@@ -1245,8 +1245,8 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
   }
 </script>
-<script src="/static/vendor/lightweight-charts.umd.min.js?v=0bb99f51efe4"></script>
-<script src="/static/i18n.js?v=0bb99f51efe4"></script>
-<script src="/static/app.js?v=0bb99f51efe4"></script>
+<script src="/static/vendor/lightweight-charts.umd.min.js?v=18b5f696524d"></script>
+<script src="/static/i18n.js?v=18b5f696524d"></script>
+<script src="/static/app.js?v=18b5f696524d"></script>
 </body>
 </html>

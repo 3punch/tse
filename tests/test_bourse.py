@@ -108,6 +108,17 @@ def test_timeout_degrades_without_raising(monkeypatch):
     assert "Timeout" in out["error"]
 
 
+def test_degraded_payload_keeps_the_traceback_off_the_page():
+    """The UI prints `hint`; `detail` is for logs/API callers only."""
+    exc = RuntimeError("HTTPSConnectionPool(host='cdn.tsetmc.com', port=443) failed")
+    out = bourse._degraded("flow", exc)
+    assert out["ok"] is False and out["items"] == []
+    assert out["error"] == "RuntimeError"
+    assert "cdn.tsetmc.com" not in out["hint"]
+    assert "تلاش" in out["hint"]
+    assert "cdn.tsetmc.com" in out["detail"]
+
+
 def test_no_database_access(monkeypatch):
     def _no_db(*args, **kwargs):
         raise AssertionError("market tools must never touch the database")

@@ -869,6 +869,8 @@ tbody tr:hover { background: rgba(255, 255, 255, .025); }
 
 /* narrative + table */
 .fc-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
+.fc-table tr.is-off td { opacity: .5; }
+.fc-table tr.is-off td:first-child::after { content: ' · خارج'; font-size: 10px; color: var(--ink-3); }
 .fc-table th, .fc-table td { padding: 6px 8px; border-block-end: 1px solid var(--line); text-align: start; vertical-align: top; }
 .fc-table th { font-size: 11px; color: var(--ink-2); font-weight: 400; }
 .fc-why { font-size: 11px; color: var(--ink-2); }

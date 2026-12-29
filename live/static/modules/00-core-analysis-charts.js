@@ -60,7 +60,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 const S = {
-  view: 'charts', range: 120, intraday: null, symbols: [], selected: null, detail: null,
+  view: 'forecast', range: 120, intraday: null, symbols: [], selected: null, detail: null,
   overview: null, league: null, sens: null, explain: null,
   lab: { items: null, audit: null }, leagueLog: false, lang: LANG,
 };
@@ -130,6 +130,31 @@ async function get(path) {
 // the ReferenceError in its catch block and showed "خوانده نشد" instead of data.
 const getJSON = get;
 
+/* FastAPI rejects a bad body with detail = [{loc, msg, type}] and some routes
+   answer plain text; both used to reach the screen as "[object Object]" or
+   "undefined". Turn every shape into one readable sentence. */
+function _errorText(data, res, fallback) {
+  const raw = data && (data.detail !== undefined ? data.detail : data.error);
+  if (typeof raw === 'string' && raw.trim()) return raw.trim();
+  if (Array.isArray(raw)) {
+    const parts = raw
+      .map(x => (typeof x === 'string' ? x : (x && (x.msg || x.message)) || ''))
+      .filter(Boolean);
+    if (parts.length) return parts.join(' · ');
+  }
+  if (raw && typeof raw === 'object') {
+    const own = raw.message || raw.msg;
+    if (own) return String(own);
+  }
+  if (data && Array.isArray(data.errors)) {
+    const errs = data.errors.filter(Boolean).join(' · ');
+    if (errs) return errs;
+  }
+  if (res && res.statusText) return res.statusText;
+  if (res && res.status) return 'درخواست انجام نشد (' + res.status + ')';
+  return fallback || 'خطای نامشخص';
+}
+
 async function postJson(path, body) {
   let res;
   try {
@@ -140,8 +165,7 @@ async function postJson(path, body) {
   } catch (e) { throw _netError(e); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const detail = data.detail || (data.errors || []).join(' · ') || res.statusText;
-    throw Object.assign(new Error(String(detail)), { data });
+    throw Object.assign(new Error(_errorText(data, res, 'درخواست انجام نشد')), { data });
   }
   return data;
 }

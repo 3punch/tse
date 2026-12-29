@@ -336,6 +336,9 @@ function fcLiveModel(force) {
   const res = FC.result;
   if (!res) return null;
   if (!force && (!FC.runSig || forecastSignature() === FC.runSig)) return null;
+  /* a different horizon means a different x-grid and different future dates:
+     that path can only come from the model, so do not fake it here */
+  if (!force && Number(FC.horizon) !== Number(res.horizon)) return null;
   const impacts = forecastImpacts();
   const h = Number(res.horizon) || 20;
   const last = Number((FC.context && FC.context.last_price) || res.last_price);
@@ -487,6 +490,7 @@ function forecastSyncDirty() {
   if (kpis) kpis.classList.toggle('fc-stale', dirty && !liveOn);
   forecastChartNote();
   forecastSyncNarrativeNote();
+  forecastSyncNarrativeTable();
   forecastLiveEstimate();
   forecastRenderBreakdown();
   forecastRenderRisk();
@@ -1294,6 +1298,41 @@ function forecastPaint() {
 
 /* ---------- narrative ---------- */
 
+/* the table follows the current dials and the current sentence list, so it can
+   never contradict the chart (a removed sentence used to keep its old row) */
+function fcNarrativeRows() {
+  const res = FC.result || {};
+  const byId = {};
+  (res.scenarios || []).forEach(r => { if (r && r.id != null) byId[r.id] = r; });
+  return FC.scenarios.map(sc => {
+    const row = byId[sc.id] || {};
+    const off = sc.enabled === false;
+    const prob = off ? 0 : _fcProb(sc.probability);
+    const impact = Number(row.impact_pct);
+    const has = Number.isFinite(impact);
+    const weight = has ? prob / 100 * impact : null;
+    const c = has ? (impact > 0.05 ? 'up' : impact < -0.05 ? 'down' : 'mut') : '';
+    const probTxt = off ? 'خارج' : fmt(Math.round(prob)) + '٪';
+    const impTxt = has ? (impact > 0 ? '+' : '') + impact.toFixed(2) + '٪' : '—';
+    const wTxt = has ? (weight > 0 ? '+' : '') + weight.toFixed(2) + '٪' : '—';
+    return '<tr' + (off ? ' class="is-off"' : '') + '><td>' + esc(sc.label) + '</td><td>' + probTxt +
+      '</td><td class="' + c + '">' + impTxt + '</td><td class="' + c + '">' + wTxt +
+      '</td><td class="fc-why">' + esc(row.why || '') + '</td></tr>';
+  }).join('');
+}
+
+/* update only the rows when the dials move, so the model text stays put */
+function forecastSyncNarrativeTable() {
+  const nar = $('forecast-narrative');
+  if (!nar || !FC.result) return;
+  const body = nar.querySelector('table.fc-table tbody');
+  if (!body) return;
+  const rows = fcNarrativeRows();
+  body.innerHTML = rows;
+  const table = body.closest('table');
+  if (table) table.hidden = !rows;
+}
+
 function forecastRenderNarrative(placeholder) {
   const nar = $('forecast-narrative');
   if (!nar) return;
@@ -1302,13 +1341,7 @@ function forecastRenderNarrative(placeholder) {
     nar.innerHTML = '<div class="empty">' + esc(placeholder || 'هنوز پیش بینی اجرا نشده است.') + '</div>';
     return;
   }
-  const rows = (res.scenarios || []).map(s => {
-    const c = s.impact_pct > 0.05 ? 'up' : s.impact_pct < -0.05 ? 'down' : 'mut';
-    return '<tr><td>' + esc(s.label) + '</td><td>' + fmt(Math.round(s.probability)) + '٪</td>' +
-      '<td class="' + c + '">' + (s.impact_pct > 0 ? '+' : '') + s.impact_pct.toFixed(2) + '٪</td>' +
-      '<td class="' + c + '">' + (s.weighted_pct > 0 ? '+' : '') + s.weighted_pct.toFixed(2) + '٪</td>' +
-      '<td class="fc-why">' + esc(s.why || '') + '</td></tr>';
-  }).join('');
+  const rows = fcNarrativeRows();
   nar.innerHTML =
     '<p class="fc-note">' + esc(res.narrative || '') + '</p>' +
     (rows ? '<table class="fc-table"><thead><tr><th>سناریو</th><th>احتمال</th><th>اثر اگر رخ دهد</th><th>سهم وزنی</th><th>دلیل</th></tr></thead><tbody>' +

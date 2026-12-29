@@ -60,7 +60,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 const S = {
-  view: 'charts', range: 120, intraday: null, symbols: [], selected: null, detail: null,
+  view: 'forecast', range: 120, intraday: null, symbols: [], selected: null, detail: null,
   overview: null, league: null, sens: null, explain: null,
   lab: { items: null, audit: null }, leagueLog: false, lang: LANG,
 };
@@ -130,6 +130,31 @@ async function get(path) {
 // the ReferenceError in its catch block and showed "خوانده نشد" instead of data.
 const getJSON = get;
 
+/* FastAPI rejects a bad body with detail = [{loc, msg, type}] and some routes
+   answer plain text; both used to reach the screen as "[object Object]" or
+   "undefined". Turn every shape into one readable sentence. */
+function _errorText(data, res, fallback) {
+  const raw = data && (data.detail !== undefined ? data.detail : data.error);
+  if (typeof raw === 'string' && raw.trim()) return raw.trim();
+  if (Array.isArray(raw)) {
+    const parts = raw
+      .map(x => (typeof x === 'string' ? x : (x && (x.msg || x.message)) || ''))
+      .filter(Boolean);
+    if (parts.length) return parts.join(' · ');
+  }
+  if (raw && typeof raw === 'object') {
+    const own = raw.message || raw.msg;
+    if (own) return String(own);
+  }
+  if (data && Array.isArray(data.errors)) {
+    const errs = data.errors.filter(Boolean).join(' · ');
+    if (errs) return errs;
+  }
+  if (res && res.statusText) return res.statusText;
+  if (res && res.status) return 'درخواست انجام نشد (' + res.status + ')';
+  return fallback || 'خطای نامشخص';
+}
+
 async function postJson(path, body) {
   let res;
   try {
@@ -140,8 +165,7 @@ async function postJson(path, body) {
   } catch (e) { throw _netError(e); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const detail = data.detail || (data.errors || []).join(' · ') || res.statusText;
-    throw Object.assign(new Error(String(detail)), { data });
+    throw Object.assign(new Error(_errorText(data, res, 'درخواست انجام نشد')), { data });
   }
   return data;
 }
@@ -1113,7 +1137,7 @@ async function showCodalDetail(item) {
     const d = await get('/api/codal/letter?url=' + encodeURIComponent(item.url || ''));
     $('news-modal-body').innerHTML = d.ok
       ? esc(sentenceCut(d.text)) + (d.truncated ? '\n…ادامه در لینک اصل خبر' : '')
-      : '<div class="err">' + esc(d.error || 'متن اعلامیه در دسترس نیست.') +
+      : '<div class="err">' + esc(d.hint || d.error || 'متن اعلامیه در دسترس نیست.') +
         '</div><p class="note">عنوان و لینک اصل خبر در بالا موجود است.</p>';
   } catch (e) { $('news-modal-body').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
@@ -1157,7 +1181,7 @@ async function analyzeThisHeadline(btn, after) {
     const d = await postJson('/api/news/impact-analyze', {
       channel: channel, message_id: messageId, force: true,
     });
-    if (!d.ok) throw new Error(d.error || 'تحلیل ممکن نشد');
+    if (!d.ok) throw new Error(d.hint || d.error || 'تحلیل ممکن نشد');
     if (after) await after();
     else await loadGlobalNews();
     const refreshed = [...document.querySelectorAll('.impact-one')].find(
@@ -1317,7 +1341,7 @@ function renderCodal(d) {
   if (!d.ok) {
     $('codal-list').innerHTML = '';
     $('codal-empty').style.display = '';
-    $('codal-empty').textContent = d.error || 'دریافت اخبار کدال ممکن نشد.';
+    $('codal-empty').textContent = d.hint || d.error || 'دریافت اخبار کدال ممکن نشد.';
     $('codal-msg').textContent = '';
     return;
   }
@@ -1397,7 +1421,7 @@ async function loadMarketDetails() {
 
 function renderMarketFlow(d) {
   if (!d.ok || !(d.items || []).length) {
-    $('market-flow').innerHTML = '<div class="empty">' + esc(d.error || 'داده ای نیست') + '</div>';
+    $('market-flow').innerHTML = '<div class="empty">' + esc(d.hint || d.error || 'داده ای نیست') + '</div>';
     return;
   }
   const chartHost = $('market-flow-chart');
@@ -1427,7 +1451,7 @@ function renderMarketFlow(d) {
 
 function renderMarketBook(d) {
   if (!d.ok) {
-    $('market-book').innerHTML = '<div class="empty">' + esc(d.error || 'داده ای نیست') + '</div>';
+    $('market-book').innerHTML = '<div class="empty">' + esc(d.hint || d.error || 'داده ای نیست') + '</div>';
     return;
   }
   const cell = (side, rows) => '<div class="glass"><div class="card-body">' +
@@ -1455,7 +1479,7 @@ function renderMarketBook(d) {
 
 function renderMarketHolders(d) {
   if (!d.ok || !(d.items || []).length) {
-    $('market-holders').innerHTML = '<div class="empty">' + esc(d.error || 'داده ای نیست') + '</div>';
+    $('market-holders').innerHTML = '<div class="empty">' + esc(d.hint || d.error || 'داده ای نیست') + '</div>';
     return;
   }
   $('market-holders').innerHTML = '<table><thead><tr><th>سهامدار</th><th>درصد</th>' +
@@ -1503,7 +1527,7 @@ function _lwcLine(host, rows, lines, key) {
 async function loadIndicators(sym) {
   try {
     const d = await get('/api/bourse/indicators?symbol=' + encodeURIComponent(sym) + '&days=90');
-    $('indicators-note').textContent = d.ok ? fa((d.items || []).length) + ' روز' : (d.error || '');
+    $('indicators-note').textContent = d.ok ? fa((d.items || []).length) + ' روز' : (d.hint || d.error || '');
     $('indicators-summary').innerHTML = d.ok ? [
       ['قیمت', fmt2(d.summary.close), ''],
       ['میانگین ۲۰ روزه', fmt2(d.summary.sma20), ''],
@@ -1511,7 +1535,7 @@ async function loadIndicators(sym) {
       ['MACD', fmt2(d.summary.macd), ''],
     ].map(([l, v, s]) => '<div class="kpi"><div class="l">' + l +
       '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>').join('')
-      : '<div class="err">' + esc(d.error || '') + '</div>';
+      : '<div class="err">' + esc(d.hint || d.error || '') + '</div>';
     _lwcLine($('indicators-chart'), d.items || [], [
       { name: 'قیمت', field: 'close', color: css('--accent', '#6f92f5') },
       { name: 'میانگین ۲۰', field: 'sma20', color: css('--warn', '#b45309') },
@@ -1522,7 +1546,7 @@ async function loadIndicators(sym) {
 async function loadIndex() {
   try {
     const d = await get('/api/bourse/index?days=120');
-    $('index-note').textContent = d.ok && d.name ? d.name : (d.error || '');
+    $('index-note').textContent = d.ok && d.name ? d.name : (d.hint || d.error || '');
     _lwcLine($('index-chart'), d.items || [], [
       { name: 'شاخص', field: 'close', color: css('--accent-ink', '#a9c0ff') },
     ], 'lwcIndex');
@@ -2197,9 +2221,15 @@ function init() {
   });
   loadProfile();
   loadOverview();
-  // Charts is the first page now: populate the symbol picker and draw it on
-  // first paint, not only after the user clicks the tab.
-  if (S.view === 'charts') loadSymbolsList();
+  // پیشبینی من is the landing page: fill its symbol picker and draw the context
+  // on first paint, not only after a tab click. The forecast module is bundled
+  // after this one and owns `FC`, so the call waits one tick; calling it here
+  // directly throws "Cannot access 'FC' before initialization".
+  if (S.view === 'forecast') {
+    setTimeout(() => { if (S.view === 'forecast') loadForecastView(); }, 0);
+  } else if (S.view === 'charts') {
+    loadSymbolsList();
+  }
 }
 
 init();
@@ -3732,8 +3762,9 @@ async function notesSave() {
     });
     const d = await res.json();
     if (!res.ok) throw new Error(d.detail || 'خطا در ذخیره');
-    if (msg) msg.textContent = editing ? 'بهروز شد.' : 'ذخیره شد.';
+    /* the form reset clears the message too, so write it afterwards */
     noteClearForm();
+    if (msg) msg.textContent = editing ? 'یادداشت به روز شد.' : 'یادداشت ذخیره شد.';
     await notesLoad();
   } catch (e) {
     if (msg) msg.textContent = e.message;
@@ -4705,6 +4736,9 @@ function fcLiveModel(force) {
   const res = FC.result;
   if (!res) return null;
   if (!force && (!FC.runSig || forecastSignature() === FC.runSig)) return null;
+  /* a different horizon means a different x-grid and different future dates:
+     that path can only come from the model, so do not fake it here */
+  if (!force && Number(FC.horizon) !== Number(res.horizon)) return null;
   const impacts = forecastImpacts();
   const h = Number(res.horizon) || 20;
   const last = Number((FC.context && FC.context.last_price) || res.last_price);
@@ -4856,6 +4890,7 @@ function forecastSyncDirty() {
   if (kpis) kpis.classList.toggle('fc-stale', dirty && !liveOn);
   forecastChartNote();
   forecastSyncNarrativeNote();
+  forecastSyncNarrativeTable();
   forecastLiveEstimate();
   forecastRenderBreakdown();
   forecastRenderRisk();
@@ -5663,6 +5698,41 @@ function forecastPaint() {
 
 /* ---------- narrative ---------- */
 
+/* the table follows the current dials and the current sentence list, so it can
+   never contradict the chart (a removed sentence used to keep its old row) */
+function fcNarrativeRows() {
+  const res = FC.result || {};
+  const byId = {};
+  (res.scenarios || []).forEach(r => { if (r && r.id != null) byId[r.id] = r; });
+  return FC.scenarios.map(sc => {
+    const row = byId[sc.id] || {};
+    const off = sc.enabled === false;
+    const prob = off ? 0 : _fcProb(sc.probability);
+    const impact = Number(row.impact_pct);
+    const has = Number.isFinite(impact);
+    const weight = has ? prob / 100 * impact : null;
+    const c = has ? (impact > 0.05 ? 'up' : impact < -0.05 ? 'down' : 'mut') : '';
+    const probTxt = off ? 'خارج' : fmt(Math.round(prob)) + '٪';
+    const impTxt = has ? (impact > 0 ? '+' : '') + impact.toFixed(2) + '٪' : '—';
+    const wTxt = has ? (weight > 0 ? '+' : '') + weight.toFixed(2) + '٪' : '—';
+    return '<tr' + (off ? ' class="is-off"' : '') + '><td>' + esc(sc.label) + '</td><td>' + probTxt +
+      '</td><td class="' + c + '">' + impTxt + '</td><td class="' + c + '">' + wTxt +
+      '</td><td class="fc-why">' + esc(row.why || '') + '</td></tr>';
+  }).join('');
+}
+
+/* update only the rows when the dials move, so the model text stays put */
+function forecastSyncNarrativeTable() {
+  const nar = $('forecast-narrative');
+  if (!nar || !FC.result) return;
+  const body = nar.querySelector('table.fc-table tbody');
+  if (!body) return;
+  const rows = fcNarrativeRows();
+  body.innerHTML = rows;
+  const table = body.closest('table');
+  if (table) table.hidden = !rows;
+}
+
 function forecastRenderNarrative(placeholder) {
   const nar = $('forecast-narrative');
   if (!nar) return;
@@ -5671,13 +5741,7 @@ function forecastRenderNarrative(placeholder) {
     nar.innerHTML = '<div class="empty">' + esc(placeholder || 'هنوز پیش بینی اجرا نشده است.') + '</div>';
     return;
   }
-  const rows = (res.scenarios || []).map(s => {
-    const c = s.impact_pct > 0.05 ? 'up' : s.impact_pct < -0.05 ? 'down' : 'mut';
-    return '<tr><td>' + esc(s.label) + '</td><td>' + fmt(Math.round(s.probability)) + '٪</td>' +
-      '<td class="' + c + '">' + (s.impact_pct > 0 ? '+' : '') + s.impact_pct.toFixed(2) + '٪</td>' +
-      '<td class="' + c + '">' + (s.weighted_pct > 0 ? '+' : '') + s.weighted_pct.toFixed(2) + '٪</td>' +
-      '<td class="fc-why">' + esc(s.why || '') + '</td></tr>';
-  }).join('');
+  const rows = fcNarrativeRows();
   nar.innerHTML =
     '<p class="fc-note">' + esc(res.narrative || '') + '</p>' +
     (rows ? '<table class="fc-table"><thead><tr><th>سناریو</th><th>احتمال</th><th>اثر اگر رخ دهد</th><th>سهم وزنی</th><th>دلیل</th></tr></thead><tbody>' +

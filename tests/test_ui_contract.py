@@ -651,3 +651,9 @@ def test_forecast_tab_exposes_chart_sliders_and_custom_scenario():
                   "function forecastSyncCompareUI", "function fcPeerPctAt", "FC_MAX_COMPARE"):
         assert token in js
     assert "fc-peer-line" in _dashboard_css() and "fc-cmp-chip" in _dashboard_css()
+    # a dial move rebuilds the path in the browser, keeping the previous run as a ghost
+    for token in ("function fcLiveModel", "function fcTopLever", "FC_MAX_EXPECTED",
+                  "function forecastSyncNarrativeNote", 'fc-ghost-line', 'fc-ghost-note'):
+        assert token in js
+    assert ".fc-live-pill" in _dashboard_css() and ".fc-ghost-line" in _dashboard_css()
+    assert "forecastRenderKpis();" in js

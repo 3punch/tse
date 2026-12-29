@@ -24,7 +24,7 @@ async function showCodalDetail(item) {
     const d = await get('/api/codal/letter?url=' + encodeURIComponent(item.url || ''));
     $('news-modal-body').innerHTML = d.ok
       ? esc(sentenceCut(d.text)) + (d.truncated ? '\n…ادامه در لینک اصل خبر' : '')
-      : '<div class="err">' + esc(d.error || 'متن اعلامیه در دسترس نیست.') +
+      : '<div class="err">' + esc(d.hint || d.error || 'متن اعلامیه در دسترس نیست.') +
         '</div><p class="note">عنوان و لینک اصل خبر در بالا موجود است.</p>';
   } catch (e) { $('news-modal-body').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
@@ -68,7 +68,7 @@ async function analyzeThisHeadline(btn, after) {
     const d = await postJson('/api/news/impact-analyze', {
       channel: channel, message_id: messageId, force: true,
     });
-    if (!d.ok) throw new Error(d.error || 'تحلیل ممکن نشد');
+    if (!d.ok) throw new Error(d.hint || d.error || 'تحلیل ممکن نشد');
     if (after) await after();
     else await loadGlobalNews();
     const refreshed = [...document.querySelectorAll('.impact-one')].find(
@@ -228,7 +228,7 @@ function renderCodal(d) {
   if (!d.ok) {
     $('codal-list').innerHTML = '';
     $('codal-empty').style.display = '';
-    $('codal-empty').textContent = d.error || 'دریافت اخبار کدال ممکن نشد.';
+    $('codal-empty').textContent = d.hint || d.error || 'دریافت اخبار کدال ممکن نشد.';
     $('codal-msg').textContent = '';
     return;
   }
@@ -308,7 +308,7 @@ async function loadMarketDetails() {
 
 function renderMarketFlow(d) {
   if (!d.ok || !(d.items || []).length) {
-    $('market-flow').innerHTML = '<div class="empty">' + esc(d.error || 'داده ای نیست') + '</div>';
+    $('market-flow').innerHTML = '<div class="empty">' + esc(d.hint || d.error || 'داده ای نیست') + '</div>';
     return;
   }
   const chartHost = $('market-flow-chart');
@@ -338,7 +338,7 @@ function renderMarketFlow(d) {
 
 function renderMarketBook(d) {
   if (!d.ok) {
-    $('market-book').innerHTML = '<div class="empty">' + esc(d.error || 'داده ای نیست') + '</div>';
+    $('market-book').innerHTML = '<div class="empty">' + esc(d.hint || d.error || 'داده ای نیست') + '</div>';
     return;
   }
   const cell = (side, rows) => '<div class="glass"><div class="card-body">' +
@@ -366,7 +366,7 @@ function renderMarketBook(d) {
 
 function renderMarketHolders(d) {
   if (!d.ok || !(d.items || []).length) {
-    $('market-holders').innerHTML = '<div class="empty">' + esc(d.error || 'داده ای نیست') + '</div>';
+    $('market-holders').innerHTML = '<div class="empty">' + esc(d.hint || d.error || 'داده ای نیست') + '</div>';
     return;
   }
   $('market-holders').innerHTML = '<table><thead><tr><th>سهامدار</th><th>درصد</th>' +
@@ -414,7 +414,7 @@ function _lwcLine(host, rows, lines, key) {
 async function loadIndicators(sym) {
   try {
     const d = await get('/api/bourse/indicators?symbol=' + encodeURIComponent(sym) + '&days=90');
-    $('indicators-note').textContent = d.ok ? fa((d.items || []).length) + ' روز' : (d.error || '');
+    $('indicators-note').textContent = d.ok ? fa((d.items || []).length) + ' روز' : (d.hint || d.error || '');
     $('indicators-summary').innerHTML = d.ok ? [
       ['قیمت', fmt2(d.summary.close), ''],
       ['میانگین ۲۰ روزه', fmt2(d.summary.sma20), ''],
@@ -422,7 +422,7 @@ async function loadIndicators(sym) {
       ['MACD', fmt2(d.summary.macd), ''],
     ].map(([l, v, s]) => '<div class="kpi"><div class="l">' + l +
       '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>').join('')
-      : '<div class="err">' + esc(d.error || '') + '</div>';
+      : '<div class="err">' + esc(d.hint || d.error || '') + '</div>';
     _lwcLine($('indicators-chart'), d.items || [], [
       { name: 'قیمت', field: 'close', color: css('--accent', '#6f92f5') },
       { name: 'میانگین ۲۰', field: 'sma20', color: css('--warn', '#b45309') },
@@ -433,7 +433,7 @@ async function loadIndicators(sym) {
 async function loadIndex() {
   try {
     const d = await get('/api/bourse/index?days=120');
-    $('index-note').textContent = d.ok && d.name ? d.name : (d.error || '');
+    $('index-note').textContent = d.ok && d.name ? d.name : (d.hint || d.error || '');
     _lwcLine($('index-chart'), d.items || [], [
       { name: 'شاخص', field: 'close', color: css('--accent-ink', '#a9c0ff') },
     ], 'lwcIndex');
@@ -1108,9 +1108,15 @@ function init() {
   });
   loadProfile();
   loadOverview();
-  // Charts is the first page now: populate the symbol picker and draw it on
-  // first paint, not only after the user clicks the tab.
-  if (S.view === 'charts') loadSymbolsList();
+  // پیشبینی من is the landing page: fill its symbol picker and draw the context
+  // on first paint, not only after a tab click. The forecast module is bundled
+  // after this one and owns `FC`, so the call waits one tick; calling it here
+  // directly throws "Cannot access 'FC' before initialization".
+  if (S.view === 'forecast') {
+    setTimeout(() => { if (S.view === 'forecast') loadForecastView(); }, 0);
+  } else if (S.view === 'charts') {
+    loadSymbolsList();
+  }
 }
 
 init();

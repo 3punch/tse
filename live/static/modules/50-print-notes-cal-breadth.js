@@ -258,8 +258,9 @@ async function notesSave() {
     });
     const d = await res.json();
     if (!res.ok) throw new Error(d.detail || 'خطا در ذخیره');
-    if (msg) msg.textContent = editing ? 'بهروز شد.' : 'ذخیره شد.';
+    /* the form reset clears the message too, so write it afterwards */
     noteClearForm();
+    if (msg) msg.textContent = editing ? 'یادداشت به روز شد.' : 'یادداشت ذخیره شد.';
     await notesLoad();
   } catch (e) {
     if (msg) msg.textContent = e.message;

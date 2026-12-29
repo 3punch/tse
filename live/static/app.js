@@ -60,7 +60,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 const S = {
-  view: 'charts', range: 120, intraday: null, symbols: [], selected: null, detail: null,
+  view: 'forecast', range: 120, intraday: null, symbols: [], selected: null, detail: null,
   overview: null, league: null, sens: null, explain: null,
   lab: { items: null, audit: null }, leagueLog: false, lang: LANG,
 };
@@ -130,6 +130,31 @@ async function get(path) {
 // the ReferenceError in its catch block and showed "خوانده نشد" instead of data.
 const getJSON = get;
 
+/* FastAPI rejects a bad body with detail = [{loc, msg, type}] and some routes
+   answer plain text; both used to reach the screen as "[object Object]" or
+   "undefined". Turn every shape into one readable sentence. */
+function _errorText(data, res, fallback) {
+  const raw = data && (data.detail !== undefined ? data.detail : data.error);
+  if (typeof raw === 'string' && raw.trim()) return raw.trim();
+  if (Array.isArray(raw)) {
+    const parts = raw
+      .map(x => (typeof x === 'string' ? x : (x && (x.msg || x.message)) || ''))
+      .filter(Boolean);
+    if (parts.length) return parts.join(' · ');
+  }
+  if (raw && typeof raw === 'object') {
+    const own = raw.message || raw.msg;
+    if (own) return String(own);
+  }
+  if (data && Array.isArray(data.errors)) {
+    const errs = data.errors.filter(Boolean).join(' · ');
+    if (errs) return errs;
+  }
+  if (res && res.statusText) return res.statusText;
+  if (res && res.status) return 'درخواست انجام نشد (' + res.status + ')';
+  return fallback || 'خطای نامشخص';
+}
+
 async function postJson(path, body) {
   let res;
   try {
@@ -140,8 +165,7 @@ async function postJson(path, body) {
   } catch (e) { throw _netError(e); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const detail = data.detail || (data.errors || []).join(' · ') || res.statusText;
-    throw Object.assign(new Error(String(detail)), { data });
+    throw Object.assign(new Error(_errorText(data, res, 'درخواست انجام نشد')), { data });
   }
   return data;
 }
@@ -1113,7 +1137,7 @@ async function showCodalDetail(item) {
     const d = await get('/api/codal/letter?url=' + encodeURIComponent(item.url || ''));
     $('news-modal-body').innerHTML = d.ok
       ? esc(sentenceCut(d.text)) + (d.truncated ? '\n…ادامه در لینک اصل خبر' : '')
-      : '<div class="err">' + esc(d.error || 'متن اعلامیه در دسترس نیست.') +
+      : '<div class="err">' + esc(d.hint || d.error || 'متن اعلامیه در دسترس نیست.') +
         '</div><p class="note">عنوان و لینک اصل خبر در بالا موجود است.</p>';
   } catch (e) { $('news-modal-body').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
@@ -1157,7 +1181,7 @@ async function analyzeThisHeadline(btn, after) {
     const d = await postJson('/api/news/impact-analyze', {
       channel: channel, message_id: messageId, force: true,
     });
-    if (!d.ok) throw new Error(d.error || 'تحلیل ممکن نشد');
+    if (!d.ok) throw new Error(d.hint || d.error || 'تحلیل ممکن نشد');
     if (after) await after();
     else await loadGlobalNews();
     const refreshed = [...document.querySelectorAll('.impact-one')].find(
@@ -1317,7 +1341,7 @@ function renderCodal(d) {
   if (!d.ok) {
     $('codal-list').innerHTML = '';
     $('codal-empty').style.display = '';
-    $('codal-empty').textContent = d.error || 'دریافت اخبار کدال ممکن نشد.';
+    $('codal-empty').textContent = d.hint || d.error || 'دریافت اخبار کدال ممکن نشد.';
     $('codal-msg').textContent = '';
     return;
   }
@@ -1397,7 +1421,7 @@ async function loadMarketDetails() {
 
 function renderMarketFlow(d) {
   if (!d.ok || !(d.items || []).length) {
-    $('market-flow').innerHTML = '<div class="empty">' + esc(d.error || 'داده ای نیست') + '</div>';
+    $('market-flow').innerHTML = '<div class="empty">' + esc(d.hint || d.error || 'داده ای نیست') + '</div>';
     return;
   }
   const chartHost = $('market-flow-chart');
@@ -1427,7 +1451,7 @@ function renderMarketFlow(d) {
 
 function renderMarketBook(d) {
   if (!d.ok) {
-    $('market-book').innerHTML = '<div class="empty">' + esc(d.error || 'داده ای نیست') + '</div>';
+    $('market-book').innerHTML = '<div class="empty">' + esc(d.hint || d.error || 'داده ای نیست') + '</div>';
     return;
   }
   const cell = (side, rows) => '<div class="glass"><div class="card-body">' +
@@ -1455,7 +1479,7 @@ function renderMarketBook(d) {
 
 function renderMarketHolders(d) {
   if (!d.ok || !(d.items || []).length) {
-    $('market-holders').innerHTML = '<div class="empty">' + esc(d.error || 'داده ای نیست') + '</div>';
+    $('market-holders').innerHTML = '<div class="empty">' + esc(d.hint || d.error || 'داده ای نیست') + '</div>';
     return;
   }
   $('market-holders').innerHTML = '<table><thead><tr><th>سهامدار</th><th>درصد</th>' +
@@ -1503,7 +1527,7 @@ function _lwcLine(host, rows, lines, key) {
 async function loadIndicators(sym) {
   try {
     const d = await get('/api/bourse/indicators?symbol=' + encodeURIComponent(sym) + '&days=90');
-    $('indicators-note').textContent = d.ok ? fa((d.items || []).length) + ' روز' : (d.error || '');
+    $('indicators-note').textContent = d.ok ? fa((d.items || []).length) + ' روز' : (d.hint || d.error || '');
     $('indicators-summary').innerHTML = d.ok ? [
       ['قیمت', fmt2(d.summary.close), ''],
       ['میانگین ۲۰ روزه', fmt2(d.summary.sma20), ''],
@@ -1511,7 +1535,7 @@ async function loadIndicators(sym) {
       ['MACD', fmt2(d.summary.macd), ''],
     ].map(([l, v, s]) => '<div class="kpi"><div class="l">' + l +
       '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>').join('')
-      : '<div class="err">' + esc(d.error || '') + '</div>';
+      : '<div class="err">' + esc(d.hint || d.error || '') + '</div>';
     _lwcLine($('indicators-chart'), d.items || [], [
       { name: 'قیمت', field: 'close', color: css('--accent', '#6f92f5') },
       { name: 'میانگین ۲۰', field: 'sma20', color: css('--warn', '#b45309') },
@@ -1522,7 +1546,7 @@ async function loadIndicators(sym) {
 async function loadIndex() {
   try {
     const d = await get('/api/bourse/index?days=120');
-    $('index-note').textContent = d.ok && d.name ? d.name : (d.error || '');
+    $('index-note').textContent = d.ok && d.name ? d.name : (d.hint || d.error || '');
     _lwcLine($('index-chart'), d.items || [], [
       { name: 'شاخص', field: 'close', color: css('--accent-ink', '#a9c0ff') },
     ], 'lwcIndex');
@@ -2197,9 +2221,15 @@ function init() {
   });
   loadProfile();
   loadOverview();
-  // Charts is the first page now: populate the symbol picker and draw it on
-  // first paint, not only after the user clicks the tab.
-  if (S.view === 'charts') loadSymbolsList();
+  // پیشبینی من is the landing page: fill its symbol picker and draw the context
+  // on first paint, not only after a tab click. The forecast module is bundled
+  // after this one and owns `FC`, so the call waits one tick; calling it here
+  // directly throws "Cannot access 'FC' before initialization".
+  if (S.view === 'forecast') {
+    setTimeout(() => { if (S.view === 'forecast') loadForecastView(); }, 0);
+  } else if (S.view === 'charts') {
+    loadSymbolsList();
+  }
 }
 
 init();
@@ -3732,8 +3762,9 @@ async function notesSave() {
     });
     const d = await res.json();
     if (!res.ok) throw new Error(d.detail || 'خطا در ذخیره');
-    if (msg) msg.textContent = editing ? 'بهروز شد.' : 'ذخیره شد.';
+    /* the form reset clears the message too, so write it afterwards */
     noteClearForm();
+    if (msg) msg.textContent = editing ? 'یادداشت به روز شد.' : 'یادداشت ذخیره شد.';
     await notesLoad();
   } catch (e) {
     if (msg) msg.textContent = e.message;
@@ -4481,12 +4512,30 @@ function fcAnglePoint(p, radius) {
   return { x: 50 + radius * Math.cos(a), y: 50 + radius * Math.sin(a) };
 }
 
+/* the server's own suggestion for this scenario id, if it has one */
+function fcDefaultProb(id) {
+  const rows = (FC.context && FC.context.default_scenarios) || [];
+  const row = rows.find(r => r && String(r.id) === String(id));
+  const v = row ? Number(row.probability) : NaN;
+  return Number.isFinite(v) ? _fcProb(v) : null;
+}
+
 function forecastKnobHtml(s) {
   const p = _fcProb(s.probability);
   const on = s.enabled !== false;
   const dot = fcAnglePoint(p, FC_ARC_R);
   const fill = (FC_ARC_LEN * p / 100).toFixed(2);
   let ticks = '';
+  /* where the server's own suggestion sits, so drifting away from it is visible */
+  const baseP = fcDefaultProb(s.id);
+  let base = '';
+  if (baseP !== null) {
+    const a = fcAnglePoint(baseP, 44.2);
+    const b = fcAnglePoint(baseP, 49.6);
+    base = '<line class="fc-knob-base' + (Math.abs(baseP - p) >= 2 ? '' : ' is-hidden') +
+      '" x1="' + a.x.toFixed(2) + '" y1="' + a.y.toFixed(2) +
+      '" x2="' + b.x.toFixed(2) + '" y2="' + b.y.toFixed(2) + '"/>';
+  }
   for (let i = 0; i <= 4; i += 1) {
     const a = fcAnglePoint(i * 25, 46.5);
     const b = fcAnglePoint(i * 25, 48.6);
@@ -4503,7 +4552,7 @@ function forecastKnobHtml(s) {
       '<circle class="fc-knob-fill" cx="50" cy="50" r="' + FC_ARC_R + '"' +
         ' stroke-dasharray="' + fill + ' ' + FC_ARC_C.toFixed(2) + '"' +
         ' transform="rotate(' + FC_ARC_START + ' 50 50)"/>' +
-      ticks +
+      ticks + base +
       '<circle class="fc-knob-dot" cx="' + dot.x.toFixed(2) + '" cy="' + dot.y.toFixed(2) + '" r="4.6"/>' +
     '</svg>' +
     '<div class="fc-knob-read"><b id="fc-val-' + esc(s.id) + '">' + fmt(p) + '</b><i>٪ احتمال</i></div>' +
@@ -4585,6 +4634,11 @@ function forecastSyncScenario(id) {
     }
     const read = knob.querySelector('.fc-knob-read b');
     if (read) read.textContent = fmt(p);
+    const mark = knob.querySelector('.fc-knob-base');
+    if (mark) {
+      const baseP = fcDefaultProb(id);
+      mark.classList.toggle('is-hidden', baseP === null || Math.abs(baseP - p) < 2);
+    }
   }
   const sw = card.querySelector('.fc-on');
   if (sw) sw.checked = on;
@@ -4609,8 +4663,19 @@ function forecastSyncScenarioStats(id) {
   const weighted = _fcProb(sc.probability) / 100 * impact;
   const ic = impact > 0.05 ? 'up' : impact < -0.05 ? 'down' : '';
   const wc = weighted > 0.05 ? 'up' : weighted < -0.05 ? 'down' : '';
+  const baseP = fcDefaultProb(id);
+  const now = _fcProb(sc.probability);
+  let gap = '';
+  if (baseP !== null) {
+    const d = Math.round(now - baseP);
+    gap = d === 0
+      ? '<span class="fc-sc-gap">همان پیشنهاد ' + fmt(baseP) + '٪</span>'
+      : '<span class="fc-sc-gap far">پیشنهاد ' + fmt(baseP) + '٪ · ' + (d > 0 ? '+' : '−') +
+        fmt(Math.abs(d)) + '</span>';
+  }
   host.innerHTML = '<span>اثر <b class="' + ic + '">' + (impact > 0 ? '+' : '') + impact.toFixed(1) +
-    '٪</b></span><span>سهم <b class="' + wc + '">' + (weighted > 0 ? '+' : '') + weighted.toFixed(2) + '٪</b></span>';
+    '٪</b></span><span>سهم <b class="' + wc + '">' + (weighted > 0 ? '+' : '') + weighted.toFixed(2) +
+    '٪</b></span>' + gap;
 }
 
 function forecastSetProb(id, value) {
@@ -4623,7 +4688,7 @@ function forecastSetProb(id, value) {
   }
   sc.probability = next;
   forecastSyncScenario(id);
-  forecastTouch('پیچ ها عوض شد؛ برای مسیر تازه «اجرای پیش بینی» را بزن.');
+  forecastTouch('اول یک بار «اجرای پیش بینی» را بزن؛ بعد از آن هر چرخش پیچ مسیر را همان لحظه عوض می کند.');
 }
 
 function forecastToggleScenario(id, on) {
@@ -4660,6 +4725,87 @@ function forecastImpacts() {
   return map;
 }
 
+const FC_MAX_EXPECTED = 25;
+const fcR2 = v => Math.round(v * 100) / 100;
+
+/* A mirror of the server's parse_model_output path. Once the model has given us
+   the per-scenario impacts, the expected return is just a weighted sum, so a dial
+   move can redraw the whole projection without another LLM call. `force` skips the
+   "dials still match the last run" shortcut and exists for the tests. */
+function fcLiveModel(force) {
+  const res = FC.result;
+  if (!res) return null;
+  if (!force && (!FC.runSig || forecastSignature() === FC.runSig)) return null;
+  /* a different horizon means a different x-grid and different future dates:
+     that path can only come from the model, so do not fake it here */
+  if (!force && Number(FC.horizon) !== Number(res.horizon)) return null;
+  const impacts = forecastImpacts();
+  const h = Number(res.horizon) || 20;
+  const last = Number((FC.context && FC.context.last_price) || res.last_price);
+  if (!Number.isFinite(last) || last <= 0) return null;
+  const hist = (Array.isArray(res.history) && res.history.length)
+    ? res.history : ((FC.context && FC.context.history) || []);
+  const vol = fcVolDaily(hist);
+  const rows = Array.isArray(res.projection) ? res.projection : [];
+  const parts = {};
+  let total = Number(res.base_drift_pct) || 0;
+  let missing = 0;
+  FC.scenarios.forEach(s => {
+    if (s.enabled === false) return;
+    const imp = impacts[s.id];
+    if (imp === undefined) { missing += 1; return; }
+    const w = fcR2(_fcProb(s.probability) / 100 * imp);
+    parts[s.id] = w;
+    total += w;
+  });
+  const expected = fcR2(Math.max(-FC_MAX_EXPECTED, Math.min(FC_MAX_EXPECTED, total)));
+  const projection = [];
+  for (let t = 1; t <= h; t += 1) {
+    const pctT = expected * t / h;
+    const priceT = last * (1 + pctT / 100);
+    const band = FC_Z80 * vol * Math.sqrt(t) * 100;
+    projection.push({
+      session: t,
+      date: rows[t - 1] ? rows[t - 1].date : null,
+      expected_pct: fcR2(pctT),
+      expected: fcR2(priceT),
+      low: fcR2(priceT * (1 - band / 100)),
+      high: fcR2(priceT * (1 + band / 100)),
+    });
+  }
+  return {
+    expected, projection, parts, missing, horizon: h, last,
+    base: fcR2(Number(res.base_drift_pct) || 0),
+    clamped: expected !== fcR2(total),
+    model: fcR2(Number(res.expected_pct) || 0),
+  };
+}
+
+/* the dial with the biggest say in the answer — the one a beginner should try first */
+function fcTopLever(impacts) {
+  const list = FC.scenarios
+    .filter(s => s.enabled !== false && impacts[s.id] !== undefined)
+    .map(s => ({ label: s.label, impact: impacts[s.id], weight: _fcProb(s.probability) / 100 * impacts[s.id] }));
+  if (!list.length) return null;
+  list.sort((a, b) => Math.abs(b.impact) - Math.abs(a.impact));
+  return list[0];
+}
+
+/* the model text belongs to the last run, so say so while the dials are ahead of it */
+function forecastSyncNarrativeNote() {
+  const nar = $('forecast-narrative');
+  if (!nar) return;
+  const dirty = !!FC.result && !!FC.runSig && FC.runSig !== forecastSignature();
+  const chip = nar.querySelector('.fc-note-stale');
+  if (!dirty) { if (chip) chip.remove(); return; }
+  if (chip) return;
+  const el = document.createElement('p');
+  el.className = 'fc-note fc-note-stale';
+  el.textContent = 'این روایت برای اجرای قبلی است و با پیچ های تازه به روز نشده؛ ' +
+    'نمودار و عدد های بالا زنده اند. برای متن تازه «اجرای پیش بینی» را بزن.';
+  nar.insertBefore(el, nar.firstChild);
+}
+
 function forecastLiveEstimate() {
   const host = $('forecast-live');
   if (!host) return;
@@ -4672,24 +4818,30 @@ function forecastLiveEstimate() {
       ' · عدد هر پیچ یعنی «چقدر باور داری این جمله رخ بدهد»؛ جمعشان لازم نیست ۱۰۰ باشد.</span>';
     return;
   }
-  const impacts = forecastImpacts();
-  let total = Number(FC.result.base_drift_pct) || 0;
-  let known = 0;
-  active.forEach(s => {
-    if (impacts[s.id] === undefined) return;
-    known += 1;
-    total += _fcProb(s.probability) / 100 * impacts[s.id];
-  });
-  total = Math.max(-25, Math.min(25, total));
-  const cls = total > 0.05 ? 'up' : total < -0.05 ? 'down' : 'mut';
-  const sign = total > 0 ? '+' : '';
-  const missing = active.length - known;
-  host.innerHTML = '<span>برآورد زنده</span>' +
-    '<span class="fc-live-sum ' + cls + '">' + sign + total.toFixed(2) + '٪</span>' +
-    '<span>در ' + fmt(FC.horizon) + ' جلسه</span>' +
-    '<span class="fc-live-hint">' + head +
-    (missing > 0 ? ' · ' + fmt(missing) + ' جمله بدون برآورد (در اجرای قبلی نبود)' : '') +
-    ' · خطی از اثر های اجرای قبلی؛ عدد نهایی مدل بعد از اجرا می آید.</span>';
+  const live = FC.live;
+  const exp = live ? live.expected : (Number(FC.result.expected_pct) || 0);
+  const last = live ? live.last : Number((FC.context && FC.context.last_price) || 0);
+  const target = Number.isFinite(last) && last > 0 ? Math.round(last * (1 + exp / 100)) : null;
+  const cls = exp > 0.05 ? 'up' : exp < -0.05 ? 'down' : 'mut';
+  const sign = exp > 0 ? '+' : '';
+  const horizon = live ? live.horizon : Number(FC.result.horizon) || 20;
+  const lever = fcTopLever(forecastImpacts());
+  const per10 = lever ? Math.abs(lever.impact) / 10 : 0;
+  const leverTxt = lever
+    ? ' · مهم ترین پیچ «' + esc(lever.label) + '» است: هر ۱۰ واحد احتمال حدود ' +
+      fmt(per10.toFixed(1)) + '٪ ' + (lever.impact < 0 ? 'نزول' : 'رشد') + ' جابه جا می کند.'
+    : '';
+  const missingTxt = (live && live.missing)
+    ? ' · ' + fmt(live.missing) + ' جمله تازه هنوز اثر ندارد؛ یک بار دیگر اجرا کن.' : '';
+  const horizonTxt = Number(FC.horizon) !== horizon
+    ? ' · افق تازه (' + fmt(FC.horizon) + ' جلسه) بعد از اجرا اعمال می شود.'
+    : '';
+  host.innerHTML = '<span class="fc-live-pill' + (live ? ' on' : '') + '">' +
+    (live ? 'پیش بینی زنده' : 'نتیجه مدل') + '</span>' +
+    '<span class="fc-live-sum ' + cls + '">' + sign + exp.toFixed(2) + '٪</span>' +
+    '<span>یعنی حدود <b>' + (target === null ? '—' : fmt(target)) + '</b> ریال در ' +
+    fmt(horizon) + ' جلسه</span>' +
+    '<span class="fc-live-hint">' + head + leverTxt + horizonTxt + missingTxt + '</span>';
 }
 
 /* ---------- dirty state ---------- */
@@ -4709,21 +4861,36 @@ function forecastChartNote() {
     return;
   }
   const dirty = !!FC.runSig && FC.runSig !== forecastSignature();
+  const rows = (FC.result.projection || []);
+  const ghost = !!(FC.live && rows.length);
+  const prevTarget = rows.length ? Number(rows[rows.length - 1].expected) : NaN;
   note.innerHTML = 'افق ' + fmt(FC.result.horizon) + ' جلسه · از ' + esc(FC.result.as_of || '') +
-    (dirty ? '<span class="fc-stale-note">تنظیمات عوض شد</span>' : '');
+    (ghost ? '<span class="fc-ghost-note">خط محو = اجرای قبلی' +
+        (Number.isFinite(prevTarget) ? ' · ' + fmt(Math.round(prevTarget)) + ' ریال' : '') +
+        '</span>'
+      : (dirty ? '<span class="fc-stale-note">تنظیمات عوض شد</span>' : ''));
 }
 
 function forecastSyncDirty() {
   const dirty = !!FC.result && !!FC.runSig && FC.runSig !== forecastSignature();
+  /* dials moved but the impacts from the last run are still valid, so the whole
+     projection is rebuilt here instead of blanking the page */
+  FC.live = fcLiveModel();
+  const liveOn = !!FC.live;
   const btn = $('forecast-run');
   if (btn) btn.classList.toggle('needs-run', dirty);
   const chart = $('forecast-chart');
-  if (chart) chart.classList.toggle('fc-stale', dirty);
+  if (chart) {
+    chart.classList.toggle('fc-stale', dirty && !liveOn);
+    chart.classList.toggle('fc-live', liveOn);
+  }
   const sum = $('forecast-summary');
-  if (sum) sum.classList.toggle('fc-stale', dirty);
+  if (sum) sum.classList.toggle('fc-stale', dirty && !liveOn);
   const kpis = $('forecast-kpis');
-  if (kpis) kpis.classList.toggle('fc-stale', dirty);
+  if (kpis) kpis.classList.toggle('fc-stale', dirty && !liveOn);
   forecastChartNote();
+  forecastSyncNarrativeNote();
+  forecastSyncNarrativeTable();
   forecastLiveEstimate();
   forecastRenderBreakdown();
   forecastRenderRisk();
@@ -4801,7 +4968,12 @@ function fcGeom() {
     ? p => (Number(p) / baseClose - 1) * 100
     : p => Number(p);
 
-  const proj = (FC.tools.proj && FC.result && Array.isArray(FC.result.projection)) ? FC.result.projection : [];
+  /* the live rebuild wins while the dials differ from the last run; the run's own
+     path stays as a faint ghost so "before and after" is visible at once */
+  const live = (FC.live && Array.isArray(FC.live.projection) && FC.live.projection.length) ? FC.live : null;
+  const serverProj = (FC.result && Array.isArray(FC.result.projection)) ? FC.result.projection : [];
+  const proj = FC.tools.proj ? (live ? live.projection : serverProj) : [];
+  const ghostSrc = (live && serverProj.length) ? serverProj : [];
   const pin = (FC.pinned && Array.isArray(FC.pinned.projection) && FC.tools.proj) ? FC.pinned.projection : [];
   const hasProj = proj.length > 0 || pin.length > 0;
   const histEndX = hasProj ? L + innerW * 0.62 : L + innerW;
@@ -4875,6 +5047,7 @@ function fcGeom() {
   series.forEach(sr => sr.values.forEach(v => { if (Number.isFinite(v)) vals.push(v); }));
   proj.forEach(p => { const v = toAxis(p.expected); if (Number.isFinite(v)) vals.push(v); });
   pin.forEach(p => { const v = toAxis(p.expected); if (Number.isFinite(v)) vals.push(v); });
+  ghostSrc.forEach(p => { const v = toAxis(Number(p.expected)); if (Number.isFinite(v)) vals.push(v); });
   bands.p80.forEach(b => vals.push(b.lo, b.hi));
   bands.p50.forEach(b => vals.push(b.lo, b.hi));
   if (!compareOn && Number.isFinite(lastClose)) vals.push(lastClose);
@@ -4899,12 +5072,15 @@ function fcGeom() {
   }));
   const pinPts = pin.map((p, i) => ({ x: projX(i, pin.length), y: y(toAxis(p.expected)) }));
   const peerPts = series.slice(1).map(sr => sr.pts.map(p => ({ x: p.x, y: y(p.value) })));
+  const ghostPts = ghostSrc.map((p, i) => ({ x: projX(i, ghostSrc.length), value: toAxis(Number(p.expected)) }))
+    .map(q => ({ x: q.x, y: y(q.value) }))
+    .filter(q => Number.isFinite(q.y));
 
   return {
     W, H, L, R, T, B, innerW, innerH, hist, proj, pin, lastClose, baseClose, vol,
     pct: price => (Number.isFinite(lastClose) && lastClose ? (Number(price) / lastClose - 1) * 100 : 0),
     compareOn, series, peerPts, histEndX, lo, hi, y, hx, projX, toAxis,
-    histPts, projPts, pinPts, bands,
+    histPts, projPts, pinPts, ghostPts, bands, live,
     pool: histPts.concat(projPts),
   };
 }
@@ -5038,6 +5214,13 @@ function forecastChartHtml() {
   if (g.pinPts.length) {
     pinLine = '<path class="fc-pin-line" d="' + fcCurve([lastH].concat(g.pinPts), smooth) + '"/>';
   }
+  let ghostLine = '';
+  if (g.ghostPts && g.ghostPts.length) {
+    const ge = g.ghostPts[g.ghostPts.length - 1];
+    ghostLine = '<path class="fc-ghost-line" d="' + fcCurve([lastH].concat(g.ghostPts), smooth) + '"/>' +
+      '<text class="fc-ghost-tag" x="' + (ge.x - 8).toFixed(1) + '" y="' +
+        (ge.y + 13).toFixed(1) + '" text-anchor="end">قبلی</text>';
+  }
 
   /* reference level: last close in price mode, the 0% base in compare mode */
   let lastMark = '';
@@ -5094,7 +5277,7 @@ function forecastChartHtml() {
     '<path d="' + areaD + '" fill="url(#fc-area-grad)"/>' +
     fan + peers +
     '<path class="fc-hist-line" d="' + histPath + '"/>' +
-    pinLine + projLine + endMark +
+    pinLine + ghostLine + projLine + endMark +
     marks + cross + '</svg>' + tip;
 }
 
@@ -5381,16 +5564,18 @@ function forecastRenderKpis() {
     items.push({ l: 'جمع احتمال', v: fmt(sum) + '٪', s: 'بار ریسک فرض های تو' });
     items.push({ l: 'وضعیت', v: 'منتظر اجرا', s: 'عدد مدل بعد از اجرا' });
   } else {
-    const exp = Number(res.expected_pct) || 0;
+    const live = FC.live;
+    const exp = live ? live.expected : (Number(res.expected_pct) || 0);
     const cls = exp > 0.05 ? 'up' : exp < -0.05 ? 'down' : '';
-    const last = ctx ? Number(ctx.last_price) : NaN;
+    const last = live ? live.last : (ctx ? Number(ctx.last_price) : NaN);
     const target = Number.isFinite(last) ? last * (1 + exp / 100) : NaN;
-    const tail = (res.projection || [])[(res.projection || []).length - 1] || {};
+    const rows = live ? live.projection : (res.projection || []);
+    const tail = rows[rows.length - 1] || {};
     const conf = { low: 'کم', medium: 'متوسط', high: 'زیاد' }[res.confidence] || 'کم';
     items.push({
       l: 'تغییر مورد انتظار', cls,
       v: (exp > 0 ? '+' : '') + exp.toFixed(2) + '٪',
-      s: 'در ' + fmt(res.horizon) + ' جلسه',
+      s: 'در ' + fmt(res.horizon) + ' جلسه' + (live ? ' · زنده' : ''),
     });
     items.push({ l: 'قیمت هدف', v: Number.isFinite(target) ? fmt(Math.round(target)) : '—', s: 'ریال' });
     items.push({
@@ -5411,13 +5596,18 @@ function forecastRenderSummary() {
   if (!sum) return;
   const res = FC.result;
   if (!res) { sum.innerHTML = ''; return; }
-  const exp = Number(res.expected_pct) || 0;
+  const live = FC.live;
+  const exp = live ? live.expected : (Number(res.expected_pct) || 0);
   const cls = exp > 0.05 ? 'up' : exp < -0.05 ? 'down' : 'mut';
   const conf = { low: 'کم', medium: 'متوسط', high: 'زیاد' }[res.confidence] || 'کم';
+  const drift = live ? live.base : Number(res.base_drift_pct || 0);
   sum.innerHTML = '<div><span class="fc-big ' + cls + '">' + (exp > 0 ? '+' : '') + exp.toFixed(2) +
-    '٪</span> تغییر مورد انتظار در ' + fmt(res.horizon) + ' جلسه</div>' +
-    '<div class="note">روند پایه مدل: ' + (res.base_drift_pct > 0 ? '+' : '') +
-    Number(res.base_drift_pct || 0).toFixed(2) + '٪ · اطمینان: ' + conf +
+    '٪</span> تغییر مورد انتظار در ' + fmt(res.horizon) + ' جلسه' +
+    (live ? '<span class="fc-live-pill on">زنده</span>' : '') + '</div>' +
+    '<div class="note">' + (live
+      ? 'این عدد با پیچ های همین حالا حساب شده؛ اثر هر جمله از اجرای مدل آمده.'
+      : 'نتیجه اجرای مدل.') +
+    ' روند پایه: ' + (drift > 0 ? '+' : '') + drift.toFixed(2) + '٪ · اطمینان: ' + conf +
     ' · مدل: ' + esc(res.model || '') + '</div>';
 }
 
@@ -5495,6 +5685,9 @@ function forecastRenderRisk() {
 }
 
 function forecastPaint() {
+  /* resolve the live rebuild first: everything below draws from it, and a fresh
+     run has to drop the ghost in the same frame it clears the flag */
+  FC.live = fcLiveModel();
   forecastRenderKpis();
   forecastRenderChart();
   forecastRenderSummary();
@@ -5505,6 +5698,41 @@ function forecastPaint() {
 
 /* ---------- narrative ---------- */
 
+/* the table follows the current dials and the current sentence list, so it can
+   never contradict the chart (a removed sentence used to keep its old row) */
+function fcNarrativeRows() {
+  const res = FC.result || {};
+  const byId = {};
+  (res.scenarios || []).forEach(r => { if (r && r.id != null) byId[r.id] = r; });
+  return FC.scenarios.map(sc => {
+    const row = byId[sc.id] || {};
+    const off = sc.enabled === false;
+    const prob = off ? 0 : _fcProb(sc.probability);
+    const impact = Number(row.impact_pct);
+    const has = Number.isFinite(impact);
+    const weight = has ? prob / 100 * impact : null;
+    const c = has ? (impact > 0.05 ? 'up' : impact < -0.05 ? 'down' : 'mut') : '';
+    const probTxt = off ? 'خارج' : fmt(Math.round(prob)) + '٪';
+    const impTxt = has ? (impact > 0 ? '+' : '') + impact.toFixed(2) + '٪' : '—';
+    const wTxt = has ? (weight > 0 ? '+' : '') + weight.toFixed(2) + '٪' : '—';
+    return '<tr' + (off ? ' class="is-off"' : '') + '><td>' + esc(sc.label) + '</td><td>' + probTxt +
+      '</td><td class="' + c + '">' + impTxt + '</td><td class="' + c + '">' + wTxt +
+      '</td><td class="fc-why">' + esc(row.why || '') + '</td></tr>';
+  }).join('');
+}
+
+/* update only the rows when the dials move, so the model text stays put */
+function forecastSyncNarrativeTable() {
+  const nar = $('forecast-narrative');
+  if (!nar || !FC.result) return;
+  const body = nar.querySelector('table.fc-table tbody');
+  if (!body) return;
+  const rows = fcNarrativeRows();
+  body.innerHTML = rows;
+  const table = body.closest('table');
+  if (table) table.hidden = !rows;
+}
+
 function forecastRenderNarrative(placeholder) {
   const nar = $('forecast-narrative');
   if (!nar) return;
@@ -5513,13 +5741,7 @@ function forecastRenderNarrative(placeholder) {
     nar.innerHTML = '<div class="empty">' + esc(placeholder || 'هنوز پیش بینی اجرا نشده است.') + '</div>';
     return;
   }
-  const rows = (res.scenarios || []).map(s => {
-    const c = s.impact_pct > 0.05 ? 'up' : s.impact_pct < -0.05 ? 'down' : 'mut';
-    return '<tr><td>' + esc(s.label) + '</td><td>' + fmt(Math.round(s.probability)) + '٪</td>' +
-      '<td class="' + c + '">' + (s.impact_pct > 0 ? '+' : '') + s.impact_pct.toFixed(2) + '٪</td>' +
-      '<td class="' + c + '">' + (s.weighted_pct > 0 ? '+' : '') + s.weighted_pct.toFixed(2) + '٪</td>' +
-      '<td class="fc-why">' + esc(s.why || '') + '</td></tr>';
-  }).join('');
+  const rows = fcNarrativeRows();
   nar.innerHTML =
     '<p class="fc-note">' + esc(res.narrative || '') + '</p>' +
     (rows ? '<table class="fc-table"><thead><tr><th>سناریو</th><th>احتمال</th><th>اثر اگر رخ دهد</th><th>سهم وزنی</th><th>دلیل</th></tr></thead><tbody>' +
@@ -5549,12 +5771,15 @@ function forecastInvalidate(message, opts) {
   if (FC.timer) { clearInterval(FC.timer); FC.timer = null; FC.token += 1; }
   if (keepResult) {
     forecastSyncDirty();
+    forecastRenderChart();
+    forecastRenderKpis();
+    forecastRenderSummary();
   } else {
     FC.result = null;
     FC.runSig = '';
     forecastFinishButton('اجرای پیش بینی');
     forecastRenderNarrative(message ||
-      'پیچ ها عوض شد؛ برای دیدن مسیر تازه دوباره «اجرای پیش بینی» را بزن.');
+      'برای دیدن مسیر، یک بار «اجرای پیش بینی» را بزن.');
     forecastPaint();
   }
   forecastSetStatus(keepResult ? 'تنظیمات عوض شد' : 'منتظر اجرا');
@@ -5691,8 +5916,7 @@ function forecastApplyPreset(name) {
   }
   forecastPresetActive(name);
   forecastRenderScenarios();
-  forecastTouch('پریست اعمال شد؛ برای دیدن مسیر تازه «اجرای پیش بینی» را بزن.',
-    { keepResult: true });
+  forecastTouch('پریست اعمال شد؛ مسیر پایین همان لحظه به روز شد.', { keepResult: true });
 }
 
 function forecastRenderChips() {
@@ -5815,7 +6039,7 @@ if ($('forecast-horizon')) $('forecast-horizon').addEventListener('change', () =
   FC.pinned = null;
   forecastSyncHorizonSeg();
   forecastSave();
-  forecastInvalidate('افق عوض شد؛ برای دیدن مسیر تازه دوباره «اجرای پیش بینی» را بزن.');
+  forecastInvalidate('افق عوض شد؛ طول مسیر تازه با اجرای بعدی می آید.');
 });
 
 if ($('forecast-horizon-seg')) {
@@ -5995,7 +6219,7 @@ if ($('forecast-scenarios')) {
     if (del) {
       FC.scenarios = FC.scenarios.filter(s => s.id !== del.dataset.del);
       forecastRenderScenarios();
-      forecastTouch('جمله حذف شد؛ برای دیدن مسیر تازه دوباره اجرا کن.', { keepResult: false });
+      forecastTouch('جمله حذف شد؛ سهمش از مسیر برداشته شد.', { keepResult: true });
       return;
     }
     const quick = target.closest('.fc-quick button[data-q]');

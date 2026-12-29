@@ -183,3 +183,6 @@ runtime_config/tts_cache/
 
 # Generated Kaggle backlog payload from live DB
 kaggle_job/dataset/backlog.json
+
+kaggle_output/
+kaggle_output_kimi/

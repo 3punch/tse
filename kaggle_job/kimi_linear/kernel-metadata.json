@@ -1,0 +1,18 @@
+{
+  "id": "threepunch/tse-kimi-linear-48b-a3b-gpu",
+  "title": "TSE Kimi Linear 48B A3B GPU",
+  "code_file": "kimi_linear_gpu.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": [
+    "threepunch/tse-news-eval"
+  ],
+  "keywords": [
+    "persian",
+    "finance"
+  ]
+}

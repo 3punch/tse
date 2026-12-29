@@ -24,8 +24,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 JOB = ROOT / "kaggle_job"
+KIMI_JOB = JOB / "kimi_linear"
 DATASET_SLUG = "tse-news-eval"
 KERNEL_SLUG = "tse-news-impact-larger-model-gpu-evaluation"
+KIMI_KERNEL_SLUG = "tse-kimi-linear-48b-a3b-on-dual-t4"
 DB_PATH = ROOT / "runtime_db" / "paper.db"
 KAGGLE = [sys.executable, "-m", "kaggle"]
 FORECAST_SYMBOLS = ("فولاد", "فملی", "خودرو", "وبملت", "فارس",
@@ -106,9 +108,26 @@ def build_forecast_cases(limit: int) -> list[dict]:
     return cases
 
 
+def patch_kimi_notebook(mode: str, limit: int, quant: str = "Q4_K_M") -> None:
+    import re
+
+    nb_path = KIMI_JOB / "kimi_linear_gpu.ipynb"
+    nb = json.loads(nb_path.read_text(encoding="utf-8"))
+    src = "".join(nb["cells"][1]["source"])
+    src = re.sub(r"^MODE = .*$", f"MODE = '{mode}'", src, count=1, flags=re.M)
+    src = re.sub(r"^QUANT = .*$", f"QUANT = '{quant}'", src, count=1, flags=re.M)
+    src = re.sub(r"^LIMIT = .*$", f"LIMIT = {int(limit)}", src, count=1, flags=re.M)
+    nb["cells"][1]["source"] = src.splitlines(keepends=True)
+    nb_path.write_text(json.dumps(nb, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
 def prepare_metadata(user: str, mode: str, model: str, limit: int,
-                     forecast_limit: int = 8) -> None:
-    patch_notebook(mode, model, limit)
+                     forecast_limit: int = 8, kernel: str = "main",
+                     quant: str = "Q4_K_M") -> None:
+    if kernel == "kimi":
+        patch_kimi_notebook(mode, limit, quant)
+    else:
+        patch_notebook(mode, model, limit)
     dmeta = JOB / "dataset" / "dataset-metadata.json"
     kmeta = JOB / "kernel-metadata.json"
     ds = json.loads(dmeta.read_text(encoding="utf-8"))
@@ -276,6 +295,9 @@ def main() -> None:
                     help="max news headlines to process (0 = all)")
     ap.add_argument("--forecast-limit", type=int, default=8,
                     help="number of symbols for forecast cases")
+    ap.add_argument("--kernel", choices=("main", "kimi"), default="main",
+                    help="main = qwen3:14b, kimi = Kimi-Linear-48B-A3B on dual T4")
+    ap.add_argument("--quant", default="Q4_K_M", help="Kimi GGUF quantization")
     ap.add_argument("--dataset-exists", action="store_true")
     ap.add_argument("--import", dest="do_import", action="store_true",
                     help="import results into local news_impact / kaggle_forecast")
@@ -285,17 +307,20 @@ def main() -> None:
     args = ap.parse_args()
 
     user = username()
-    prepare_metadata(user, args.mode, args.model, args.limit, args.forecast_limit)
-    print(f"Kaggle user: {user}, mode: {args.mode}, model: {args.model}")
+    prepare_metadata(user, args.mode, args.model, args.limit, args.forecast_limit,
+                     args.kernel, args.quant)
+    print(f"Kaggle user: {user}, kernel: {args.kernel}, mode: {args.mode}, model: {args.model}")
     if args.dry_run:
         return
-    push_dataset(user, exist_ok=args.dataset_exists)
-    run(["kernels", "push", "-p", str(JOB), "--accelerator", "NvidiaTeslaT4"])
-    slug = f"{user}/{KERNEL_SLUG}"
+    push_dataset(user, exist_ok=args.dataset_exists or args.kernel == "kimi")
+    job_dir = KIMI_JOB if args.kernel == "kimi" else JOB
+    slug_name = KIMI_KERNEL_SLUG if args.kernel == "kimi" else KERNEL_SLUG
+    run(["kernels", "push", "-p", str(job_dir), "--accelerator", "NvidiaTeslaT4"])
+    slug = f"{user}/{slug_name}"
     print(f"Pushed {slug}")
     if args.poll:
         poll_kernel(slug)
-        out = ROOT / "kaggle_output"
+        out = ROOT / ("kaggle_output_kimi" if args.kernel == "kimi" else "kaggle_output")
         out.mkdir(exist_ok=True)
         run(["kernels", "output", slug, "-p", str(out)])
         print("Outputs in", out)

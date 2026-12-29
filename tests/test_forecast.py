@@ -142,3 +142,57 @@ def test_forecast_job_lifecycle_with_fake_model(monkeypatch):
     assert len(res["projection"]) == 5
     assert res["narrative"] == "روایت آزمایشی"
     assert c.get("/api/forecast/analyze/does-not-exist").status_code == 404
+
+
+def test_kaggle_forecast_cache_used_when_fresh_and_skipped_when_stale(monkeypatch, tmp_path):
+    import sqlite3
+
+    db_file = tmp_path / "kaggle_cache.db"
+    con = sqlite3.connect(db_file)
+    con.execute("CREATE TABLE kaggle_forecast ("
+                "key TEXT PRIMARY KEY, model TEXT, symbol TEXT, horizon INTEGER,"
+                " as_of TEXT, last_price REAL, raw TEXT)")
+    ctx = {
+        "symbol": "فولاد", "name": "فولاد مبارکه اصفهان", "sector": "فلزات اساسی",
+        "as_of": "2026-12-29", "last_price": 6680.0,
+        "history": [{"date": "2026-12-29", "close": 6680.0}],
+        "stats": {}, "_vol20": 0.03,
+    }
+    payload = {"symbol": "فولاد", "horizon": 20, "scenarios": _scenarios()}
+    req = FC.validate_request(payload)
+    raw = json.dumps({
+        "base_drift_pct": 2.0,
+        "scenarios": [{"id": s["id"], "impact_pct": 4.0, "why": "کگل"} for s in req["scenarios"]],
+        "narrative": "روایت مدل قدرتمند", "invalidation": "تغییر دلار",
+        "confidence": "high",
+    }, ensure_ascii=False)
+    con.execute("INSERT INTO kaggle_forecast VALUES (?,?,?,?,?,?,?)",
+                (FC.request_key(req), "qwen3:14b", "فولاد", 20,
+                 ctx["as_of"], ctx["last_price"], raw))
+    con.commit()
+    con.close()
+
+    from live import db
+
+    monkeypatch.setattr(db, "connect", lambda: sqlite3.connect(db_file))
+    monkeypatch.setattr(FC, "symbol_context", lambda symbol: ctx)
+    monkeypatch.setattr(FC, "call_ollama", lambda messages: pytest.fail("local LLM should not run"))
+
+    out = FC.run_forecast(payload)
+    assert out["source"] == "kaggle"
+    assert out["model"] == "kaggle/qwen3:14b"
+    assert out["narrative"] == "روایت مدل قدرتمند"
+
+    # A cached answer from a different price/date must never be served.
+    con = sqlite3.connect(db_file)
+    con.execute("UPDATE kaggle_forecast SET last_price = 1.0")
+    con.commit()
+    con.close()
+    local_raw = json.dumps({
+        "base_drift_pct": 0, "scenarios": [], "narrative": "محلی",
+        "invalidation": "x", "confidence": "low",
+    }, ensure_ascii=False)
+    monkeypatch.setattr(FC, "call_ollama", lambda messages: local_raw)
+    out2 = FC.run_forecast(payload)
+    assert out2["source"] == "local"
+    assert out2["model"] == FC.OLLAMA_MODEL

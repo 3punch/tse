@@ -12,6 +12,12 @@
     },
     {
       "name": "config.json"
+    },
+    {
+      "name": "forecast_cases.json"
+    },
+    {
+      "name": "backlog.json"
     }
   ]
 }

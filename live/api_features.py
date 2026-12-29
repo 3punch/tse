@@ -379,6 +379,7 @@ def api_forecast_context(symbol: str | None = None):
         "default_scenarios": FC.default_scenarios(),
         "max_scenarios": FC.MAX_SCENARIOS,
         "model": FC.OLLAMA_MODEL,
+        "kaggle_model": FC.kaggle_default_model(sym, ctx),
         "notice": FC.NOTICE,
     })
 

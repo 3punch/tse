@@ -86,6 +86,60 @@ def default_scenarios() -> list[dict[str, Any]]:
     return [dict(s, custom=False) for s in DEFAULT_SCENARIOS]
 
 
+def request_key(req: dict[str, Any]) -> str:
+    """Stable key for a scenario request, shared with the Kaggle GPU batch."""
+    import hashlib
+
+    canonical = json.dumps({
+        "symbol": req["symbol"],
+        "horizon": req["horizon"],
+        "scenarios": [
+            {"id": s["id"], "label": s["label"], "probability": s["probability"]}
+            for s in req["scenarios"]
+        ],
+    }, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:24]
+
+
+def _kaggle_cached(req: dict[str, Any], ctx: dict[str, Any]) -> tuple[str, str] | None:
+    """Return (raw_model_json, provenance) from a matching Kaggle GPU result.
+
+    The cache is rejected when the underlying price/date moved, so an old
+    model output can never be presented as a forecast on fresh prices.
+    """
+    from live import db
+
+    try:
+        with db.connect() as con:
+            row = con.execute(
+                "SELECT raw, model, as_of, last_price FROM kaggle_forecast"
+                " WHERE key = ?", (request_key(req),)
+            ).fetchone()
+    except Exception:                                              # noqa: BLE001
+        return None
+    if row is None:
+        return None
+    raw, model, as_of, price = row[0], row[1], row[2], row[3]
+    if str(as_of) != str(ctx["as_of"]) or price is None or abs(float(price) - float(ctx["last_price"])) > 0.01:
+        return None
+    raw = str(raw or "").strip()
+    if not raw:
+        return None
+    return raw, "kaggle/" + str(model)
+
+
+def kaggle_default_model(symbol: str, ctx: dict[str, Any] | None = None) -> str | None:
+    """Provenance label when a fresh Kaggle GPU result exists for default sliders."""
+    try:
+        req = validate_request({
+            "symbol": symbol, "horizon": 20, "scenarios": default_scenarios(),
+        })
+        hit = _kaggle_cached(req, ctx or symbol_context(symbol))
+        return hit[1] if hit else None
+    except Exception:                                              # noqa: BLE001
+        return None
+
+
 def _clamp(v: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, v))
 
@@ -409,9 +463,18 @@ def call_ollama(messages: list[dict[str, str]]) -> str:
 def run_forecast(payload: dict | None) -> dict[str, Any]:
     req = validate_request(payload)
     ctx = symbol_context(req["symbol"])
-    raw = call_ollama(build_messages(ctx, req))
+    cached = _kaggle_cached(req, ctx)
+    if cached is not None:
+        raw, model_label = cached
+        source = "kaggle"
+    else:
+        raw = call_ollama(build_messages(ctx, req))
+        model_label = OLLAMA_MODEL
+        source = "local"
     out = parse_model_output(raw, ctx, req)
     out.pop("_vol20", None)
+    out["model"] = model_label
+    out["source"] = source
     return out
 
 

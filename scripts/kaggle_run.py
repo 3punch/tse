@@ -7,7 +7,8 @@ Requires Kaggle CLI credentials (see https://www.kaggle.com/settings/api):
 
 Usage:
     python scripts/kaggle_run.py --mode eval --model qwen3:14b
-    python scripts/kaggle_run.py --mode backlog --model qwen3:14b --import
+    python scripts/kaggle_run.py --mode hybrid --model qwen3:14b --limit 250 --import
+    python scripts/kaggle_run.py --mode forecast --model qwen3:14b --import
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import time
@@ -24,7 +26,10 @@ ROOT = Path(__file__).resolve().parent.parent
 JOB = ROOT / "kaggle_job"
 DATASET_SLUG = "tse-news-eval"
 KERNEL_SLUG = "tse-news-impact-larger-model-gpu-evaluation"
+DB_PATH = ROOT / "runtime_db" / "paper.db"
 KAGGLE = [sys.executable, "-m", "kaggle"]
+FORECAST_SYMBOLS = ("فولاد", "فملی", "خودرو", "وبملت", "فارس",
+                    "شپنا", "مارون", "تاپیکو", "شبندر", "بپاس")
 
 
 def run(args: list[str], *, check: bool = True, quiet: bool = False) -> str:
@@ -74,7 +79,35 @@ def patch_notebook(mode: str, model: str, limit: int) -> None:
     nb_path.write_text(json.dumps(nb, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def prepare_metadata(user: str, mode: str, model: str, limit: int) -> None:
+def build_forecast_cases(limit: int) -> list[dict]:
+    """Build LLM requests using the app's exact forecast prompt and real context."""
+    # Match the live Docker mounts so prices/context match what the UI shows.
+    os.environ.setdefault("TSE_DB_PATH", str(DB_PATH))
+    os.environ.setdefault("TSE_FEATURE_CACHE_DIR", str(ROOT / "runtime_db" / "cache"))
+    sys.path.insert(0, str(ROOT))
+    from live import forecast as FC
+
+    cases: list[dict] = []
+    for sym in FORECAST_SYMBOLS[:max(1, limit)]:
+        if sym not in FC.UNIVERSE:
+            continue
+        ctx = FC.symbol_context(sym)
+        req = FC.validate_request({
+            "symbol": sym, "horizon": 20, "scenarios": FC.default_scenarios(),
+        })
+        cases.append({
+            "key": FC.request_key(req),
+            "symbol": sym,
+            "horizon": req["horizon"],
+            "as_of": ctx["as_of"],
+            "last_price": ctx["last_price"],
+            "messages": FC.build_messages(ctx, req),
+        })
+    return cases
+
+
+def prepare_metadata(user: str, mode: str, model: str, limit: int,
+                     forecast_limit: int = 8) -> None:
     patch_notebook(mode, model, limit)
     dmeta = JOB / "dataset" / "dataset-metadata.json"
     kmeta = JOB / "kernel-metadata.json"
@@ -86,11 +119,22 @@ def prepare_metadata(user: str, mode: str, model: str, limit: int) -> None:
     km["dataset_sources"] = [f"{user}/{DATASET_SLUG}"]
     kmeta.write_text(json.dumps(km, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    files = [{"name": "eval_headlines.json"}, {"name": "config.json"}]
+    if mode in ("forecast", "hybrid"):
+        cases = build_forecast_cases(forecast_limit)
+        (JOB / "dataset" / "forecast_cases.json").write_text(
+            json.dumps(cases, ensure_ascii=False), encoding="utf-8")
+        files.append({"name": "forecast_cases.json"})
+        print(f"Prepared forecast_cases.json with {len(cases)} symbol scenarios")
+    else:
+        stale = JOB / "dataset" / "forecast_cases.json"
+        if stale.exists():
+            stale.unlink()
+
     # Backlog mode needs the pending headlines inside the dataset.
     backlog = JOB / "dataset" / "backlog.json"
-    if mode == "backlog" and not backlog.exists():
-        import sqlite3
-        con = sqlite3.connect(str(ROOT / "runtime_db" / "paper.db"))
+    if mode in ("backlog", "hybrid") and not backlog.exists():
+        con = sqlite3.connect(str(DB_PATH))
         rows = con.execute(
             "SELECT n.channel, n.message_id, n.text FROM news_raw n"
             " WHERE (EXISTS (SELECT 1 FROM events e"
@@ -105,14 +149,14 @@ def prepare_metadata(user: str, mode: str, model: str, limit: int) -> None:
         con.close()
         payload = [{"channel": c, "message_id": m, "text": t} for c, m, t in rows]
         backlog.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-        ds["files"] = [{"name": "eval_headlines.json"}, {"name": "config.json"},
-                       {"name": "backlog.json"}]
-        dmeta.write_text(json.dumps(ds, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"Prepared backlog.json with {len(payload)} headlines")
-    elif mode != "backlog" and backlog.exists():
+    elif mode not in ("backlog", "hybrid") and backlog.exists():
         backlog.unlink()
-        ds["files"] = [{"name": "eval_headlines.json"}, {"name": "config.json"}]
-        dmeta.write_text(json.dumps(ds, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    if mode in ("backlog", "hybrid") and backlog.exists():
+        files.append({"name": "backlog.json"})
+    ds["files"] = files
+    dmeta.write_text(json.dumps(ds, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def push_dataset(user: str, *, exist_ok: bool) -> None:
@@ -146,14 +190,13 @@ def import_backlog(out_dir: Path, model: str) -> None:
     if not preds_path.exists():
         print("No predictions.json to import")
         return
-    import sqlite3
     preds = json.loads(preds_path.read_text(encoding="utf-8"))
     # Use the canonical 'model' source so the app's SOURCES filter (pending
     # count, auto worker, single-headline view) sees imported results; keep
     # Kaggle provenance in the model column instead.
     src = "model"
     provenance = "kaggle/" + model
-    con = sqlite3.connect(str(ROOT / "runtime_db" / "paper.db"))
+    con = sqlite3.connect(str(DB_PATH))
     con.execute("CREATE TABLE IF NOT EXISTS news_impact ("
                 "channel TEXT, message_id TEXT, symbol TEXT, source TEXT,"
                 "direction TEXT, magnitude REAL, confidence REAL, reason TEXT,"
@@ -192,20 +235,60 @@ def import_backlog(out_dir: Path, model: str) -> None:
     print(f"Imported {n} impacts from {len(preds)} headlines with source={src}, model={provenance}")
 
 
+def import_forecast(out_dir: Path, model: str) -> None:
+    """Store raw powerful-model forecast outputs for the local app's cache."""
+    path = out_dir / "forecast_results.json"
+    if not path.exists():
+        print("No forecast_results.json to import")
+        return
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        print("forecast_results.json is not an object")
+        return
+    con = sqlite3.connect(str(DB_PATH))
+    con.execute("CREATE TABLE IF NOT EXISTS kaggle_forecast ("
+                "key TEXT PRIMARY KEY, model TEXT, symbol TEXT, horizon INTEGER,"
+                " as_of TEXT, last_price REAL, raw TEXT,"
+                " created_at TEXT DEFAULT (datetime('now','localtime')))")
+    n = 0
+    for key, item in data.items():
+        if not isinstance(item, dict) or not str(item.get("raw") or "").strip():
+            continue
+        con.execute("INSERT OR REPLACE INTO kaggle_forecast"
+                    " (key, model, symbol, horizon, as_of, last_price, raw)"
+                    " VALUES (?,?,?,?,?,?,?)",
+                    (str(key), str(item.get("model") or model),
+                     str(item.get("symbol") or ""), item.get("horizon"),
+                     str(item.get("as_of") or ""), item.get("last_price"),
+                     str(item["raw"])))
+        n += 1
+    con.commit()
+    con.close()
+    print(f"Imported {n} Kaggle forecast results with model={model}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=("eval", "backlog"), default="eval")
+    ap.add_argument("--mode", choices=("eval", "backlog", "forecast", "hybrid"),
+                    default="eval")
     ap.add_argument("--model", default="qwen3:14b")
-    ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--limit", type=int, default=0,
+                    help="max news headlines to process (0 = all)")
+    ap.add_argument("--forecast-limit", type=int, default=8,
+                    help="number of symbols for forecast cases")
     ap.add_argument("--dataset-exists", action="store_true")
     ap.add_argument("--import", dest="do_import", action="store_true",
-                    help="import backlog predictions into local news_impact")
+                    help="import results into local news_impact / kaggle_forecast")
     ap.add_argument("--poll", action="store_true", help="wait for kernel completion")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="only prepare dataset/metadata without calling Kaggle")
     args = ap.parse_args()
 
     user = username()
-    prepare_metadata(user, args.mode, args.model, args.limit)
+    prepare_metadata(user, args.mode, args.model, args.limit, args.forecast_limit)
     print(f"Kaggle user: {user}, mode: {args.mode}, model: {args.model}")
+    if args.dry_run:
+        return
     push_dataset(user, exist_ok=args.dataset_exists)
     run(["kernels", "push", "-p", str(JOB), "--accelerator", "NvidiaTeslaT4"])
     slug = f"{user}/{KERNEL_SLUG}"
@@ -216,8 +299,11 @@ def main() -> None:
         out.mkdir(exist_ok=True)
         run(["kernels", "output", slug, "-p", str(out)])
         print("Outputs in", out)
-        if args.mode == "backlog" and args.do_import:
-            import_backlog(out, args.model)
+        if args.do_import:
+            if args.mode in ("backlog", "hybrid"):
+                import_backlog(out, args.model)
+            if args.mode in ("forecast", "hybrid"):
+                import_forecast(out, args.model)
 
 
 if __name__ == "__main__":

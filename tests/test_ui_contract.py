@@ -32,6 +32,10 @@ JS = ROOT / "live" / "static" / "app.js"
 CSS = ROOT / "live" / "static" / "app.css"
 
 
+def _dashboard_css() -> str:
+    return (ROOT / "live" / "static" / "dashboard.css").read_text(encoding="utf-8")
+
+
 def _features_js() -> str:
     """The features block only — the rest of app.js predates this work."""
     text = JS.read_text(encoding="utf-8")
@@ -603,7 +607,11 @@ def test_forecast_tab_exposes_chart_sliders_and_custom_scenario():
     section = html[html.index('id="section-forecast"'):html.index('<!-- ============ news ============ -->')]
     for ident in ("forecast-symbol", "forecast-horizon", "forecast-run",
                   "forecast-chart", "forecast-summary", "forecast-scenarios",
-                  "forecast-new-label", "forecast-add", "forecast-narrative"):
+                  "forecast-new-label", "forecast-add", "forecast-narrative",
+                  "forecast-presets", "forecast-live", "forecast-chips",
+                  "forecast-horizon-seg", "forecast-kpis", "forecast-chart-tools",
+                  "forecast-breakdown", "forecast-risk", "forecast-legend-pin",
+                  "forecast-side-note", "forecast-range-sel", "forecast-legend"):
         assert f'id="{ident}"' in section
     assert "name === 'forecast'" in js
     assert "function loadForecastView()" in js
@@ -612,3 +620,34 @@ def test_forecast_tab_exposes_chart_sliders_and_custom_scenario():
     assert "forecastRenderScenarios" in js
     assert "localStorage" in js
     assert 'id="forecast-disclaimer"' in section
+    # the probability dials: on/off switch, numeric box, quick steps, presets
+    for token in ("function forecastLiveEstimate", "function forecastApplyPreset",
+                  "function forecastSyncScenario", "function forecastSignature",
+                  "function forecastAddScenario", "function forecastKnobHtml",
+                  "function forecastKnobValue", "function forecastChartHtml",
+                  "function forecastRenderKpis", "function forecastRenderBreakdown",
+                  "function forecastTogglePin", "function forecastChartHover",
+                  "function forecastChartKey", "function fcGeom", "function fcBandPath",
+                  "function forecastSyncRange", "function fcShowPoint"):
+        assert token in js
+    # chart axes: price on the left, percent-vs-last-close on the right
+    assert "fc-axis-pct" in js and "fc-last-chip" in js
+    # the fan is a real two-level band, not a single polygon
+    assert "fc-fan-80" in js and "fc-fan-50" in js
+    # legend entries double as visibility toggles
+    assert 'data-legend="band"' in section and 'data-range="20"' in section
+    # the probability control is a dial with slider semantics, not a bare input
+    assert 'role="slider"' in js and "aria-valuenow" in js
+    assert "fc-knob" in js and "fc-knob" in _dashboard_css()
+    assert "keepResult" in js
+    # the horizon segment drives the select that the API payload reads
+    assert 'data-h="5"' in section and 'data-h="20"' in section
+    assert "forecastSyncHorizonSeg" in js
+    # multi-symbol comparison: one percent axis so different price levels stay balanced
+    assert 'data-tool="compare"' in section and 'id="forecast-compare"' in section
+    assert 'id="forecast-compare-symbol"' in section and 'id="forecast-compare-add"' in section
+    for token in ("function forecastLoadPeer", "FC_COLORS",
+                  "function forecastAddCompare", "function forecastRemoveCompare",
+                  "function forecastSyncCompareUI", "function fcPeerPctAt", "FC_MAX_COMPARE"):
+        assert token in js
+    assert "fc-peer-line" in _dashboard_css() and "fc-cmp-chip" in _dashboard_css()

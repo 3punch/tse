@@ -7,9 +7,9 @@ Build first (from the repo root):
 Then authenticate once (credentials are kept by Docker Desktop, never by this script):
     docker login dcr2.sinic.ir
 
-Push:
-    python scripts/push_to_dcr2.py --namespace <company-project-path>
-    python scripts/push_to_dcr2.py --namespace <company-project-path> --dry-run
+Push (Zot accepts root-level repositories, so --namespace is optional):
+    python scripts/push_to_dcr2.py
+    python scripts/push_to_dcr2.py --namespace <optional-prefix> --dry-run
 """
 
 from __future__ import annotations
@@ -40,8 +40,8 @@ def git_short_sha() -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--registry", default=DEFAULT_REGISTRY)
-    ap.add_argument("--namespace", required=True,
-                    help="dcr2 project/namespace path, e.g. sinic/tse")
+    ap.add_argument("--namespace", default="",
+                    help="optional repository prefix on dcr2 (root-level by default)")
     ap.add_argument("--tag", default=None,
                     help="extra immutable tag (default: current git short SHA)")
     ap.add_argument("--with-ollama", action="store_true",
@@ -50,15 +50,14 @@ def main() -> int:
     args = ap.parse_args()
 
     ns = args.namespace.strip().strip("/")
-    if not ns:
-        ap.error("--namespace must not be empty")
     extra = args.tag or git_short_sha()
     registry = args.registry.strip().strip("/")
 
     targets = list(IMAGES) + (["ollama/ollama"] if args.with_ollama else [])
     for name in targets:
         local = "ollama/ollama:latest" if name == "ollama/ollama" else f"{name}:latest"
-        remote = f"{registry}/{ns}/{name.rsplit('/', 1)[-1]}"
+        repo = name.rsplit("/", 1)[-1]
+        remote = f"{registry}/{ns}/{repo}" if ns else f"{registry}/{repo}"
         for tag in ("latest", extra):
             rc = run(["docker", "tag", local, f"{remote}:{tag}"], dry_run=args.dry_run)
             if rc:

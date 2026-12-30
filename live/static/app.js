@@ -4607,7 +4607,6 @@ function forecastRenderScenarios() {
   FC.scenarios.forEach(s => forecastSyncScenario(s.id));
   forecastRenderChips();
   forecastLiveEstimate();
-  forecastRenderBreakdown();
 }
 
 /* repaint one dial in its place so dragging never rebuilds the grid */
@@ -4892,8 +4891,6 @@ function forecastSyncDirty() {
   forecastSyncNarrativeNote();
   forecastSyncNarrativeTable();
   forecastLiveEstimate();
-  forecastRenderBreakdown();
-  forecastRenderRisk();
   return dirty;
 }
 
@@ -5403,7 +5400,6 @@ async function forecastLoadPeer(sym) {
   } finally {
     FC.compareBusy[sym] = false;
     forecastRenderChart();
-    forecastRenderBreakdown();
   }
 }
 
@@ -5611,79 +5607,6 @@ function forecastRenderSummary() {
     ' · مدل: ' + esc(res.model || '') + '</div>';
 }
 
-function forecastRenderBreakdown() {
-  const host = $('forecast-breakdown');
-  if (!host) return;
-  const note = $('forecast-side-note');
-  if (FC.result) {
-    /* live shares: the dials move, so the bars must move with them */
-    const impacts = forecastImpacts();
-    const rows = FC.scenarios.map(s => {
-      const impact = impacts[s.id];
-      const off = s.enabled === false;
-      const p = off ? 0 : _fcProb(s.probability);
-      return { label: s.label, off, known: impact !== undefined, w: impact === undefined ? 0 : p / 100 * impact };
-    });
-    const max = Math.max.apply(null, rows.map(r => Math.abs(r.w)).concat([0.5]));
-    host.innerHTML = rows.map(r => {
-      const cls = r.w > 0.05 ? 'pos' : r.w < -0.05 ? 'neg' : '';
-      const ink = r.w > 0.05 ? 'up' : r.w < -0.05 ? 'down' : '';
-      const txt = r.off ? 'خارج' : r.known ? (r.w > 0 ? '+' : '') + r.w.toFixed(2) + '٪' : '—';
-      return '<div class="fc-bd-row">' +
-        '<div class="fc-bd-top"><span class="lb">' + esc(r.label) + '</span>' +
-        '<b class="' + ink + '">' + txt + '</b></div>' +
-        '<div class="fc-bd-bar"><i class="fc-bd-fill ' + cls + '" style="width:' +
-        Math.min(100, Math.abs(r.w) / max * 100).toFixed(1) + '%"></i></div></div>';
-    }).join('');
-    if (note) note.textContent = 'سهم زنده با چرخاندن پیچ';
-    return;
-  }
-  const maxP = Math.max.apply(null, FC.scenarios.map(s => _fcProb(s.probability)).concat([1]));
-  host.innerHTML = FC.scenarios.map(s => {
-    const p = _fcProb(s.probability);
-    const off = s.enabled === false;
-    return '<div class="fc-bd-row">' +
-      '<div class="fc-bd-top"><span class="lb">' + esc(s.label) + '</span>' +
-      '<b class="' + (off ? '' : 'up') + '">' + (off ? 'خارج' : fmt(p) + '٪') + '</b></div>' +
-      '<div class="fc-bd-bar"><i class="fc-bd-fill" style="width:' +
-      (off ? 0 : Math.min(100, p / maxP * 100)).toFixed(1) + '%"></i></div></div>';
-  }).join('') || '<div class="fc-risk-hint">هنوز سناریویی نیست.</div>';
-  if (note) note.textContent = 'پیش از اجرا: احتمال ها';
-}
-
-function forecastRenderRisk() {
-  const host = $('forecast-risk');
-  if (!host) return;
-  const res = FC.result;
-  if (!res) {
-    host.innerHTML = '<div class="fc-risk-hint">بعد از اجرا، سهم مثبت و منفی جمله ها همین جا وزن کشی می شود تا ببینی خالص فرض هایت به کدام سمت است.</div>';
-    return;
-  }
-  /* live split, recomputed from the current dials and the last run's impacts */
-  const impacts = forecastImpacts();
-  let pos = 0, neg = 0, unknown = 0;
-  FC.scenarios.forEach(s => {
-    if (s.enabled === false) return;
-    if (impacts[s.id] === undefined) { unknown += 1; return; }
-    const w = _fcProb(s.probability) / 100 * impacts[s.id];
-    if (w > 0) pos += w; else neg += -w;
-  });
-  const tot = pos + neg;
-  const pw = tot > 0 ? pos / tot * 100 : 50;
-  const net = pos - neg;
-  const ncls = net > 0.05 ? 'up' : net < -0.05 ? 'down' : '';
-  host.innerHTML =
-    '<div class="fc-risk-net"><span>خالص سناریو ها</span><b class="' + ncls + '">' +
-      (net > 0 ? '+' : '') + net.toFixed(2) + '٪</b></div>' +
-    '<div class="fc-risk-bar"><i class="p" style="width:' + pw.toFixed(1) + '%"></i>' +
-      '<i class="n" style="width:' + (100 - pw).toFixed(1) + '%"></i></div>' +
-    '<div class="fc-risk-legend"><span class="up">مثبت <b>' + pos.toFixed(2) + '٪</b></span>' +
-      '<span class="down">منفی <b>' + neg.toFixed(2) + '٪</b></span></div>' +
-    '<div class="fc-risk-hint">روند پایه مدل: ' + (Number(res.base_drift_pct) > 0 ? '+' : '') +
-      Number(res.base_drift_pct || 0).toFixed(2) + '٪ — روی این خالص سوار می شود.' +
-      (unknown ? ' · ' + fmt(unknown) + ' جمله بدون برآورد.' : '') + '</div>';
-}
-
 function forecastPaint() {
   /* resolve the live rebuild first: everything below draws from it, and a fresh
      run has to drop the ghost in the same frame it clears the flag */
@@ -5691,8 +5614,6 @@ function forecastPaint() {
   forecastRenderKpis();
   forecastRenderChart();
   forecastRenderSummary();
-  forecastRenderBreakdown();
-  forecastRenderRisk();
   forecastSyncDirty();
 }
 

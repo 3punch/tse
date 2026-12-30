@@ -614,9 +614,12 @@ def test_forecast_tab_exposes_chart_sliders_and_custom_scenario():
                   "forecast-new-label", "forecast-add", "forecast-narrative",
                   "forecast-presets", "forecast-live", "forecast-chips",
                   "forecast-horizon-seg", "forecast-kpis", "forecast-chart-tools",
-                  "forecast-breakdown", "forecast-risk", "forecast-legend-pin",
-                  "forecast-side-note", "forecast-range-sel", "forecast-legend"):
+                  "forecast-legend-pin", "forecast-range-sel", "forecast-legend"):
         assert f'id="{ident}"' in section
+    # The "سهم سناریو ها" side panel is intentionally omitted; the sliders
+    # remain the only scenario-weight UI.
+    for ident in ("forecast-breakdown", "forecast-risk", "forecast-side-note"):
+        assert f'id="{ident}"' not in section
     assert "name === 'forecast'" in js
     assert "function loadForecastView()" in js
     assert "/api/forecast/context?" in js
@@ -629,7 +632,7 @@ def test_forecast_tab_exposes_chart_sliders_and_custom_scenario():
                   "function forecastSyncScenario", "function forecastSignature",
                   "function forecastAddScenario", "function forecastKnobHtml",
                   "function forecastKnobValue", "function forecastChartHtml",
-                  "function forecastRenderKpis", "function forecastRenderBreakdown",
+                  "function forecastRenderKpis",
                   "function forecastTogglePin", "function forecastChartHover",
                   "function forecastChartKey", "function fcGeom", "function fcBandPath",
                   "function forecastSyncRange", "function fcShowPoint"):

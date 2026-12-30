@@ -627,8 +627,8 @@ tbody tr:hover { background: rgba(255, 255, 255, .025); }
 .fc-summary .fc-big { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 .fc-summary .note { font-size: 11px; color: var(--ink-3); }
 
-/* two columns: throttles + contribution panel */
-.fc-cols { display: grid; grid-template-columns: minmax(0, 2.05fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
+/* single column: throttles + sliders card */
+.fc-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
 @media (max-width: 1180px) { .fc-cols { grid-template-columns: 1fr; } }
 .fc-cols > .glass { margin-bottom: 0; }
 

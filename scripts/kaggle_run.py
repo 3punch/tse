@@ -211,9 +211,20 @@ def push_dataset(user: str, *, exist_ok: bool) -> None:
 
 def poll_kernel(slug: str, timeout: int = 11 * 3600) -> str:
     start = time.time()
+    misses = 0
     while time.time() - start < timeout:
-        status = run(["kernels", "status", slug], quiet=True).lower()
-        if any(s in status for s in ("complete", "error", "failed", "cancelled")):
+        try:
+            status = run(["kernels", "status", slug], quiet=True).lower()
+            misses = 0
+        except RuntimeError as exc:
+            # Kaggle's API occasionally drops the TLS connection while queued.
+            misses += 1
+            print(f"[{int(time.time() - start)}s] status poll failed ({misses}): "
+                  f"{str(exc).splitlines()[-1][:140]}", flush=True)
+            time.sleep(min(60, 15 * misses))
+            continue
+        if any(s in status for s in ("complete", "error", "failed", "cancelled",
+                                     "cancel_acknowledged")):
             print("Kernel status:", status)
             return status
         if "running" in status or "queued" in status:

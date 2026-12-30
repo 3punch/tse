@@ -3,7 +3,7 @@
 Three small steps, designed to be triggered by Windows Task Scheduler at:
   * 08:30  news    -- analyse pending market headlines on Kaggle GPU
   * 13:30  forecast-- collect final prices, then forecast on Kaggle GPU
-  * 14:30  build   -- rebuild self-contained static demo snapshot
+  * 14:30  build   -- rebuild self-contained static demo + full-UI Pages export
                       (optionally deploy to Cloudflare Pages with --publish)
 
 Kaggle has no scheduler and cannot read the local SQLite DB or Iranian market
@@ -110,9 +110,13 @@ def main() -> None:
         else:
             rc = run([sys.executable, str(ROOT / "scripts" / "build_static_demo.py")],
                      dry_run=args.dry_run, timeout=300)
+            if rc == 0:
+                rc = run([sys.executable, str(ROOT / "scripts" / "build_pages_export.py")],
+                         dry_run=args.dry_run, timeout=600)
             if rc == 0 and args.publish:
-                rc = run(["npx", "wrangler", "pages", "deploy", "demo_deploy",
-                          "--project-name", args.project_name],
+                rc = run(["npx", "wrangler", "pages", "deploy", "pages_deploy",
+                          "--project-name", args.project_name, "--branch", "main",
+                          "--commit-dirty=true"],
                          dry_run=args.dry_run, timeout=900)
         if rc:
             sys.exit(rc)

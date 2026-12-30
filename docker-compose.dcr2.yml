@@ -1,0 +1,22 @@
+# Company-server override: use images from dcr2.sinic.ir instead of local builds.
+# Usage on the server (from the project checkout that also holds the bind-mounted
+# runtime/data directories):
+#   docker login dcr2.sinic.ir
+#   docker compose -f docker-compose.yml -f docker-compose.dcr2.yml up -d
+#
+# If the server cannot reach Docker Hub, mirror ollama/ollama:latest too:
+#   python scripts/push_to_dcr2.py --with-ollama
+# and uncomment the ollama.image override below.
+name: tse-workbench
+
+services:
+  web:
+    image: dcr2.sinic.ir/tse-workbench:latest
+  collector:
+    image: dcr2.sinic.ir/tse-workbench:latest
+  demo:
+    image: dcr2.sinic.ir/tse-workbench:latest
+  sandbox:
+    image: dcr2.sinic.ir/tse-sandbox:latest
+  # ollama:
+  #   image: dcr2.sinic.ir/ollama:latest

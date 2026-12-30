@@ -21,6 +21,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+# Match Docker Compose and kaggle_run.py: the live runtime DB is the source
+# of truth, not the packaged data/processed snapshot.
+os.environ.setdefault("TSE_DB_PATH", str(ROOT / "runtime_db" / "paper.db"))
 STATIC = ROOT / "demo_deploy" / "static"
 OUT_DIR = ROOT / "demo_deploy"
 MAX_ASSET_BYTES = 25 * 1024 * 1024  # Cloudflare Pages free per-file limit
@@ -66,7 +69,7 @@ def _kaggle_forecasts() -> list[dict]:
                 ctx = {
                     "symbol": r["symbol"], "name": r["symbol"], "sector": "",
                     "as_of": r["as_of"], "last_price": float(r["last_price"] or 0),
-                    "_vol20": 0.02,
+                    "history": [], "_vol20": 0.02,
                 }
                 stale = True
             else:

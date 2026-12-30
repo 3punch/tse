@@ -115,6 +115,31 @@ services:
       start_period: 60s
     restart: unless-stopped
 
+  # Read-only snapshot API for the static/free demo. Never writes to the DB.
+  demo:
+    build:
+      context: .
+      target: web
+    image: tse-workbench:latest
+    command: ["python", "-m", "uvicorn", "live.demo_api:app", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      TSE_DB_PATH: /app/runtime/paper.db
+      TSE_DEMO_ORIGIN: "${TSE_DEMO_ORIGIN:-*}"
+      TSE_LOG_LEVEL: "${TSE_LOG_LEVEL:-INFO}"
+    ports:
+      - "127.0.0.1:8001:8001"
+    volumes:
+      - ./runtime_db:/app/runtime:ro
+      - ./runtime_config:/app/runtime_config:ro
+      - ./data:/app/data:ro
+      - ./live:/app/live:ro
+    networks:
+      - frontend
+      - egress
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+
   ollama:
     image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
     volumes:

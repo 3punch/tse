@@ -8,7 +8,10 @@ Requires Kaggle CLI credentials (see https://www.kaggle.com/settings/api):
 Usage:
     python scripts/kaggle_run.py --mode eval --model qwen3:14b
     python scripts/kaggle_run.py --mode hybrid --model qwen3:14b --limit 250 --import
-    python scripts/kaggle_run.py --mode forecast --model qwen3:14b --import
+    python scripts/kaggle_run.py --mode backlog --model qwen3:14b --limit 60 --poll --import
+    python scripts/kaggle_run.py --mode forecast --model qwen3:14b --poll --import
+
+Free Kaggle quota: prefer --accelerator NvidiaTeslaP100 when dual-T4 is queued.
 """
 
 from __future__ import annotations
@@ -121,6 +124,19 @@ def patch_kimi_notebook(mode: str, limit: int, quant: str = "Q4_K_M") -> None:
     nb_path.write_text(json.dumps(nb, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
+def ensure_impact_tables(con: sqlite3.Connection) -> None:
+    """Create the impact tables when starting from a fresh/rolled-back DB."""
+    con.execute("CREATE TABLE IF NOT EXISTS news_impact ("
+                "channel TEXT, message_id TEXT, symbol TEXT, source TEXT,"
+                "direction TEXT, magnitude REAL, confidence REAL, reason TEXT,"
+                "analysis TEXT, model TEXT, created_at TEXT,"
+                "PRIMARY KEY (channel, message_id, symbol, source))")
+    con.execute("CREATE TABLE IF NOT EXISTS news_impact_run ("
+                "channel TEXT, message_id TEXT, source TEXT, analyzed_at TEXT,"
+                "n_impacts INTEGER, model TEXT,"
+                "PRIMARY KEY (channel, message_id, source))")
+
+
 def prepare_metadata(user: str, mode: str, model: str, limit: int,
                      forecast_limit: int = 8, kernel: str = "main",
                      quant: str = "Q4_K_M") -> None:
@@ -154,6 +170,7 @@ def prepare_metadata(user: str, mode: str, model: str, limit: int,
     backlog = JOB / "dataset" / "backlog.json"
     if mode in ("backlog", "hybrid") and not backlog.exists():
         con = sqlite3.connect(str(DB_PATH))
+        ensure_impact_tables(con)
         rows = con.execute(
             "SELECT n.channel, n.message_id, n.text FROM news_raw n"
             " WHERE (EXISTS (SELECT 1 FROM events e"
@@ -163,7 +180,7 @@ def prepare_metadata(user: str, mode: str, model: str, limit: int,
             " AND NOT EXISTS (SELECT 1 FROM news_impact_run r"
             "   WHERE r.channel=n.channel AND r.message_id=n.message_id"
             "   AND r.source IN ('model','lexicon'))"
-            " ORDER BY n.id DESC"
+            " ORDER BY n.id DESC" + (" LIMIT " + str(max(1, int(limit))) if limit else "")
         ).fetchall()
         con.close()
         payload = [{"channel": c, "message_id": m, "text": t} for c, m, t in rows]
@@ -185,7 +202,8 @@ def push_dataset(user: str, *, exist_ok: bool) -> None:
     try:
         run(cmd)
     except RuntimeError as exc:
-        if "already exists" in str(exc).lower():
+        msg = str(exc).lower()
+        if "already exists" in msg or "already in use" in msg:
             run(["datasets", "version", "-p", str(JOB / "dataset"), "-m", "refresh"])
         else:
             raise
@@ -216,15 +234,7 @@ def import_backlog(out_dir: Path, model: str) -> None:
     src = "model"
     provenance = "kaggle/" + model
     con = sqlite3.connect(str(DB_PATH))
-    con.execute("CREATE TABLE IF NOT EXISTS news_impact ("
-                "channel TEXT, message_id TEXT, symbol TEXT, source TEXT,"
-                "direction TEXT, magnitude REAL, confidence REAL, reason TEXT,"
-                "analysis TEXT, model TEXT, created_at TEXT,"
-                "PRIMARY KEY (channel, message_id, symbol, source))")
-    con.execute("CREATE TABLE IF NOT EXISTS news_impact_run ("
-                "channel TEXT, message_id TEXT, source TEXT, analyzed_at TEXT,"
-                "n_impacts INTEGER, model TEXT,"
-                "PRIMARY KEY (channel, message_id, source))")
+    ensure_impact_tables(con)
     n = 0
     backlog = JOB / "dataset" / "backlog.json"
     by_mid = {}
@@ -302,6 +312,11 @@ def main() -> None:
     ap.add_argument("--import", dest="do_import", action="store_true",
                     help="import results into local news_impact / kaggle_forecast")
     ap.add_argument("--poll", action="store_true", help="wait for kernel completion")
+    ap.add_argument("--poll-timeout", type=int, default=7200,
+                    help="seconds to wait for kernel completion (default 7200)")
+    ap.add_argument("--accelerator", default=os.environ.get(
+        "KAGGLE_ACCELERATOR", "NvidiaTeslaT4"),
+        help="Kaggle GPU shape (NvidiaTeslaT4 or NvidiaTeslaP100)")
     ap.add_argument("--dry-run", action="store_true",
                     help="only prepare dataset/metadata without calling Kaggle")
     args = ap.parse_args()
@@ -315,11 +330,11 @@ def main() -> None:
     push_dataset(user, exist_ok=args.dataset_exists or args.kernel == "kimi")
     job_dir = KIMI_JOB if args.kernel == "kimi" else JOB
     slug_name = KIMI_KERNEL_SLUG if args.kernel == "kimi" else KERNEL_SLUG
-    run(["kernels", "push", "-p", str(job_dir), "--accelerator", "NvidiaTeslaT4"])
+    run(["kernels", "push", "-p", str(job_dir), "--accelerator", args.accelerator])
     slug = f"{user}/{slug_name}"
-    print(f"Pushed {slug}")
+    print(f"Pushed {slug} ({args.accelerator})")
     if args.poll:
-        poll_kernel(slug)
+        poll_kernel(slug, timeout=args.poll_timeout)
         out = ROOT / ("kaggle_output_kimi" if args.kernel == "kimi" else "kaggle_output")
         out.mkdir(exist_ok=True)
         run(["kernels", "output", slug, "-p", str(out)])

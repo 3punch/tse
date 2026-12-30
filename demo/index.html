@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>همراه سرمایه — نمایش زنده فقطخواندنی</title>
+  <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <div class="kicker">نسخهٔ نمایشی · فقطخواندنی</div>
+      <h1>همراه سرمایه</h1>
+      <p>پایش لحظه‌ای بورس تهران، طلا و دلار با تحلیل اخبار توسط مدل زبانی</p>
+    </div>
+    <div class="top-side">
+      <span class="badge" id="phase">—</span>
+      <span class="stamp" id="generated">—</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="banner" id="notice"></section>
+
+    <section class="cards" id="kpis"></section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>طلا و دلار</h2>
+        <span class="note">قیمت‌های داخلی (ریال)</span>
+      </div>
+      <div class="cards" id="benchmarks"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>پیشبینی مدل زبانی</h2>
+        <span class="note" id="forecast-count"></span>
+      </div>
+      <div id="forecasts" class="news"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>نمادهای بورسی</h2>
+        <input id="q" type="search" placeholder="جستجوی نماد یا صنعت…" aria-label="جستجو">
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>نماد</th><th>نام</th><th>صنعت</th><th>آخرین قیمت</th><th>تغییر</th><th>تاریخ</th></tr></thead>
+          <tbody id="symbols"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>آخرین تحلیل اخبار</h2>
+        <span class="note" id="news-count"></span>
+      </div>
+      <div id="news" class="news"></div>
+    </section>
+
+    <footer>
+      <span id="counts"></span>
+      <span id="conn"></span>
+    </footer>
+  </main>
+
+  <script src="/config.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

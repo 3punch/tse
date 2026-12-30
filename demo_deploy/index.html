@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>همراه سرمایه — نمایش زنده فقطخواندنی</title>
+</head>
+<body>
+  <header class="top">
+    <div>
+      <div class="kicker">نسخهٔ نمایشی · فقطخواندنی</div>
+      <h1>همراه سرمایه</h1>
+      <p>پایش لحظه‌ای بورس تهران، طلا و دلار با تحلیل اخبار توسط مدل زبانی</p>
+    </div>
+    <div class="top-side">
+      <span class="badge" id="phase">—</span>
+      <span class="stamp" id="generated">—</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="banner" id="notice"></section>
+
+    <section class="cards" id="kpis"></section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>طلا و دلار</h2>
+        <span class="note">قیمت‌های داخلی (ریال)</span>
+      </div>
+      <div class="cards" id="benchmarks"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>پیشبینی مدل زبانی</h2>
+        <span class="note" id="forecast-count"></span>
+      </div>
+      <div id="forecasts" class="news"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>نمادهای بورسی</h2>
+        <input id="q" type="search" placeholder="جستجوی نماد یا صنعت…" aria-label="جستجو">
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>نماد</th><th>نام</th><th>صنعت</th><th>آخرین قیمت</th><th>تغییر</th><th>تاریخ</th></tr></thead>
+          <tbody id="symbols"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>آخرین تحلیل اخبار</h2>
+        <span class="note" id="news-count"></span>
+      </div>
+      <div id="news" class="news"></div>
+    </section>
+
+    <footer>
+      <span id="counts"></span>
+      <span id="conn"></span>
+    </footer>
+  </main>
+
+<style>
+:root{--bg:#0f141c;--card:#182130;--line:#273449;--txt:#e9eef7;--mut:#93a2b8;--up:#f06262;--down:#2fbf8f;--accent:#6f92f5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.7 "Vazirmatn",tahoma,system-ui,sans-serif}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;padding:28px 32px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.kicker{color:var(--accent);font-size:12px;font-weight:700;letter-spacing:.02em}
+h1{margin:4px 0;font-size:28px}
+.top p{margin:0;color:var(--mut)}
+.top-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.badge{background:#20304a;color:#a9c4ff;border:1px solid #35507a;border-radius:999px;padding:3px 12px;font-size:12px}
+.stamp{color:var(--mut);font-size:12px}
+main{max-width:1180px;margin:0 auto;padding:24px 20px 48px}
+.banner{background:#172338;border:1px solid #2b456e;border-radius:12px;padding:10px 16px;color:#bcd0ef;font-size:13px;margin-bottom:18px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.card .l{color:var(--mut);font-size:12px}
+.card .v{font-size:20px;font-weight:700;display:block;margin-top:2px}
+.card .s{color:var(--mut);font-size:11px}
+.up{color:var(--up)!important}
+.down{color:var(--down)!important}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-top:18px}
+.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+h2{margin:0;font-size:17px}
+.note{color:var(--mut);font-size:12px}
+input[type=search]{background:#111925;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:6px 12px;min-width:220px}
+.table-wrap{overflow:auto;max-height:460px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--mut);font-weight:600;position:sticky;top:0;background:var(--card)}
+.news{display:grid;gap:10px;max-height:420px;overflow:auto}
+.item{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#141d2a}
+.item .meta{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--mut);flex-wrap:wrap}
+.item .sym{color:var(--accent);font-weight:700}
+.item .reason{margin-top:4px;font-size:13px}
+.fc-exp{font-size:15px;font-weight:700}
+.fc-narr{margin-top:6px;font-size:13px;line-height:1.8}
+.fc-inv{margin-top:6px;font-size:12px;color:var(--mut)}
+.fc-stale{background:#3a2b18;color:#ffd08a;border:1px solid #6b4f25;border-radius:6px;padding:1px 6px;font-size:11px}
+footer{display:flex;justify-content:space-between;color:var(--mut);font-size:12px;margin-top:24px;gap:12px;flex-wrap:wrap}
+.err{color:#ff9b9b}
+
+</style>
+<script>window.TSE_SNAPSHOT={"ok":true,"generated_at":"2026-12-30 11:59:54","notice":"نسخهٔ نمایشی فقطخواندنی: داده ها از اجرای محلی پروژه خوانده می شوند و شامل هیچ توصیه خرید یا فروش نیست.","counts":{"quotes":0,"news":0,"impacts":0},"schedule":{"phase":"session","date":"2026-12-30","last_premarket":null,"news_auto_enabled":false},"benchmarks":{"GOLD":{"name":"طلا","last":252124000.0,"change_pct":2.06,"as_of":"20261229","points":3593},"USD":{"name":"دلار","last":2907000.0,"change_pct":0.41,"as_of":"20261229","points":4041}},"symbols":[{"symbol":"بپاس","name":"بپاس","sector":"بیمه و صندوق بازنشستگی به جز تأمین اجتماعی","last":20140.0,"change_pct":2.91,"as_of":"20261230"},{"symbol":"تاپیکو","name":"تاپیکو","sector":"محصولات شیمیایی","last":70950.0,"change_pct":4.99,"as_of":"20261230"},{"symbol":"خساپا","name":"خساپا","sector":"خودرو و ساخت قطعات","last":902.0,"change_pct":-3.74,"as_of":"20261230"},{"symbol":"خودرو","name":"خودرو","sector":"خودرو و ساخت قطعات","last":1165.0,"change_pct":-1.27,"as_of":"20261230"},{"symbol":"دجابر","name":"دجابر","sector":"مواد و محصولات دارویی","last":73320.0,"change_pct":-4.99,"as_of":"20261230"},{"symbol":"زنگان","name":"زنگان","sector":"فلزات اساسی","last":15180.0,"change_pct":0.0,"as_of":"20261230"},{"symbol":"سینرژی","name":"سینرژی","sector":"صندوق سرمایه گذاری قابل معامله","last":84300.0,"change_pct":-0.89,"as_of":"20261230"},{"symbol":"شبصیر","name":"شبصیر","sector":"محصولات شیمیایی","last":30380.0,"change_pct":0.0,"as_of":"20261230"},{"symbol":"شبندر","name":"شبندر","sector":"فراورده های نفتی، کک و سوخت هسته ای","last":15250.0,"change_pct":4.96,"as_of":"20261230"},{"symbol":"شتران","name":"شتران","sector":"فراورده های نفتی، کک و سوخت هسته ای","last":8460.0,"change_pct":4.96,"as_of":"20261230"},{"symbol":"شستا","name":"شستا","sector":"شرکت های چندرشته ای صنعتی","last":5170.0,"change_pct":0.39,"as_of":"20261230"},{"symbol":"شمس","name":"شمس","sector":"عرضه برق، گاز، بخار و آب گرم","last":22050.0,"change_pct":5.0,"as_of":"20261230"},{"symbol":"شپنا","name":"شپنا","sector":"فراورده های نفتی، کک و سوخت هسته ای","last":17760.0,"change_pct":4.96,"as_of":"20261230"},{"symbol":"عیار","name":"عیار","sector":"صندوق سرمایه گذاری قابل معامله","last":678850.0,"change_pct":0.87,"as_of":"20261230"},{"symbol":"فارس","name":"فارس","sector":"محصولات شیمیایی","last":18850.0,"change_pct":0.27,"as_of":"20261230"},{"symbol":"فخوز","name":"فخوز","sector":"فلزات اساسی","last":5940.0,"change_pct":-0.67,"as_of":"20261230"},{"symbol":"فملی","name":"فملی","sector":"فلزات اساسی","last":34200.0,"change_pct":2.7,"as_of":"20261230"},{"symbol":"فولاد","name":"فولاد","sector":"فلزات اساسی","last":6390.0,"change_pct":-2.59,"as_of":"20261230"},{"symbol":"لوتوس","name":"لوتوس","sector":"فعالیت های کمکی به نهاد های مالی واسط","last":5260.0,"change_pct":-4.54,"as_of":"20261230"},{"symbol":"مارون","name":"مارون","sector":"محصولات شیمیایی","last":57650.0,"change_pct":4.86,"as_of":"20261230"},{"symbol":"میدکو","name":"میدکو","sector":"فلزات اساسی","last":9310.0,"change_pct":-4.9,"as_of":"20261230"},{"symbol":"وامید","name":"وامید","sector":"شرکت های چندرشته ای صنعتی","last":9930.0,"change_pct":1.33,"as_of":"20261230"},{"symbol":"وبصادر","name":"وبصادر","sector":"بانک ها و مؤسسات اعتباری","last":1443.0,"change_pct":0.07,"as_of":"20261230"},{"symbol":"وبملت","name":"وبملت","sector":"بانک ها و مؤسسات اعتباری","last":2080.0,"change_pct":-2.03,"as_of":"20261230"},{"symbol":"وتجارت","name":"وتجارت","sector":"بانک ها و مؤسسات اعتباری","last":1380.0,"change_pct":3.6,"as_of":"20261230"},{"symbol":"وزمین","name":"وزمین","sector":"","last":2125.0,"change_pct":0.0,"as_of":"20261205"},{"symbol":"وغدیر","name":"وغدیر","sector":"شرکت های چندرشته ای صنعتی","last":36400.0,"change_pct":-4.99,"as_of":"20261230"},{"symbol":"وپارس","name":"وپارس","sector":"بانک ها و مؤسسات اعتباری","last":2237.0,"change_pct":0.9,"as_of":"20261230"},{"symbol":"پارس","name":"پارس","sector":"محصولات شیمیایی","last":6300.0,"change_pct":0.32,"as_of":"20261230"},{"symbol":"پارسان","name":"پارسان","sector":"محصولات شیمیایی","last":60500.0,"change_pct":5.0,"as_of":"20261230"},{"symbol":"کاوه","name":"کاوه","sector":"فلزات اساسی","last":11250.0,"change_pct":-2.26,"as_of":"20261230"},{"symbol":"کچاد","name":"کچاد","sector":"استخراج کانه های فلزی","last":4880.0,"change_pct":-4.87,"as_of":"20261230"},{"symbol":"کگل","name":"کگل","sector":"استخراج کانه های فلزی","last":5840.0,"change_pct":-2.01,"as_of":"20261230"},{"symbol":"کگهر","name":"کگهر","sector":"استخراج کانه های فلزی","last":15840.0,"change_pct":0.0,"as_of":"20261230"}],"news":[],"forecasts":[]};</script>
+<script>
+/* Read-only demo UI.
+ *
+ * Renders the inline snapshot embedded in index.html with zero backend calls.
+ * Optionally refreshes from an explicit ?api=<base> endpoint when provided.
+ */
+(function () {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt = n => n == null || !Number.isFinite(Number(n)) ? "—" :
+    Number(n).toLocaleString("fa-IR", { maximumFractionDigits: 0 });
+  const pct = n => n == null || !Number.isFinite(Number(n)) ? "—" :
+    (n > 0 ? "+" : "") + Number(n).toFixed(2) + "٪";
+  const cls = n => Number(n) > 0.005 ? "up" : Number(n) < -0.005 ? "down" : "";
+
+  const q = new URLSearchParams(location.search);
+  const remoteBase = (q.get("api") || "").replace(/\/$/, "");
+  const sc = q.get("sharecode");
+
+  function paint(d) {
+    window.__demoData = d;
+    $("notice").textContent = d.notice || "";
+    $("generated").textContent = "آخرین بروزرسانی: " + (d.generated_at || "—");
+    const ph = { premarket: "پیش از بازار", session: "جلسه معاملاتی", closed: "خارج از ساعات بازار" };
+    $("phase").textContent = ph[d.schedule?.phase] || " وضعیت نامشخص";
+
+    const bm = d.benchmarks || {};
+    const syms = d.symbols || [];
+    const top = syms.filter(s => s.last != null).sort((a, b) => String(b.as_of).localeCompare(String(a.as_of))).slice(0, 4);
+    $("kpis").innerHTML = [
+      { l: "تعداد نمادها", v: fmt(syms.length), s: "دادهٔ لحظه‌ای" },
+      { l: "رکوردهای قیمت", v: fmt(d.counts?.quotes), s: "در دیتابیس" },
+      { l: "اخبار ذخیره شده", v: fmt(d.counts?.news), s: "از منابع بازار" },
+      { l: "تحلیل‌های مدل", v: fmt(d.counts?.impacts), s: "اثر روی نمادها" },
+      ...top.map(s => ({ l: s.symbol, v: fmt(s.last), s: "ریال · " + pct(s.change_pct), c: cls(s.change_pct) })),
+    ].map(x => '<div class="card"><span class="l">' + esc(x.l) + '</span>' +
+      '<span class="v ' + (x.c || "") + '">' + esc(x.v) + '</span>' +
+      '<span class="s">' + esc(x.s) + "</span></div>").join("");
+
+    $("benchmarks").innerHTML = Object.entries(bm).map(([k, b]) =>
+      '<div class="card"><span class="l">' + esc(b.name || k) + " (" + esc(k) + ')</span>' +
+      '<span class="v ' + cls(b.change_pct) + '">' + fmt(b.last) + '</span>' +
+      '<span class="s">ریال · ' + pct(b.change_pct) + " · " + esc(b.as_of || "") + "</span></div>"
+    ).join("");
+
+    const fcs = d.forecasts || [];
+    $("forecast-count").textContent = fcs.length + " تحلیل ذخیره‌شده";
+    $("forecasts").innerHTML = fcs.map(f =>
+      '<div class="item"><div class="meta"><span class="sym">' + esc(f.symbol) + '</span>' +
+      '<span class="fc-exp ' + cls(f.expected_pct) + '">' + pct(f.expected_pct) + '</span>' +
+      "<span>افق " + fmt(f.horizon) + " جلسه</span>" +
+      "<span>اطمینان: " + esc(f.confidence || "") + "</span>" +
+      "<span>" + esc(f.model || "") + "</span>" +
+      "<span>" + esc(f.as_of || "") + "</span>" +
+      (f.stale ? '<span class="fc-stale">قیمت تغییر کرده</span>' : "") + '</div>' +
+      '<div class="fc-narr">' + esc(f.narrative || "") + "</div>" +
+      (f.invalidation ? '<div class="fc-inv">باطل‌کننده: ' + esc(f.invalidation) + "</div>" : "") +
+      "</div>"
+    ).join("") || '<div class="note">هنوز خروجی مدل زبانی وارد نشده است؛ scripts/kaggle_run.py --mode forecast --import را اجرا کن.</div>';
+
+    const filter = ($("q").value || "").trim().toLowerCase();
+    const rows = syms.filter(s => !filter ||
+      (s.symbol + " " + s.name + " " + (s.sector || "")).toLowerCase().includes(filter));
+    $("symbols").innerHTML = rows.map(s =>
+      "<tr><td><b>" + esc(s.symbol) + "</b></td><td>" + esc(s.name) + "</td><td>" +
+      esc(s.sector || "—") + "</td><td>" + fmt(s.last) + '</td><td class="' + cls(s.change_pct) +
+      '">' + pct(s.change_pct) + "</td><td>" + esc(s.as_of || "—") + "</td></tr>"
+    ).join("") || '<tr><td colspan="6" class="note">نمادی یافت نشد.</td></tr>';
+
+    const news = d.news || [];
+    $("news-count").textContent = news.length + " مورد اخیر";
+    $("news").innerHTML = news.map(n =>
+      '<div class="item"><div class="meta"><span class="sym">' + esc(n.symbol) + '</span>' +
+      '<span class="' + cls(n.direction === "positive" ? 1 : n.direction === "negative" ? -1 : 0) + '">' +
+      esc(n.direction === "positive" ? "مثبت" : n.direction === "negative" ? "منفی" : n.direction || "") + "</span>" +
+      "<span>اطمینان: " + fmt((Number(n.confidence) || 0) * 100) + "٪</span>" +
+      "<span>" + esc(n.model || "") + "</span>" +
+      "<span>" + esc(n.posted_at || "") + '</span></div>' +
+      '<div class="reason">' + esc(n.reason || n.text || "") + "</div></div>"
+    ).join("") || '<div class="note">هنوز تحلیلی ثبت نشده است.</div>';
+
+    const pm = d.schedule?.last_premarket;
+    $("counts").textContent = pm
+      ? "آخرین پیش‌بازار: " + esc(pm.at || "") + " · تحلیل " + fmt(pm.analyzed) + " خبر"
+      : "پایش ساعات بازار تهران فعال است";
+  }
+
+  $("q").addEventListener("input", () => {
+    if (window.__demoData) paint(window.__demoData);
+  });
+
+  // 1. Paint immediately from the embedded snapshot (works on any static host).
+  if (window.TSE_SNAPSHOT && window.TSE_SNAPSHOT.ok) {
+    paint(window.TSE_SNAPSHOT);
+    $("conn").textContent = "اسنپشات استاتیک · " + (window.TSE_SNAPSHOT.generated_at || "");
+  } else {
+    $("notice").innerHTML = '<span class="err">اسنپشات درون صفحه یافت نشد؛ اسکریپت build_static_demo.py را اجرا کن.</span>';
+    $("conn").textContent = "داده وجود ندارد";
+  }
+
+  // 2. Optional live refresh only when the caller explicitly provides ?api=
+  async function refresh() {
+    if (!remoteBase) return;
+    try {
+      const url = remoteBase + "/api/demo/snapshot" +
+        (sc ? "?sharecode=" + encodeURIComponent(sc) : "");
+      const r = await fetch(url, { cache: "no-store" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const d = await r.json();
+      paint(d);
+      $("conn").textContent = "زنده از: " + remoteBase.replace(/^https?:\/\//, "");
+    } catch (e) {
+      $("conn").textContent = "اسنپشات استاتیک (اتصال زنده برقرار نشد)";
+    }
+  }
+  if (remoteBase) {
+    refresh();
+    setInterval(refresh, 60000);
+  }
+})();
+
+</script>
+</body>
+</html>
